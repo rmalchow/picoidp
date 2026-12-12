@@ -72,25 +72,25 @@ func (h *handler) plain(fn http.HandlerFunc) http.Handler {
 // site (a link in a mail, the base host of the separate layout after the callback) does not carry
 // it: such a request is answered by a page that loads the same address again from this origin,
 // which does (admin-session design.md Decision 3).
-func (h *handler) adminGate(w http.ResponseWriter, r *http.Request) bool {
+func (h *handler) adminGate(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	u, err := h.caller(w, r)
 	if err != nil {
 		h.fail(w, r, err)
-		return false
+		return "", "", false
 	}
 	if u != nil {
-		return true
+		return "", "", true
 	}
 	if _, err := r.Cookie(adminCookie); err != nil && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", csp)
 		self := r.URL.RequestURI()
 		h.render(w, r, http.StatusOK, "notice", &view{Notice: i18n.MsgAdminOpening, Link: self, LinkText: i18n.LinkContinue, Refresh: self})
-		return false
+		return "", "", false
 	}
 	// The whole path with its query, so that a deep link keeps its filters (review L8).
 	redirect(w, adminEntry+"?return="+strings.ReplaceAll(url.QueryEscape(r.URL.RequestURI()), "%2F", "/"))
-	return false
+	return "", "", false
 }
 
 // toAdminHost answers /admin… on the base host of the separate layout: 308 to the admin host.

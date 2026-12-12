@@ -1,0 +1,61 @@
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { apiError, formatDate, language, useLanguage } from '@idp/kit';
+import { App } from './app';
+import { t } from './i18n';
+
+describe('My profile in German', () => {
+  afterEach(() => useLanguage('en'));
+
+  it('says a key in the current language, with placeholders and plural forms', () => {
+    expect(t('nav.security')).toBe('Security');
+    useLanguage('de');
+    expect(t('nav.security')).toBe('Sicherheit');
+    expect(t('security.revoke_q', { name: 'Wiki' })).toBe('Wiki widerrufen?');
+    expect(t('list.range', { from: 1, to: 10, total: 1234 })).toBe('1–10 von 1.234');
+    expect(t('mfa.codes_left', { n: 1 })).toBe('1 übrig');
+    expect(document.documentElement.lang).toBe('de');
+  });
+
+  it('writes dates the language’s way', () => {
+    useLanguage('de');
+    expect(formatDate('2026-12-01T10:00:00Z')).toBe('01.12.2026');
+  });
+
+  it('translates an API error by its code, or by its message where the code has several', () => {
+    useLanguage('de');
+    const err = (error: string, message: string) => new HttpErrorResponse({ status: 409, error: { error, message } });
+    expect(apiError(err('requested', 'a request for this group is already open')).message).toBe('Für diese Gruppe ist bereits eine Anfrage offen.');
+    expect(apiError(err('conflict', 'username already exists')).message).toBe('Dieser Benutzername ist vergeben.');
+    expect(apiError(err('invalid', 'something new')).message).toBe('something new');
+  });
+
+  it('switches with the language menu and stores the choice through PATCH /api/me', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(App);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/me').flush({ id: '1', username: 'carol', email: '', display_name: 'Carol', given_name: '', family_name: '', avatar_url: null, editable: [], version: 'v1' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const menu = el.querySelector<HTMLButtonElement>('idp-lang-menu button')!;
+    expect(menu.getAttribute('aria-label')).toBe('Language: English');
+    menu.click();
+    fixture.detectChanges();
+    const items = [...el.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')];
+    expect(items.map((b) => [b.textContent?.trim(), b.lang, b.getAttribute('aria-checked')])).toEqual([
+      ['English', 'en', 'true'],
+      ['Deutsch', 'de', 'false'],
+    ]);
+    items[1].click();
+    const req = http.expectOne({ method: 'PATCH', url: '/api/me' });
+    expect(req.request.body).toEqual({ locale: 'de' });
+    req.flush({});
+    fixture.detectChanges();
+    expect(language()).toBe('de');
+    expect(el.querySelector('nav.kit-tabs')!.textContent).toContain('Sicherheit');
+    expect(el.querySelector('idp-lang-menu button')!.getAttribute('aria-label')).toBe('Sprache: Deutsch');
+  });
+});

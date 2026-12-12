@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
@@ -190,6 +191,26 @@ func TestMe(t *testing.T) {
 			t.Errorf("other session ended: %d", resp.StatusCode)
 		}
 
+		// Her language: My profile starts in her browser's language, then in the one she stores, which
+		// becomes the browser's pick as well; the update time stays, an unoffered tag is refused.
+		prior := mustUser(t, dir, users["alice"].ID)
+		if b := pageOf(s.call(t, "GET", "/profile/security", alice, "", nil, "Accept-Language", "de-AT")); b != `<html lang="de" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("start language: %s", b)
+		}
+		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"de"}`))
+		if c := cookieOf(resp, langCookie); resp.StatusCode != 200 || c == nil || c.Value != "de" {
+			t.Errorf("locale: %d %+v", resp.StatusCode, c)
+		}
+		if u := mustUser(t, dir, users["alice"].ID); u.Locale != "de" || !u.UpdatedAt.Equal(prior.UpdatedAt) {
+			t.Errorf("stored: %q, updated %v -> %v", u.Locale, prior.UpdatedAt, u.UpdatedAt)
+		}
+		if b := pageOf(s.call(t, "GET", "/profile/", alice, "", nil, "Accept-Language", "en")); b != `<html lang="de" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("stored language: %s", b)
+		}
+		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"fr"}`)); resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != "locale" {
+			t.Errorf("unoffered: %d", resp.StatusCode)
+		}
+
 		// Sessions: bob's id ends nothing; her own current one clears the cookie (below).
 		bobSessions := decodeBody[[]sessionOut](t, s.call(t, "GET", "/api/me/sessions", bob, "", nil))
 		if resp := s.call(t, "DELETE", "/api/me/sessions/"+bobSessions[0].ID.String(), alice, "", nil); resp.StatusCode != 204 {
@@ -250,3 +271,15 @@ func TestMe(t *testing.T) {
 		}
 	})
 }
+
+func mustUser(t *testing.T, dir *directory.Service, id uuid.UUID) directory.User {
+	t.Helper()
+	u, err := dir.User(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// pageOf is a response's body as a string.
+func pageOf(resp *http.Response) string { return body(resp) }

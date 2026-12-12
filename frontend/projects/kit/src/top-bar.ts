@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Brand, type ThemeBrand } from './brand-mark';
+import { LANGUAGES } from './i18n';
+import { LangMenu } from './lang-menu';
 import { type TopBarUser, UserMenu } from './user-menu';
 
 /**
- * <idp-top-bar [brand]="…" href="/admin/" sub="Administration" [user]="…" profileHref="…" adminHref="…">middle</idp-top-bar>:
+ * <idp-top-bar [brand]="…" href="/admin/" sub="Administration" [user]="…" profileHref="…" adminHref="…" languageSave="/api/me">middle</idp-top-bar>:
  * what the app projects as `[leading]` (a menu button), the default theme's brand (Brand), whatever the
- * app projects, and the user menu (Administration or My profile, the theme switch, Sign out). The sign-in
+ * app projects, the language menu (LangMenu, with more than one language) and the user menu
+ * (Administration or My profile, the theme switch, Sign out). The sign-in
  * pages draw the same bar (backend/internal/web/templates/layout.html, static/idp.css; one-top-bar):
  * change both, the tokens are held equal by backend/scripts/check.sh.
  * On a wide window the projected middle (the admin search) is centred on the whole bar, as far as brand
@@ -13,7 +16,7 @@ import { type TopBarUser, UserMenu } from './user-menu';
  */
 @Component({
   selector: 'idp-top-bar',
-  imports: [Brand, UserMenu],
+  imports: [Brand, LangMenu, UserMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="top">
@@ -26,6 +29,7 @@ import { type TopBarUser, UserMenu } from './user-menu';
       </div>
       <div class="middle"><ng-content /></div>
       <div class="end">
+        @if (languages > 1) { <idp-lang-menu [save]="languageSave()" /> }
         @if (user(); as u) {
           <idp-user-menu [user]="u" [profileHref]="profileHref()" [adminHref]="adminHref()" [signOutAction]="signOutAction()" />
         }
@@ -48,7 +52,7 @@ import { type TopBarUser, UserMenu } from './user-menu';
     .sub { font-weight: 500; font-size: var(--font-size-m); color: var(--color-text-muted); letter-spacing: 0; }
     .start { display: flex; align-items: center; gap: inherit; flex: 0 1 auto; min-width: 0; }
     .middle { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
-    .end { display: flex; align-items: center; justify-content: flex-end; flex: none; }
+    .end { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); flex: none; }
     /*
      * Wide: three columns, the outer two equal, so the middle (at most the search's 26rem) sits at the bar's
      * centre. Never narrower than their content: a long user name pushes the search off centre, never over it.
@@ -75,4 +79,7 @@ export class TopBar {
   readonly adminHref = input('');
   /** Sign out without the confirmation page, by posting here (UserMenu.signOutAction). */
   readonly signOutAction = input('');
+  /** Where the language menu stores a choice (LangMenu.save). */
+  readonly languageSave = input('');
+  protected readonly languages = LANGUAGES.length;
 }

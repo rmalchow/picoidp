@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { type Application, AppTiles, apiError } from '@idp/kit';
+import { T } from './i18n';
 import { MeApi } from './me-api';
 
 /**
@@ -8,11 +9,11 @@ import { MeApi } from './me-api';
  */
 @Component({
   selector: 'idp-apps',
-  imports: [AppTiles],
+  imports: [AppTiles, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">My apps</h1>
+    <h1 class="kit-page-title">{{ 'nav.apps' | t }}</h1>
     <idp-app-tiles [apps]="apps()" [shortcut]="true">
       @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
     </idp-app-tiles>

@@ -16,6 +16,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 )
 
 // maxJSON caps the JSON request bodies of the self-service API.
@@ -294,12 +295,21 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		DisplayName *string `json:"display_name"`
 		GivenName   *string `json:"given_name"`
 		FamilyName  *string `json:"family_name"`
+		Locale      *string `json:"locale"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	// Fields equal to the current value are no change, and need no permission.
 	u := m.cur.User
+	// The user's language: their own to choose, no permission; kept in the browser's pick as well, so
+	// that the sign-in pages agree (i18n-profile design.md Decision 3).
+	if in.Locale != nil {
+		if !h.setLocale(w, r, u.ID, *in.Locale) {
+			return
+		}
+		u.Locale = *in.Locale
+	}
+	// Fields equal to the current value are no change, and need no permission.
 	same := func(v *string, cur string) *string {
 		if v == nil || *v == cur {
 			return nil
@@ -335,6 +345,21 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		return
 	}
 	h.writeProfile(w, r, u)
+}
+
+// setLocale stores an offered language as the user's and the browser's pick, answering 422 for any
+// other value and the store's error otherwise; false when it answered.
+func (h *handler) setLocale(w http.ResponseWriter, r *http.Request, id uuid.UUID, locale string) bool {
+	if !i18n.IsOffered(locale) {
+		apiError(w, http.StatusUnprocessableEntity, "invalid", "not an offered language", "locale")
+		return false
+	}
+	if err := h.dir.SetLocale(r.Context(), id, locale); err != nil {
+		h.apiFail(w, r, err)
+		return false
+	}
+	cookie(w, langCookie, locale, langCookieAge, http.SameSiteLaxMode)
+	return true
 }
 
 func (h *handler) putAvatar(w http.ResponseWriter, r *http.Request, m me) {

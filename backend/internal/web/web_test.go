@@ -41,7 +41,7 @@ var testKeys = kek.New(bytes.Repeat([]byte("k"), 32))
 
 // testApp stands in for the profile app's build.
 var testApp = fstest.MapFS{
-	"index.html":       {Data: []byte("<app-root></app-root>")},
+	"index.html":       {Data: []byte(`<html lang="en"><app-root></app-root></html>`)},
 	"main-7Q2ZK4LD.js": {Data: []byte("console.log(1)")},
 }
 

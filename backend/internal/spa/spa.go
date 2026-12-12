@@ -42,8 +42,10 @@ var hashed = regexp.MustCompile(`-[A-Za-z0-9_-]{8}\.(js|css)$`)
 
 // Handler serves app (nil: not built, 503) for a pattern ending in {path...}. Regular files other
 // than index.html are served as they are; a missing name with an extension is 404; everything else
-// is the entry page, served only when gate allows it (gate answers the request otherwise).
-func Handler(name string, app fs.FS, gate func(http.ResponseWriter, *http.Request) bool) http.Handler {
+// is the entry page, served only when gate allows it (gate answers the request otherwise). gate also
+// names the language the app starts in: the entry page's root element carries it and its writing
+// direction (i18n-profile design.md Decision 2); "" leaves the page as built.
+func Handler(name string, app fs.FS, gate func(http.ResponseWriter, *http.Request) (lang, dir string, ok bool)) http.Handler {
 	gz := &gzipped{m: map[string][]byte{}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
@@ -67,13 +69,17 @@ func Handler(name string, app fs.FS, gate func(http.ResponseWriter, *http.Reques
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		if !gate(w, r) {
+		lang, dir, ok := gate(w, r)
+		if !ok {
 			return
 		}
 		page, err := fs.ReadFile(app, "index.html")
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
+		}
+		if lang != "" {
+			page = bytes.Replace(page, []byte(`<html lang="en">`), []byte(`<html lang="`+lang+`" dir="`+dir+`">`), 1)
 		}
 		hd.Set("Cache-Control", "no-store")
 		hd.Set("Content-Type", "text/html; charset=utf-8")

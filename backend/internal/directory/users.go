@@ -35,6 +35,12 @@ type UserPatch struct {
 	ExpiresAt   Change[time.Time]
 }
 
+// SetLocale stores the user's language, chosen in an app (i18n-profile design.md Decision 3): like a
+// sign-in's pick, no audit event and the update time left alone. The caller checks the tag.
+func (s *Service) SetLocale(ctx context.Context, id uuid.UUID, locale string) error {
+	return s.db.WithContext(ctx).Model(&userRow{}).Where("id = ?", id).Update("locale", locale).Error
+}
+
 // User returns one user.
 func (s *Service) User(ctx context.Context, id uuid.UUID) (User, error) {
 	return loadUser(s.db.WithContext(ctx), id)

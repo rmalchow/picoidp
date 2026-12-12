@@ -31,12 +31,12 @@ func TestHandler(t *testing.T) {
 		"media/font-ABCDEFGH.woff2": {Data: []byte("font")},
 	}
 	signedIn := false
-	gate := func(w http.ResponseWriter, r *http.Request) bool {
+	gate := func(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 		if !signedIn {
 			w.Header().Set("Location", "/login")
 			w.WriteHeader(http.StatusSeeOther)
 		}
-		return signedIn
+		return "", "", signedIn
 	}
 	h := Handler("profile", app, gate)
 	for _, c := range []struct {
@@ -69,6 +69,12 @@ func TestHandler(t *testing.T) {
 	if w := serve(Handler("profile", nil, gate), "/profile/"); w.Code != 503 {
 		t.Errorf("missing build: %d", w.Code)
 	}
+	// The gate's language on the root element.
+	built := fstest.MapFS{"index.html": {Data: []byte(`<!doctype html><html lang="en"><body></body></html>`)}}
+	de := Handler("profile", built, func(http.ResponseWriter, *http.Request) (string, string, bool) { return "de", "ltr", true })
+	if w := serve(de, "/profile/"); w.Body.String() != `<!doctype html><html lang="de" dir="ltr"><body></body></html>` {
+		t.Errorf("language: %s", w.Body.String())
+	}
 }
 
 // TestGzip: scripts and stylesheets go compressed when accepted, with the same cache headers;
@@ -81,7 +87,7 @@ func TestGzip(t *testing.T) {
 		"styles.css":       {Data: []byte("body{color:red}")},
 		"favicon.svg":      {Data: []byte("<svg/>")},
 	}
-	h := Handler("profile", app, func(http.ResponseWriter, *http.Request) bool { return true })
+	h := Handler("profile", app, func(http.ResponseWriter, *http.Request) (string, string, bool) { return "", "", true })
 	for i := 0; i < 2; i++ { // the second time from the cache
 		w := serve(h, "/profile/main-7Q2ZK4LD.js", "Accept-Encoding", "gzip, br")
 		if w.Code != 200 || w.Header().Get("Content-Encoding") != "gzip" || w.Header().Get("Vary") != "Accept-Encoding" ||

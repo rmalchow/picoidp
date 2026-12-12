@@ -70,6 +70,26 @@ func (h *handler) pageLang(r *http.Request, st *state, ret string) string {
 	return h.defaultLang
 }
 
+// appLang is the language an app (My profile, the admin app) starts in, for the user signed in to it
+// with the stored language locale (i18n-profile design.md Decision 2): the pick, as on the pages,
+// a lang parameter keeping it in the cookie; the user's language; Accept-Language; the default.
+func (h *handler) appLang(w http.ResponseWriter, r *http.Request, locale string) string {
+	setPick(w, r)
+	if l := picked(r); l != "" {
+		return l
+	}
+	if i18n.IsOffered(locale) {
+		return locale
+	}
+	if l, ok := i18n.MatchAcceptLanguage(r.Header.Get("Accept-Language")); ok {
+		return l
+	}
+	if h.defaultLang == "" {
+		return "en"
+	}
+	return h.defaultLang
+}
+
 // langLink is one language of the picker: its tag, its name in itself, and the page's address in
 // it; the page's own language is Current and no link.
 type langLink struct {

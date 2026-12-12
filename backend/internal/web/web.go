@@ -313,7 +313,7 @@ func Mount(d Deps) Mounts {
 }
 
 // mountAdminApp serves the admin app at /admin/ behind gate.
-func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.ResponseWriter, *http.Request) bool) {
+func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.ResponseWriter, *http.Request) (string, string, bool)) {
 	mux.Handle("GET /admin/{path...}", spa.Handler("admin", app, gate))
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, _ *http.Request) { redirect(w, "/admin/") })
 }
@@ -466,17 +466,18 @@ func (h *handler) signOut(r *http.Request, userID, sessionID uuid.UUID, cookie s
 // entry page and sends any other to the sign-in page, returning to the requested path. Every
 // session has a first factor (one-sign-in-setting design.md Decision 7); a session for another
 // application counts for nothing here.
-func (h *handler) gate(w http.ResponseWriter, r *http.Request) bool {
+func (h *handler) gate(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	st, err := h.lookup(r, auth.AppProfile)
 	if err != nil {
 		h.fail(w, r, err)
-		return false
+		return "", "", false
 	}
 	if st.cur == nil {
 		redirect(w, "/login?return="+strings.ReplaceAll(url.QueryEscape(r.URL.Path), "%2F", "/"))
-		return false
+		return "", "", false
 	}
-	return true
+	lang := h.appLang(w, r, st.cur.User.Locale)
+	return lang, i18n.Dir(lang), true
 }
 
 // cookie sets a cookie the way the idp sets every one: host-wide, Secure, HttpOnly; maxAge as

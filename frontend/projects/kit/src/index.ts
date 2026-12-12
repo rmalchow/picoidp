@@ -12,6 +12,11 @@ export { Dismiss } from './dismiss';
 export { Footer } from './footer';
 export { GO_TO, unauthorized, apiError, type ApiError } from './http';
 export { Toggle } from './toggle';
+export {
+  LANGUAGES, type Lang, type Entry, type Translation, type Catalogs, type Params, type DateStyle,
+  language, useLanguage, translator, pluralOf, formatNumber, formatDate, When,
+} from './i18n';
+export { LangMenu } from './lang-menu';
 export { TopBar } from './top-bar';
 export { UserMenu } from './user-menu';
 export { SearchKey } from './search-key';

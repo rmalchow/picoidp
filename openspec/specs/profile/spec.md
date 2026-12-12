@@ -20,7 +20,9 @@ hidden on a narrow window; in the dark colour scheme a theme's logo on a light p
 user's avatar and display name as one button that opens a menu offering, in this order, "Administration"
 linking to the profile's `admin_url` and carrying the picked theme, only when the profile carries one, a
 switch to the other colour theme labelled by the theme it switches to, and, set apart and last, "Sign
-out", which ends the session for My profile and lands on the sign-in page; the top bar SHALL hold no other link to the admin app. When the
+out", which ends the session for My profile and lands on the sign-in page; the top bar SHALL hold no other link to the admin app. Before
+that button the top bar SHALL show the language menu (platform, App languages), storing a choice through
+`PATCH /api/me`. When the
 self-service API answers 401, the app SHALL send the browser to `/login` with the current path as the
 return target.
 `GET /account` SHALL redirect to `/profile/`.
@@ -88,6 +90,10 @@ return target.
 #### Scenario: One headline per section
 - **WHEN** alice opens each of the four sections in turn
 - **THEN** each starts with its name as the page headline, in the same size, weight and position
+
+#### Scenario: Language chosen in My profile
+- **WHEN** alice, reading My profile in English, chooses "Deutsch" in the top bar's language menu
+- **THEN** the sections, menus and buttons turn German without a reload, and `PATCH /api/me` carries `{"locale":"de"}`
 
 ### Requirement: Profile app responses
 Every response of the profile app SHALL carry `X-Content-Type-Options: nosniff`, `Referrer-Policy:
@@ -166,7 +172,10 @@ fields it carries under the self-service rule of access-control: an update conta
 may not change SHALL be refused with 403 as a whole. An update that would change the caller's email
 SHALL be refused that way whatever the caller holds, naming the field. Values SHALL be validated by the directory's rules, a
 refused value named by field, a uniqueness conflict answered with 409. A successful update SHALL be
-recorded with the caller as actor and SHALL return the updated profile.
+recorded with the caller as actor and SHALL return the updated profile. `PATCH /api/me` SHALL also accept `locale`,
+the caller's language, which needs no permission: an offered language SHALL be stored as the user's
+language (authentication, Language of a user) and set as the browser's pick, the cookie `__Host-idp_lang`
+as a pick on a page sets it; any other value SHALL be refused with 422 naming `locale`.
 
 #### Scenario: Own names
 - **WHEN** `alice`, holding no entry, patches her display name to `Alice Smith`
@@ -203,6 +212,14 @@ recorded with the caller as actor and SHALL return the updated profile.
 #### Scenario: Brand
 - **WHEN** the default theme has the wordmark `ACME` and a logo, and alice requests `GET /api/me`
 - **THEN** the response carries `brand` with `wordmark` `ACME` and a `logo_url` under `/theme/default/logo` with a version parameter
+
+#### Scenario: Own language
+- **WHEN** alice, holding no entry, patches `{"locale":"de"}`
+- **THEN** the response is her profile, her language is `de`, her update time is unchanged, no event is recorded, and the response sets `__Host-idp_lang=de`
+
+#### Scenario: Unoffered language
+- **WHEN** alice patches `{"locale":"fr"}`
+- **THEN** the request is refused with 422 naming `locale`, and her language is unchanged
 
 ### Requirement: Own avatar
 `PUT /api/me/avatar` SHALL take an image as the request body, declared by its content type, and store it as

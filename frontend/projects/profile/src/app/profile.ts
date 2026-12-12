@@ -1,19 +1,18 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { type ApiError, Avatar, Icon, apiError } from '@idp/kit';
+import { type Key, T, t } from './i18n';
 import { MeApi, type ProfileField } from './me-api';
 
-const FIELDS: { key: ProfileField; label: string; autocomplete: string }[] = [
-  { key: 'display_name', label: 'Display name', autocomplete: 'nickname' },
-  { key: 'given_name', label: 'Given name', autocomplete: 'given-name' },
-  { key: 'family_name', label: 'Family name', autocomplete: 'family-name' },
-  { key: 'username', label: 'Username', autocomplete: 'username' },
-  { key: 'email', label: 'Email', autocomplete: 'email' },
+const FIELDS: { key: ProfileField; label: Key; required: Key; autocomplete: string }[] = [
+  { key: 'display_name', label: 'profile.display_name', required: 'profile.enter_display_name', autocomplete: 'nickname' },
+  { key: 'given_name', label: 'profile.given_name', required: 'profile.enter_given_name', autocomplete: 'given-name' },
+  { key: 'family_name', label: 'profile.family_name', required: 'profile.enter_family_name', autocomplete: 'family-name' },
+  { key: 'username', label: 'profile.username', required: 'profile.enter_username', autocomplete: 'username' },
+  { key: 'email', label: 'profile.email', required: 'profile.enter_email', autocomplete: 'email' },
 ];
 
 /** The square side of an uploaded avatar: the app scales and centre-crops before upload. */
 const AVATAR_SIZE = 256;
-
-const NOT_AN_IMAGE = 'This file is not an image this browser can read.';
 
 /** A picture chosen in edit mode and not saved yet: unchanged, a new one, or removed. */
 type Pending = null | { blob: Blob; url: string } | 'removed';
@@ -26,28 +25,28 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
  */
 @Component({
   selector: 'idp-profile',
-  imports: [Avatar, Icon],
+  imports: [Avatar, Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">Profile</h1>
+    <h1 class="kit-page-title">{{ 'nav.profile' | t }}</h1>
     @if (me.profile(); as p) {
       <section class="kit-section">
         <div class="kit-section-head">
           <div class="kit-form-actions actions">
             @if (editing()) {
-              <button type="submit" form="names" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> Save</button>
-              <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">Cancel</button>
+              <button type="submit" form="names" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> {{ 'common.save' | t }}</button>
+              <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">{{ 'common.cancel' | t }}</button>
             } @else {
-              <button type="button" (click)="edit()"><idp-icon name="edit" /> Edit</button>
+              <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'common.edit' | t }}</button>
             }
           </div>
         </div>
-        @if (saved()) { <p class="kit-msg ok" role="status">Saved.</p> }
+        @if (saved()) { <p class="kit-msg ok" role="status">{{ 'profile.saved' | t }}</p> }
         @if (topError(); as e) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> }
         <div class="body">
           <div class="picture">
-            <idp-avatar class="avatar" [name]="me.profile()?.display_name ?? ''" [src]="shownAvatar()" alt="Your picture" />
+            <idp-avatar class="avatar" [name]="me.profile()?.display_name ?? ''" [src]="shownAvatar()" [alt]="'profile.picture' | t" />
             @if (editing()) {
               <div class="picture-edit">
                 <label
@@ -59,11 +58,11 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
                   (drop)="drop($event)"
                 >
                   <idp-icon name="upload" />
-                  <span>Drop a picture here or click to choose</span>
+                  <span>{{ 'profile.drop' | t }}</span>
                   <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" (change)="pick($event)" [disabled]="busy()" />
                 </label>
                 @if (shownAvatar()) {
-                  <button type="button" class="danger" (click)="removePicture()" [disabled]="busy()"><idp-icon name="delete" /> Remove picture</button>
+                  <button type="button" class="danger" (click)="removePicture()" [disabled]="busy()"><idp-icon name="delete" /> {{ 'profile.remove_picture' | t }}</button>
                 }
               </div>
             }
@@ -72,7 +71,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
             @for (f of fields; track f.key) {
               <div [class.wide]="f.key === 'email'">
                 @if (editing() && editable(f.key)) {
-                  <label [for]="f.key">{{ f.label }}</label>
+                  <label [for]="f.key">{{ f.label | t }}</label>
                   <input
                     [id]="f.key"
                     [value]="values()[f.key]"
@@ -80,17 +79,17 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
                     [attr.aria-invalid]="formError()?.field === f.key || null"
                     (input)="set(f.key, $event)"
                   />
-                  @if (formError()?.field === f.key) { <div class="kit-field-error">{{ fieldMessage(f.label, formError()!.message) }}</div> }
+                  @if (formError()?.field === f.key) { <div class="kit-field-error">{{ fieldMessage(f.required, formError()!) }}</div> }
                 } @else {
-                  <div class="field-label">{{ f.label }}</div>
+                  <div class="field-label">{{ f.label | t }}</div>
                   <div class="field-value">
                     {{ p[f.key] || '—' }}
                     @if (f.key === 'email') {
-                      @if (p.email_verified) { <span class="state ok">Verified</span> }
-                      @else { <span class="state warn" title="Confirmed at your next sign-in, by a code or link sent to this address">Not verified</span> }
+                      @if (p.email_verified) { <span class="state ok">{{ 'profile.verified' | t }}</span> }
+                      @else { <span class="state warn" [title]="'profile.unverified_hint' | t">{{ 'profile.unverified' | t }}</span> }
                     }
                   </div>
-                  @if (!editable(f.key)) { <div class="muted hint">Only an administrator can change this.</div> }
+                  @if (!editable(f.key)) { <div class="muted hint">{{ 'profile.admin_only' | t }}</div> }
                 }
               </div>
             }
@@ -102,13 +101,13 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
   styles: `
     :host { container-type: inline-size; }
     .state {
-      display: inline-block; flex: none; white-space: nowrap; margin-left: var(--space-2); padding: 0 0.5rem; border-radius: var(--radius-pill);
+      display: inline-block; flex: none; white-space: nowrap; margin-inline-start: var(--space-2); padding: 0 0.5rem; border-radius: var(--radius-pill);
       font-size: var(--font-size-xs); font-weight: 500; line-height: 1.5; vertical-align: middle;
       &.ok { color: var(--tone-ok); background: var(--tone-ok-bg); }
       &.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
     }
     /* The header's actions keep their size when Edit turns into Save / Cancel (as in the admin Sign-in panel). */
-    .actions { margin-left: auto; min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
+    .actions { margin-inline-start: auto; min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
     .body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-5); align-items: start; }
     /* Fixed width, so the names do not shift sideways when Edit is clicked. */
     .picture { width: 9rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
@@ -152,9 +151,9 @@ export class ProfileSection {
   /** The one error of the section: a field error goes under its field, any other above the form. */
   protected readonly formError = signal<ApiError | null>(null);
 
-  /** A field's API message as a sentence: the API answers with short codes such as "required". */
-  protected fieldMessage(label: string, message: string): string {
-    return message === 'required' ? `Enter ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.toLowerCase()}.` : message;
+  /** A field's API error as a sentence: "required" names the field ("Enter a display name."), others as the kit says them. */
+  protected fieldMessage(required: Key, e: ApiError): string {
+    return e.sent === 'required' ? t(required) : e.message;
   }
   /** Changed only through setPending(), which frees the previous preview's object URL. */
   private readonly pending = signal<Pending>(null);
@@ -270,7 +269,7 @@ export class ProfileSection {
       const blob = await squareJpeg(file);
       this.setPending({ blob, url: URL.createObjectURL(blob) });
     } catch {
-      this.formError.set({ status: 0, error: 'not_an_image', message: NOT_AN_IMAGE });
+      this.formError.set({ status: 0, error: 'not_an_image', message: t('profile.not_an_image') });
     } finally {
       this.busy.set(false);
     }

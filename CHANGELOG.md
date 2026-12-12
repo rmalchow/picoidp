@@ -22,8 +22,12 @@ All notable changes to PicoIDP are recorded here. The format follows
   Without a pick the language follows the application's `ui_locales`, then the signed-in user's
   language, then `Accept-Language`, then the new setting `IDP_DEFAULT_LANGUAGE` (`en` or `de`, default
   `en`). Discovery lists `ui_locales_supported`. Theme texts are shown as written in every language;
-  leave the heading empty for a translated one. The apps (My profile, admin) stay English. Migration
-  00012 adds the nullable column `users.locale`.
+  leave the heading empty for a translated one. Migration 00012 adds the nullable column `users.locale`.
+- **My profile in German.** My profile starts in the language the sign-in pages would use (the browser's
+  pick, then the user's language, then `Accept-Language`, then `IDP_DEFAULT_LANGUAGE`) and has the same
+  language menu in its top bar; a choice switches at once and is stored as the user's language and the
+  browser's pick (`PATCH /api/me` accepts `locale`). Dates follow the language; API errors are shown in
+  it by their code. The admin app stays English.
 - **Device flow** (OAuth 2.0 Device Authorization Grant, RFC 8628) for command-line tools such as `kubectl`
   with `kubelogin`, and TVs. A client with the grant type `urn:ietf:params:oauth:grant-type:device_code`
   (the admin app's **Device flow** switch, now operable, public clients included) asks at

@@ -58,8 +58,12 @@ use it whenever you are signed in, also in another browser.
 Without a pick, the page follows what the application asked for (`ui_locales`), then your language
 if you are signed in, then your browser's language settings, then the idp's default. Names you type,
 application names and your administrators' own texts (the heading and message of a theme) are shown
-as they were written. Codes look the same in every language. The apps, My profile and the admin app,
-are in English.
+as they were written. Codes look the same in every language.
+
+My profile speaks the same languages and starts in the same one: your pick in this browser, else your
+language, else your browser's settings, else the default. Its top bar has the same language menu;
+choosing there switches My profile at once and makes the choice your language and this browser's pick,
+so the sign-in pages and your emails follow it. The admin app is in English.
 
 ### Codes by email
 

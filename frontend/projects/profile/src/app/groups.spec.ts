@@ -120,7 +120,7 @@ describe('Groups', () => {
     req.flush({ error: 'requested', message: 'A request is already open.' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelector('.ask .kit-field-error')!.textContent).toContain('A request is already open.');
+    expect(el.querySelector('.ask .kit-field-error')!.textContent).toContain('A request for this group is already open.'); // by its code, in the current language
   });
 
   it('withdraws a request with DELETE and offers Apply again', async () => {

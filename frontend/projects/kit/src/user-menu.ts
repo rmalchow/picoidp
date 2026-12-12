@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, inject, input, signal, viewChild,
 } from '@angular/core';
 import { Avatar } from './avatar';
+import { KitT } from './messages';
+import { menuKey } from './menu-keys';
 import { Icon } from './icon';
 import { Theme } from './theme';
 
@@ -18,7 +20,7 @@ export interface TopBarUser {
  */
 @Component({
   selector: 'idp-user-menu',
-  imports: [Avatar, Icon],
+  imports: [Avatar, Icon, KitT],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:pointerdown)': 'outside($event)' },
   template: `
@@ -28,7 +30,7 @@ export interface TopBarUser {
       class="who"
       aria-haspopup="menu"
       [attr.aria-expanded]="open()"
-      [attr.aria-label]="user().display_name + ', account menu'"
+      [attr.aria-label]="'menu.account' | t: { name: user().display_name }"
       (click)="toggle()"
       (keydown)="buttonKey($event)"
     >
@@ -38,16 +40,16 @@ export interface TopBarUser {
     </button>
     @if (open()) {
       <div #menu class="menu" role="menu" [attr.aria-label]="user().display_name" (keydown)="menuKey($event)">
-        @if (adminHref()) { <a role="menuitem" [href]="theme.link(adminHref())"><idp-icon name="cog" /> Administration</a> }
-        @if (profileHref()) { <a role="menuitem" [href]="theme.link(profileHref())"><idp-icon name="user" /> My profile</a> }
+        @if (adminHref()) { <a role="menuitem" [href]="theme.link(adminHref())"><idp-icon name="cog" /> {{ 'menu.admin' | t }}</a> }
+        @if (profileHref()) { <a role="menuitem" [href]="theme.link(profileHref())"><idp-icon name="user" /> {{ 'menu.profile' | t }}</a> }
         <button type="button" role="menuitem" (click)="switchTheme()">
-          @if (theme.mode() === 'dark') { <idp-icon name="sun" /> Light mode } @else { <idp-icon name="moon" /> Dark mode }
+          @if (theme.mode() === 'dark') { <idp-icon name="sun" /> {{ 'menu.light' | t }} } @else { <idp-icon name="moon" /> {{ 'menu.dark' | t }} }
         </button>
         <div class="sep" role="separator"></div>
         @if (signOutAction()) {
-          <form method="post" [action]="signOutAction()"><button type="submit" role="menuitem"><idp-icon name="logout" /> Sign out</button></form>
+          <form method="post" [action]="signOutAction()"><button type="submit" role="menuitem"><idp-icon name="logout" /> {{ 'menu.sign_out' | t }}</button></form>
         } @else {
-          <a role="menuitem" href="/logout"><idp-icon name="logout" /> Sign out</a>
+          <a role="menuitem" href="/logout"><idp-icon name="logout" /> {{ 'menu.sign_out' | t }}</a>
         }
       </div>
     }
@@ -62,7 +64,7 @@ export interface TopBarUser {
     .who idp-avatar { width: 1.75rem; height: 1.75rem; }
     .caret { color: var(--color-text-muted); width: 0.9em; height: 0.9em; }
     .menu {
-      position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 40;
+      position: absolute; top: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: 40;
       min-width: 13rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-1);
       background: var(--color-surface-raised); border: 1px solid var(--color-border);
       border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
@@ -130,33 +132,7 @@ export class UserMenu {
   }
 
   protected menuKey(e: KeyboardEvent): void {
-    const items = this.items();
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        items[(i + 1) % items.length]?.focus();
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        items[(i - 1 + items.length) % items.length]?.focus();
-        break;
-      case 'Home':
-        e.preventDefault();
-        items[0]?.focus();
-        break;
-      case 'End':
-        e.preventDefault();
-        items.at(-1)?.focus();
-        break;
-      case 'Escape':
-        e.preventDefault();
-        this.close(true);
-        break;
-      case 'Tab':
-        this.close(true); // the Tab then moves on from the button
-        break;
-    }
+    menuKey(e, this.items(), () => this.close(true));
   }
 
   protected switchTheme(): void {
