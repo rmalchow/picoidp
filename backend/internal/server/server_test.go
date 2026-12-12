@@ -448,3 +448,12 @@ func routes(out string) map[string]bool {
 	}
 	return r
 }
+
+// A request, body included, must arrive within a minute; the headers within ten seconds.
+func TestReadTimeouts(t *testing.T) {
+	srv, _, closeDB := testServer(t)
+	defer func() { _ = closeDB() }()
+	if srv.ReadHeaderTimeout != 10*time.Second || srv.ReadTimeout != time.Minute || srv.WriteTimeout != 0 {
+		t.Errorf("timeouts: header %v, read %v, write %v", srv.ReadHeaderTimeout, srv.ReadTimeout, srv.WriteTimeout)
+	}
+}

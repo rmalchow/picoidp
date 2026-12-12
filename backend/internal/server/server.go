@@ -42,7 +42,11 @@ func New(sqlDB *sql.DB, log *slog.Logger, adminHost string, base, admin []func(*
 	return &http.Server{
 		Handler:           requestID(clientAddr(accessLog(handler, log), client, mode)),
 		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
+		// The whole request, body included: a body trickled byte by byte would otherwise hold a
+		// connection forever (the body caps bound its size, not its time). The largest body, a
+		// theme image of a few MiB, takes far less on any working connection.
+		ReadTimeout: 60 * time.Second,
+		IdleTimeout: 120 * time.Second,
 		// No WriteTimeout: it would cut slow but legitimate responses; handlers that do work
 		// use their request context.
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
@@ -58,8 +62,12 @@ func Metrics(h http.Handler, log *slog.Logger) *http.Server {
 	return &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		// The whole request, body included: a body trickled byte by byte would otherwise hold a
+		// connection forever (the body caps bound its size, not its time). The largest body, a
+		// theme image of a few MiB, takes far less on any working connection.
+		ReadTimeout: 60 * time.Second,
+		IdleTimeout: 120 * time.Second,
+		ErrorLog:    slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 }
 
