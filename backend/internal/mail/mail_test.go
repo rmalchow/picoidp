@@ -103,6 +103,12 @@ func TestSignupTemplates(t *testing.T) {
 		{EmailChanged, "The email address for your account on " + issuer + " was changed",
 			map[string]string{"Name": "Bob", "Username": "bob", "Issuer": issuer},
 			[]string{"Hi Bob,", `"bob" on`, "instead of this one", "your administrator"}},
+		// No device value, hash or address of the attempt: the browser of the last good use and two times.
+		{RememberEnded, "A browser on " + issuer + " no longer remembers you",
+			map[string]string{"Name": "Alice", "Username": "alice", "Issuer": issuer, "Browser": "Firefox on Linux",
+				"Made": "1 December 2026, 10:00 UTC", "At": "22 December 2026, 08:30 UTC"},
+			[]string{"Hi Alice,", "(Firefox on Linux)", `"alice"`, "since 1 December 2026, 10:00 UTC", "On 22 December 2026, 08:30 UTC",
+				"travelling, just sign in again", "change your\npassword, or ask your administrator to end your sign-ins"}},
 	} {
 		b, err := m.build(Message{To: "x@example.org", Template: tt.template, Data: tt.data}, time.Now())
 		if err != nil {

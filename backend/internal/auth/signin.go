@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -125,7 +126,7 @@ func (s *Service) startFlow(ctx context.Context, login, ret string, requester Re
 		return Outcome{}, err
 	}
 	st := flowState{F: uuid.Must(uuid.NewV7()), N: padName(login), E: wish, X: lock}
-	applyChoice(&st, requester.Choice)
+	applyChoice(&st, requester.Choice, requester.Device)
 	if u != nil && noFirstFactor(u, alone) && s.mayGetSignInCode(u, false) {
 		st.K, st.P, st.V, st.R = flowCode, PurposeSignIn, viaCode, ret
 		s.goSendCode(ctx, u.User, st.F, PurposeSignIn, requester)
@@ -183,7 +184,7 @@ func (s *Service) Forgot(ctx context.Context, flow, ret string, requester Reques
 		return Outcome{}, err
 	}
 	s.count(stepPasswordReset, "requested")
-	applyChoice(&st, requester.Choice)
+	applyChoice(&st, requester.Choice, requester.Device)
 	st.K, st.P, st.G, st.V, st.R = flowCode, PurposeSignIn, true, viaCode, ret
 	s.goSignInCode(ctx, st, requester)
 	tok, err := s.sealFlow(st)
@@ -361,7 +362,7 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 	if err != nil {
 		return Outcome{}, st.R, err
 	}
-	applyChoice(&st, requester.Choice)
+	applyChoice(&st, requester.Choice, requester.Device)
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockUser(tx, u.ID); err != nil {
 			return err
@@ -376,7 +377,7 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 		if err != nil {
 			return err
 		}
-		if err := s.writePassword(tx, u, &h, keep, requester.Remembered, via); err != nil {
+		if err := s.writePassword(tx, u, &h, keep, requester.Remembered, requester.Addr, via); err != nil {
 			return err
 		}
 		st.S, err = stampOf(tx, u.ID)
@@ -397,11 +398,11 @@ func (s *Service) SetNewPassword(ctx context.Context, flow, password string, req
 // writePassword writes the user's password hash and ends the user's sessions but keep, the
 // user's remembered sign-ins but keepRemembered, every sign-in made with offline_access and the
 // user's mail codes, and records the write.
-func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, keep, keepRemembered *uuid.UUID, via string) error {
+func (s *Service) writePassword(tx *gorm.DB, u directory.User, hash *string, keep, keepRemembered *uuid.UUID, addr netip.Addr, via string) error {
 	if err := SetPasswordHash(tx, u.ID, hash); err != nil {
 		return err
 	}
-	if err := s.endOthers(tx, u.ID, keep, keepRemembered); err != nil {
+	if err := s.endOthers(tx, u.ID, keep, keepRemembered, addr); err != nil {
 		return err
 	}
 	return s.dir.Record(tx, actorOf(u), "user.password.set", u.ID, directory.KindUser, nil, map[string]any{"via": via})
@@ -427,10 +428,15 @@ func (s *Service) kept(tx *gorm.DB, cookie, app string, userID uuid.UUID) (*uuid
 // the user's sessions but keep (nil: all), those of keep's browser for other applications
 // included (per-app-sign-ins design.md Decision 11), end, and so do the user's remembered sign-ins
 // but keepRemembered (the browser making the change; nil: all; remember-me design.md Decision 11);
-// every sign-in made with offline_access is revoked and the user's mail codes end. The caller
-// mails SettingsChanged after the commit.
-func (s *Service) endOthers(tx *gorm.DB, userID uuid.UUID, keep, keepRemembered *uuid.UUID) error {
+// every sign-in made with offline_access is revoked and the user's mail codes end. The user's
+// known networks are forgotten but the one of addr, where the change is made (known-browser
+// design.md; an administrator's change passes none). The caller mails SettingsChanged after the
+// commit.
+func (s *Service) endOthers(tx *gorm.DB, userID uuid.UUID, keep, keepRemembered *uuid.UUID, addr netip.Addr) error {
 	if err := endRemembered(tx, userID, keepRemembered); err != nil {
+		return err
+	}
+	if err := s.forgetNetworks(tx, userID, addr); err != nil {
 		return err
 	}
 	q := tx.Where("user_id = ?", userID)
@@ -511,7 +517,7 @@ func (s *Service) finish(ctx context.Context, u directory.User, st flowState, re
 func (st flowState) remember() rememberOpts {
 	switch {
 	case st.B && st.Q != nil:
-		return rememberOpts{key: st.Q}
+		return rememberOpts{key: st.Q, device: st.D}
 	case st.E != "" || st.X != uuid.Nil:
 		m := st.methods()
 		return rememberOpts{upgrade: &m}
@@ -523,7 +529,7 @@ func (st flowState) remember() rememberOpts {
 // what it gained reaches the remembered sign-in of the same user.
 func (st flowState) added(m methods) rememberOpts {
 	if st.B && st.Q != nil {
-		return rememberOpts{key: st.Q}
+		return rememberOpts{key: st.Q, device: st.D}
 	}
 	return rememberOpts{upgrade: &m}
 }

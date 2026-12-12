@@ -13,9 +13,19 @@ All notable changes to PicoIDP are recorded here. The format follows
   when the authenticator app was last used, as it already did for passkeys. A step-up, a request on a session or
   an application refreshing its tokens is not a sign-in. Sign-ins before the upgrade are not known: everyone
   starts as "never". The database gains one column (migration 00009).
+- **Known browser.** A remembered browser ("Remember me") must now also look like the computer it was remembered on
+  (processor cores, platform, graphics card, time zone; only a keyed hash of a hash is stored) and come from a
+  network the user signed in from in the last 14 days (IPv4 /24, IPv6 /48; stored as a keyed hash, never the
+  address). Otherwise the browser forgets the user, who signs in once more and gets an email saying so; the audit
+  log records `remember.mismatch` and the statistics count a resume "Mismatch". This stops a naive replay
+  of a browser profile copied by malware to another machine. Every "Remember me" makes a new browser key. Deployers:
+  mention it in your privacy notice (see Security › Known browser). The database gains a column and a table
+  (migration 00010), which **ends every remembered sign-in once**: users sign in again and tick the box.
 
 ### Changed
 
+- **"Remember me" lasts 30 days** after the last use instead of 7, still without a maximum age and still ending at
+  every credential change, now guarded by the known-browser checks (above).
 - **The logo is wider**: the lanyard card is now 3:2 with a slightly wider slot, in the sign-in pages' and the
   apps' top bars and in the documentation. The browser tab icon stays square. `docs/brand/` gains usage guidelines
   (`README.md`, `guidelines.html`) and a big "hello!" card for welcome screens and slides.

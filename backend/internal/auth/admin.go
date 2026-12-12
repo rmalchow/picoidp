@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,7 +52,7 @@ func (s *Service) DeletePassword(ctx context.Context, actor directory.Actor, use
 		if err := directory.SetCodeWindow(tx, userID, &window); err != nil {
 			return err
 		}
-		if err := s.endOthers(tx, userID, nil, nil); err != nil {
+		if err := s.endOthers(tx, userID, nil, nil, netip.Addr{}); err != nil {
 			return err
 		}
 		return s.dir.Record(tx, actor, "user.password.remove", userID, directory.KindUser, nil, nil)
@@ -106,7 +107,7 @@ func (s *Service) RemoveSecondFactors(ctx context.Context, actor directory.Actor
 		if !removed {
 			return nil
 		}
-		return s.endOthers(tx, userID, nil, nil)
+		return s.endOthers(tx, userID, nil, nil, netip.Addr{})
 	})
 	if err != nil {
 		return err

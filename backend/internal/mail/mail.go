@@ -100,11 +100,15 @@ const (
 	SignupApproved = "signup-approved"
 	// EmailChanged: Name, Username, Issuer; sent to the old address, never naming the new one.
 	EmailChanged = "email-changed"
+	// RememberEnded: Name, Username, Issuer, Browser (browser and system of the remembered sign-in's
+	// last good use), Made, At (when it was made, when the mismatch happened); never a device value,
+	// hash or address (known-browser design.md).
+	RememberEnded = "remember-ended"
 )
 
 var templates = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, name := range []string{Code, Welcome, SignInChanged, SignupVerify, SignupApproval, SignupApproved, EmailChanged} {
+	for _, name := range []string{Code, Welcome, SignInChanged, SignupVerify, SignupApproval, SignupApproved, EmailChanged, RememberEnded} {
 		m[name] = template.Must(template.ParseFS(templateFS, "templates/"+name+".txt"))
 	}
 	return m

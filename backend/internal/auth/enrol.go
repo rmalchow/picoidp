@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -385,7 +386,7 @@ func (s *Service) EnrolTOTP(ctx context.Context, flow, state, code string, reque
 		if err := s.dir.Record(tx, actorOf(u), "user.mfa.totp.add", u.ID, directory.KindUser, nil, nil); err != nil {
 			return err
 		}
-		codes, err = s.factorAdded(tx, u, first, keep, requester.Remembered)
+		codes, err = s.factorAdded(tx, u, first, keep, requester.Remembered, requester.Addr)
 		return err
 	}, st.added(m))
 	if errors.Is(err, ErrBadCredentials) {
@@ -460,7 +461,7 @@ func (s *Service) EnrolPasskey(ctx context.Context, flow, name, state string, cr
 		if err != nil {
 			return err
 		}
-		codes, err = s.factorAdded(tx, u, first, keep, requester.Remembered)
+		codes, err = s.factorAdded(tx, u, first, keep, requester.Remembered, requester.Addr)
 		return err
 	}, st.added(m))
 	if errors.Is(err, ErrBadCredentials) {
@@ -489,8 +490,8 @@ func enrolled(st flowState, method, kind string, now time.Time) methods {
 // included, the user's remembered sign-ins but keepRemembered (this browser's) and every sign-in
 // made with offline_access end, the user's mail codes end, and for a first second factor a set of
 // recovery codes is issued and returned.
-func (s *Service) factorAdded(tx *gorm.DB, u directory.User, first bool, keep, keepRemembered *uuid.UUID) ([]string, error) {
-	if err := s.endOthers(tx, u.ID, keep, keepRemembered); err != nil {
+func (s *Service) factorAdded(tx *gorm.DB, u directory.User, first bool, keep, keepRemembered *uuid.UUID, addr netip.Addr) ([]string, error) {
+	if err := s.endOthers(tx, u.ID, keep, keepRemembered, addr); err != nil {
 		return nil, err
 	}
 	if !first {

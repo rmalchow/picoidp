@@ -464,7 +464,7 @@ func setCookie(w http.ResponseWriter, value string) {
 }
 
 // The remembered cookie names the browser's remembered sign-in, sealed; on its own it signs in
-// nobody (remember-me design.md Decision 2). Persistent, 7 days, renewed with the same value.
+// nobody (remember-me design.md Decision 2). Persistent, 30 days, renewed with the same value.
 const rememberCookieName = "__Host-idp_remember"
 
 // setRemember sets or renews the remembered cookie with value.
@@ -696,7 +696,8 @@ func seconds(n int) string {
 
 // requester is what the request tells about the browser: its address and user agent, the
 // remembered sign-in its remembered cookie names, and on a post the "Remember me" choice of a
-// first-factor page (remember-me design.md Decision 4).
+// first-factor page (remember-me design.md Decision 4) and the device value (known-browser
+// design.md; never logged).
 func (h *handler) requester(r *http.Request) auth.Requester {
 	req := auth.Requester{Addr: h.ip.of(r), UserAgent: r.UserAgent()}
 	if st, ok := r.Context().Value(stateKey{}).(*state); ok && st != nil {
@@ -705,6 +706,7 @@ func (h *handler) requester(r *http.Request) auth.Requester {
 	if r.Method == http.MethodPost {
 		req.Choice = auth.Choice{Remember: r.PostForm.Get("remember") != "", Key: r.PostForm.Get("remember_key"),
 			Forced: r.PostForm.Get("prompt") == "login", Another: r.PostForm.Get("another") == "1"}
+		req.Device = r.PostForm.Get("device")
 	}
 	return req
 }

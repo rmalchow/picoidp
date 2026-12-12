@@ -204,8 +204,17 @@ appears after you signed out, and when someone else is signed in in this browser
 **Why was I asked for my password although I ticked Remember me?**
 The browser no longer holds what it needs, or the idp stopped trusting it: you cleared the browser's
 site data, or its key is gone; JavaScript is off; it is another browser or another browser profile;
-more than 7 days passed without use; your password was changed or a factor added or removed in another
-browser; your email address is not confirmed yet. Tick the box again when you sign in.
+more than 30 days passed without use; the computer or the network looked different (you then also
+get an email); your password was changed or a factor added or removed in another browser; your email
+address is not confirmed yet. Tick the box again when you sign in.
+
+**I got an email that a browser no longer remembers me.**
+A remembered browser tried to continue, but the computer looked different (processor cores, operating
+system, graphics card or time zone) or it came from a network you had not signed in from in the last
+14 days. After a trip, on a new computer, at a new café or office, that is expected: sign in again,
+and the network is known from then on. If none of that applies, someone may hold a copy of your
+browser: change your password, or, if you sign in with a passkey only, ask your administrator to end
+your sign-ins.
 
 **I signed out of an application and it signed me straight back in.**
 Some applications send you to the idp right after their own sign-out, and a remembered browser then

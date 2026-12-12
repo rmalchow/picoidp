@@ -57,17 +57,18 @@ describe('StatsPage', () => {
 
   it('totals every step and outcome, "–" where a step has no such outcome', () => {
     const rows = totals(stats({ 'password/failure': [1, 2], 'password_reset/requested': [0, 3] }, 2));
-    expect(rows[0]).toEqual({ step: 'signin', label: 'Sign-in (session)', cells: [0, null, null, null] });
-    expect(rows.find((r) => r.step === 'password')!.cells).toEqual([0, 3, 0, null]);
-    expect(rows.find((r) => r.step === 'password_reset')!.cells).toEqual([null, null, 0, 3]);
+    expect(rows[0]).toEqual({ step: 'signin', label: 'Sign-in (session)', cells: [0, null, null, null, null] });
+    expect(rows.find((r) => r.step === 'password')!.cells).toEqual([0, 3, 0, null, null]);
+    expect(rows.find((r) => r.step === 'password_reset')!.cells).toEqual([null, null, 0, 3, null]);
   });
 
-  it('names the resume of a remembered sign-in "Resumed", with its success and failure', () => {
+  it('names the resume of a remembered sign-in "Resumed", with its success, failure and mismatch', () => {
     const resumed: Statistics = { ...stats({}, 2), series: [
-      { metric: 'resume', action: 'success', values: [4, 1] }, { metric: 'resume', action: 'failure', values: [0, 1] }] };
+      { metric: 'resume', action: 'success', values: [4, 1] }, { metric: 'resume', action: 'failure', values: [0, 1] },
+      { metric: 'resume', action: 'mismatch', values: [1, 1] }] };
     const row = totals(resumed).find((r) => r.step === 'resume')!;
     expect(row.label).toBe('Resumed');
-    expect(row.cells).toEqual([5, 1, null, null]);
+    expect(row.cells).toEqual([5, 1, null, null, 2]);
   });
 
   it('shows the chart and totals of the chosen period, daily periods as UTC days', async () => {

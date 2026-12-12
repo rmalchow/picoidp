@@ -1282,9 +1282,10 @@ for 7 days after an administrator created the user, changed the user's email or 
 A password chosen in the sign-in flow, a factor added or replaced in the sign-in flow, a factor removed or a set of recovery codes issued in My profile, and an administrator's deletion of a password or removal of second factors SHALL end the user's other sessions, those of the
 same browser for other applications included, the user's remembered sign-ins except the one the browser
 making the change holds, every grant of the user made with `offline_access`, and
-the user's mail codes, and SHALL mail the user that the sign-in settings changed, naming no secret. The
+the user's mail codes, SHALL forget the user's known networks except the network the change is made from,
+and SHALL mail the user that the sign-in settings changed, naming no secret. The
 session making the change, or the session the sign-in makes, SHALL stay, and so SHALL that browser's
-remembered sign-in; an administrator's change keeps no session and no remembered sign-in of the user. A removal that
+remembered sign-in; an administrator's change keeps no session, no remembered sign-in and no known network of the user. A removal that
 removes nothing SHALL end nothing and mail nothing.
 
 #### Scenario: Forgot ends other sessions
@@ -1318,6 +1319,14 @@ removes nothing SHALL end nothing and mail nothing.
 #### Scenario: Administrator's change forgets everywhere
 - **WHEN** carol removes the second factors of alice, who is remembered on her laptop
 - **THEN** alice's remembered sign-in on her laptop has ended
+
+#### Scenario: Known networks forgotten
+- **WHEN** alice knows her home and office networks and removes her authenticator app in My profile from home
+- **THEN** her home network is still known and her office network is not
+
+#### Scenario: Administrator's change forgets every network
+- **WHEN** carol deletes the password of alice, who knows two networks
+- **THEN** alice knows no network
 
 ### Requirement: Enrolment step
 A sign-in SHALL add, after the first factor, the held factor the second-factor step asked and a
@@ -1681,15 +1690,16 @@ unless the pending sign-in flow holds the choice; the pages of an enrolment link
 it. The box SHALL be rendered hidden and shown only by the page's script where it can hold a browser
 key; without that, the page SHALL say nothing about it. Every form of these pages that starts or
 completes a sign-in, the passkey sign-in included, SHALL carry the choice and, once the browser key is
-ready, the browser's public key. The idp SHALL accept a posted public key only when it decodes to at most
+ready, the browser's public key and the device value. The idp SHALL accept a posted public key only when it decodes to at most
 91 bytes forming an SPKI encoding of a point on P-256, decided before it enters the flow, and SHALL
-otherwise treat the post as carrying no key. The choice last posted SHALL be kept in the pending sign-in
-flow until the sign-in completes; a post with the choice and no key SHALL keep the key the flow holds. A
-sign-in completed with the choice and a key SHALL, in the transaction that makes its session, end the
+otherwise treat the post as carrying no key; it SHALL accept a posted device value only when it is 43
+base64url characters decoding to 32 bytes. The choice last posted SHALL be kept in the pending sign-in
+flow until the sign-in completes, with the last accepted key and the device value posted beside that key; a post with the choice and no key SHALL keep the key and device value the flow holds. A
+sign-in completed with the choice, a key and a device value SHALL, in the transaction that makes its session, end the
 browser's remembered sign-in, whoever's, and make the browser's remembered sign-in from that session,
-without the factor kind `mail` and the method `mail`, holding that key; when the user then holds more
+without the factor kind `mail` and the method `mail`, holding that key and the device value's keyed hash; when the user then holds more
 than 20 remembered sign-ins, the least recently used SHALL end. A sign-in completed without the choice,
-or without a key, SHALL make its session alone and SHALL leave the browser's remembered sign-in,
+without a key or without a device value SHALL make its session alone and SHALL leave the browser's remembered sign-in,
 whoever's, as it is. A sign-in that makes no session SHALL make no remembered sign-in.
 
 #### Scenario: Off by default
@@ -1698,7 +1708,7 @@ whoever's, as it is. A sign-in that makes no session SHALL make no remembered si
 
 #### Scenario: Remembered
 - **WHEN** alice ticks "Remember me" on `/login/password` for wiki and posts her password and then her authenticator's code
-- **THEN** her browser holds a session for wiki and a remembered sign-in of alice with the factors `password totp`, and the response sets `__Host-idp_remember` for 7 days
+- **THEN** her browser holds a session for wiki and a remembered sign-in of alice with the factors `password totp`, and the response sets `__Host-idp_remember` for 30 days
 
 #### Scenario: Not ticked
 - **WHEN** bob signs in for wiki without ticking "Remember me"
@@ -1717,8 +1727,8 @@ whoever's, as it is. A sign-in that makes no session SHALL make no remembered si
 - **THEN** the session made at the end and a remembered sign-in of `password totp` are made together
 
 #### Scenario: Key kept from an earlier page
-- **WHEN** alice ticks "Remember me" on `/login` with her browser's key, and the password page posts the choice before its script has the key ready
-- **THEN** the flow keeps the key posted on `/login`, and her completed sign-in makes a remembered sign-in
+- **WHEN** alice ticks "Remember me" on `/login` with her browser's key and device value, and the password page posts the choice before its script has a key ready
+- **THEN** the flow keeps the key and device value posted on `/login`, and her completed sign-in makes a remembered sign-in
 
 #### Scenario: Mail fallback not remembered
 - **WHEN** GitLab requires a second factor, `mail_fallback` is on, and carl, who holds no second factor, signs in for GitLab with "Remember me" ticked and passes with "Email me a code instead"
@@ -1736,26 +1746,40 @@ whoever's, as it is. A sign-in that makes no session SHALL make no remembered si
 - **WHEN** alice posts her correct password with "Remember me" ticked and a public key on the curve P-384, or one of 4 000 bytes
 - **THEN** the key is not stored in the flow, her session is made and no remembered sign-in is made
 
+#### Scenario: No device value
+- **WHEN** alice posts her correct password with "Remember me" ticked, a valid key and an empty device value, or one of 12 characters
+- **THEN** her session is made and no remembered sign-in is made
+
 #### Scenario: Twenty-first browser
 - **WHEN** alice holds 20 remembered sign-ins and signs in with "Remember me" in a 21st browser
 - **THEN** her least recently used remembered sign-in has ended and she holds 20
 
 ### Requirement: Browser key
-The pages offering "Remember me" and the resume page SHALL carry a script served by the idp that keeps,
-once per browser, an ECDSA P-256 key pair created with WebCrypto, its private key not extractable,
-stored in the browser's IndexedDB for the idp's origin and reused for every later remembered sign-in in
-that browser; the script SHALL create one only on a page offering "Remember me" while the box is ticked
-and none exists, and never on the resume page. The public key SHALL be posted as its SPKI encoding in
-base64url. A signature SHALL be ECDSA with SHA-256 over the UTF-8 bytes of the challenge, a colon and
-the remembered sign-in's id as a lowercase UUID, posted as the 64-byte concatenation of `r` and `s` in
-base64url; a resume page whose browser holds no key SHALL post the signature `nokey`. The idp SHALL
-accept as a signature only 64 bytes verifying under the remembered sign-in's stored key, whose curve it
-SHALL check to be P-256 when storing and when verifying. No private key SHALL leave the browser or be
-stored by the idp.
+The pages offering "Remember me" and the resume page SHALL carry a script served by the idp that keeps
+one ECDSA P-256 key pair per browser, created with WebCrypto, its private key not extractable, stored
+in the browser's IndexedDB for the idp's origin. A page offering "Remember me" SHALL create a new key
+pair once the box is ticked, replacing the stored one, and post its public key; the resume page SHALL
+never create one. The public key SHALL be posted as its SPKI encoding in base64url. The same pages SHALL
+post a device value: the SHA-256, in base64url, of the logical core count, the platform (the user-agent
+client hints' platform, else `navigator.platform`), the graphics card's vendor and model taken from
+WebGL's renderer string without versions, driver, kernel or backend text (`-` where WebGL fails or the
+renderer is a software one), and the time zone, joined in that order with `|`; in a browser exposing
+`navigator.brave` the core count and the graphics card SHALL be `-`. The script SHALL read these
+properties only on a page offering "Remember me" while the box is ticked and on the resume page, and
+SHALL store neither the properties nor the device value. A signature SHALL be ECDSA with SHA-256 over
+the UTF-8 bytes of the challenge, a colon and the remembered sign-in's id as a lowercase UUID, posted as
+the 64-byte concatenation of `r` and `s` in base64url; a resume page whose browser holds no key SHALL
+post the signature `nokey`. The idp SHALL accept as a signature only 64 bytes verifying under the
+remembered sign-in's stored key, whose curve it SHALL check to be P-256 when storing and when
+verifying. No private key SHALL leave the browser or be stored by the idp.
 
-#### Scenario: One key per browser
+#### Scenario: A new key each time
 - **WHEN** alice ticks "Remember me" in a sign-in, and a week later bob ticks it in a sign-in in the same browser
-- **THEN** both sign-ins post the same public key, and the browser holds one key pair for the idp
+- **THEN** the two sign-ins post different public keys, and the browser holds only the second key pair
+
+#### Scenario: Device value
+- **WHEN** alice ticks "Remember me" in Chrome on a Linux laptop with 16 logical cores, an AMD Radeon 780M reported as `ANGLE (AMD, AMD Radeon 780M Graphics (radeonsi phoenix ACO), OpenGL 4.6)` and the time zone Europe/Berlin
+- **THEN** the posted device value is the base64url SHA-256 of `16|Linux|AMD Radeon 780M|Europe/Berlin`, and neither it nor the properties are in the browser's storage
 
 #### Scenario: Private key not extractable
 - **WHEN** a script of the idp's origin asks WebCrypto to export the private key of the browser key
@@ -1776,15 +1800,18 @@ stored by the idp.
 ### Requirement: Remembered sign-in
 A browser SHALL hold at most one remembered sign-in, named by a cookie `__Host-idp_remember` (host-only,
 `Path=/`, Secure, HttpOnly, SameSite=Lax) that holds the remembered sign-in's id sealed under the key
-encryption key and lasts 7 days; whenever the remembered sign-in is resumed, the same value SHALL be sent
-again with a new lifetime of 7 days. The cookie SHALL NOT sign anyone in by itself: a remembered sign-in
+encryption key and lasts 30 days; whenever the remembered sign-in is resumed, the same value SHALL be sent
+again with a new lifetime of 30 days. The cookie SHALL NOT sign anyone in by itself: a remembered sign-in
 SHALL be used only through a resume signed by the key it was made with. A remembered sign-in SHALL record
 its user, the methods, factor kinds, authentication time and proof time of the sign-in that made it, the
-factor kinds upgrades add, the browser's public key, when it was made and last resumed, and the client
+factor kinds upgrades add, the browser's public key, the device value's keyed hash (HMAC-SHA-256 under
+the key encryption key's purpose `idp/remember-device` of the remembered sign-in's id and the device
+value, never the value), when it was made and last resumed, and the client
 address and user agent of its last use. It SHALL be valid while its user is active and not expired, and
-it SHALL end 7 days after it was made or last resumed, with no maximum age; when its user is no longer
+it SHALL end 30 days after it was made or last resumed, with no maximum age; when its user is no longer
 active or is deleted; when it was made by a passkey alone and passkeys may no longer sign in on their
 own, at the moment that is switched off; when it is forgotten; when a resume's signature fails; when a
+resume's device or network check fails; when a
 sign-in with "Remember me" in its browser replaces it or the user's cap of 20 drops it; and under the
 rules on credential changes. An ended remembered sign-in SHALL NOT become valid again. A remembered
 sign-in SHALL be resumable only while it is valid and its user's email is verified. A cookie that names
@@ -1797,15 +1824,15 @@ periodic purge.
 - **THEN** no session is made for alice in that browser
 
 #### Scenario: Sliding expiry
-- **WHEN** alice was remembered 6 days ago and resumes for wiki today, and then does not use the browser for 8 days
-- **THEN** her remembered sign-in was valid 7 days after today's resume and has ended after them, and her next request for wiki gets the sign-in page without her card
+- **WHEN** alice was remembered 25 days ago and resumes for wiki today, and then does not use the browser for 31 days
+- **THEN** her remembered sign-in was valid 30 days after today's resume and has ended after them, and her next request for wiki gets the sign-in page without her card
 
 #### Scenario: Same cookie value renewed
 - **WHEN** alice's remembered sign-in is resumed
-- **THEN** the response sends `__Host-idp_remember` with the value it had and a lifetime of 7 days
+- **THEN** the response sends `__Host-idp_remember` with the value it had and a lifetime of 30 days
 
 #### Scenario: No maximum age
-- **WHEN** alice was remembered two months ago with her password and authenticator code and has resumed at least every 5 days since
+- **WHEN** alice was remembered two months ago with her password and authenticator code and has resumed at least every 10 days since from her home network
 - **THEN** her remembered sign-in is valid and still records the authentication time of two months ago
 
 #### Scenario: User disabled and re-enabled
@@ -1822,7 +1849,7 @@ periodic purge.
 
 #### Scenario: Stolen database
 - **WHEN** the `remembered_sign_ins` table is read
-- **THEN** no column holds a value accepted as a remembered cookie or a private key
+- **THEN** no column holds a value accepted as a remembered cookie, a private key or a device value, and two remembered sign-ins made on the same machine hold different device hashes
 
 #### Scenario: Passkey alone switched off
 - **WHEN** erin was remembered after signing in with her passkey alone, and `passkey_first_factor` is switched off
@@ -1856,7 +1883,8 @@ started SHALL issue a challenge of 256 random bits, stored only as its hash, bou
 sign-in and to the target, valid for 2 minutes and usable once, at most five being open for one
 remembered sign-in, a further one replacing the oldest, and SHALL serve a page showing the remembered
 account and a visible "Continue" button that posts the challenge without a signature. The page's script
-SHALL hide the button when it starts, sign the challenge with the browser key and post it without any
+SHALL hide the button when it starts, sign the challenge with the browser key and post it with the
+device value without any
 action of the user, except on a page served again after a stale challenge, where it SHALL sign and post
 only when the button is pressed.
 `POST /login/resume` SHALL take its return target under the return target rules before anything else,
@@ -1868,12 +1896,21 @@ the target, marked as served again after a stale challenge. Otherwise it SHALL u
 before looking at the signature. Without a signature it SHALL keep the remembered sign-in, record nothing
 of it, and start a pending sign-in flow for the remembered user's username and the target, redirecting
 to `/login/password`. A signature of `nokey`, or one that does not verify, SHALL end the remembered
-sign-in, clear its cookie, and start that flow in the same way. A signature that verifies SHALL, where the
+sign-in, clear its cookie, and start that flow in the same way, without looking at the device value.
+After a signature that verifies, the posted device value SHALL match the remembered sign-in's keyed hash,
+compared in constant time, and the client address's network SHALL be one of the user's known networks;
+where the device value is missing, malformed or different, or the network is not known (a mismatch), the
+idp SHALL end the remembered sign-in, clear its cookie, mail the user once that the browser no longer
+remembers them, and start that flow in the same way. The mail SHALL name the browser and system of the
+remembered sign-in's last use, when it was made and when the mismatch happened, and SHALL advise
+changing the password or asking an administrator to end the sign-ins; it SHALL NOT contain a device
+value, a hash or the client address. The device value SHALL NOT be logged, recorded in an audit event
+or mailed. A signature that verifies and passes both checks SHALL, where the
 browser holds a valid session of the remembered user for the target's application, leave it unchanged
 and redirect to `/login/mfa` with the target; and SHALL otherwise make the browser's session for the
 target's application as a completed sign-in does, with the remembered user, methods, factor kinds and
 authentication time and without a proof time (a recent proof stays with the application it was given
-for), move the remembered sign-in's end to 7 days later, record this use,
+for), move the remembered sign-in's end to 30 days later, record this use,
 renew its cookie, and redirect to the target. A remembered sign-in no longer valid at that moment SHALL
 make nothing and redirect to `/login` with the target and `noresume=1`.
 
@@ -1887,7 +1924,19 @@ make nothing and redirect to `/login` with the target and `noresume=1`.
 
 #### Scenario: Copied cookie
 - **WHEN** a browser carrying alice's remembered cookie but another browser key posts its signature for a valid challenge
-- **THEN** no session is made, alice's remembered sign-in has ended, the response clears the remembered cookie and redirects to `/login/password`, whose chip shows `alice`
+- **THEN** no session is made, alice's remembered sign-in has ended, the response clears the remembered cookie and redirects to `/login/password`, whose chip shows `alice`, and alice is not mailed
+
+#### Scenario: Copied profile on another machine
+- **WHEN** a copy of alice's browser profile, key included, resumes on a machine with another graphics card and posts a valid signature
+- **THEN** no session is made, alice's remembered sign-in has ended, the response clears the remembered cookie and redirects to `/login/password` for `alice`, and alice is mailed that the browser no longer remembers her
+
+#### Scenario: Unknown network
+- **WHEN** alice's laptop, remembered at home, resumes from a café she has not signed in from within 14 days
+- **THEN** her remembered sign-in has ended, she is mailed, and after signing in there with "Remember me" ticked she resumes from both home and the café
+
+#### Scenario: Natural change
+- **WHEN** alice's remembered laptop resumes after she travelled to New York and its time zone changed
+- **THEN** her remembered sign-in has ended, she is mailed once, and her next request gets the password page with her name
 
 #### Scenario: Key lost
 - **WHEN** alice's browser lost its IndexedDB but kept her remembered cookie, and the resume page posts the signature `nokey`
@@ -2037,11 +2086,12 @@ a remembered sign-in.
 ### Requirement: Remembered sign-ins audited
 The binary SHALL record, in the transaction that makes the change, `remember.create` when a remembered
 sign-in is made, naming the application of the sign-in and whether it replaced the browser's previous
-one; `remember.resume` when one is resumed, naming the application; and `remember.forget` when one is
+one; `remember.resume` when one is resumed, naming the application; `remember.forget` when one is
 forgotten on the sign-in page (`via` `page`) or in My profile (`profile`), or ended by a signature of
-`nokey` or one that did not verify (`signature`). These events SHALL target the remembered sign-in's
-user, SHALL name that user as actor except after a signature failure, where the actor SHALL be
-anonymous, and SHALL NOT contain a key, challenge, signature or cookie. A resume SHALL record no
+`nokey` or one that did not verify (`signature`); and `remember.mismatch` when a resume's device or
+network check ends one, naming only which check failed (`check` `device`, `network` or `both`). These events SHALL target the remembered sign-in's
+user, SHALL name that user as actor except after a signature failure or a mismatch, where the actor SHALL be
+anonymous, and SHALL NOT contain a key, challenge, signature, cookie, device value, hash or network. A resume SHALL record no
 `signin.success` and SHALL NOT count as a completed sign-in. A remembered sign-in that ends by expiry, a
 credential change, its user becoming inactive or deleted, `passkey_first_factor` switched off, the cap or
 replacement, and a resume posted without a signature, SHALL record no `remember.forget`.
@@ -2057,6 +2107,10 @@ replacement, and a resume posted without a signature, SHALL record no `remember.
 #### Scenario: Failed signature
 - **WHEN** a resume of alice's remembered sign-in posts a signature that does not verify
 - **THEN** a `remember.forget` event targets alice with an anonymous actor and `{"via":"signature"}`, and contains no signature or challenge
+
+#### Scenario: Mismatch
+- **WHEN** a resume of alice's remembered sign-in posts a valid signature and another device value from one of her known networks
+- **THEN** a `remember.mismatch` event targets alice with an anonymous actor and exactly `{"check":"device"}`
 
 ### Requirement: Account choice on the sign-in page
 `GET /login` SHALL show the account choice for a return target that asks for the account under the
@@ -2209,4 +2263,36 @@ application's token refresh SHALL NOT change it. Recording it SHALL leave the us
 #### Scenario: Refresh not recorded
 - **WHEN** `wiki` refreshes alice's tokens a day after her last sign-in
 - **THEN** her last sign-in is unchanged
+
+### Requirement: Known networks
+A network SHALL be the IPv4 /24 or the IPv6 /48 of the client address as the idp determines it
+under its trusted proxies. The idp SHALL keep, per user, the networks the user signed in from, each
+stored only as HMAC-SHA-256 under the key encryption key's purpose `idp/remember-device` of the user's
+id, the bytes `net` and the network's prefix, with its last use, and SHALL NOT store the address or the
+prefix. Every completed sign-in except a resume and a step-up SHALL make its network known or refresh
+its last use, in the transaction that makes its session; a resume that passes its checks SHALL refresh
+it. A network SHALL be known while it was used within the last 14 days. A user SHALL hold at most 20
+known networks, a further one ending the least recently used. A user's known networks SHALL be
+forgotten when the user is deleted and under the rules on credential changes; those unused for 14
+days SHALL be deleted by the periodic purge.
+
+#### Scenario: Learned at a sign-in
+- **WHEN** alice signs in with her password from 203.0.113.17
+- **THEN** a resume of her remembered sign-in from 203.0.113.200 passes the network check
+
+#### Scenario: Step-up learns nothing
+- **WHEN** alice, signed in from home, steps up for GitLab from 198.51.100.4, a network she never signed in from
+- **THEN** 198.51.100.0/24 is not among her known networks
+
+#### Scenario: Forgotten after 14 days
+- **WHEN** alice last signed in or resumed from her office network 15 days ago
+- **THEN** a resume of her remembered sign-in from the office fails the network check, and the purge has deleted that network
+
+#### Scenario: Twenty-first network
+- **WHEN** alice holds 20 known networks and signs in from a 21st
+- **THEN** her least recently used network is no longer known and she holds 20
+
+#### Scenario: Nothing reversible stored
+- **WHEN** the `known_networks` table is read
+- **THEN** no column holds an address or a prefix, and alice's and bob's rows for the same network hold different hashes
 

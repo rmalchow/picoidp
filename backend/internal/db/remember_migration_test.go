@@ -21,8 +21,8 @@ func rememberedRow(t *testing.T, gdb *gorm.DB, user uuid.UUID, at time.Time, fac
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	return id, gdb.Exec(`INSERT INTO remembered_sign_ins (id, user_id, amr, factors, auth_time, proved_at, public_key, created_at,
-		last_used_at, expires_at, ip, user_agent) VALUES (?, ?, 'pwd', ?, ?, NULL, ?, ?, ?, ?, '192.0.2.1', 'test')`,
-		id, user, factors, at, []byte{0x30, 0x59, 0x01}, at, at, at.Add(auth.RememberTTL)).Error
+		last_used_at, expires_at, ip, user_agent, device_hash) VALUES (?, ?, 'pwd', ?, ?, NULL, ?, ?, ?, ?, '192.0.2.1', 'test', ?)`,
+		id, user, factors, at, []byte{0x30, 0x59, 0x01}, at, at, at.Add(auth.RememberTTL), strings.Repeat("d", 64)).Error
 }
 
 func challengeRow(t *testing.T, gdb *gorm.DB, remembered uuid.UUID, hash string, at time.Time) {
@@ -131,5 +131,67 @@ func TestRememberedMigrationRerun(t *testing.T) {
 			t.Fatal(err)
 		}
 		checkRemembered(t, gdb)
+	})
+}
+
+// TestKnownBrowserMigration: 00010 deletes every remembered sign-in made before it and their
+// challenges, refuses a row without a device hash, and its known_networks go with their user, one
+// row per user and hash (known-browser tasks 2.1). On MariaDB and PostgreSQL it runs again cleanly.
+func TestKnownBrowserMigration(t *testing.T) {
+	dbtest.EachEmpty(t, func(t *testing.T, gdb *gorm.DB) {
+		ctx := context.Background()
+		dialect := gdb.Dialector.Name()
+		if err := db.MigrateWith(ctx, gdb, upTo(t, dialect, 9), nil); err != nil {
+			t.Fatal(err)
+		}
+		dir := directory.New(gdb, slog.New(slog.DiscardHandler))
+		u, err := dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{
+			Username: "rita", Email: "rita@example.org", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := db.UTC(time.Date(2026, 12, 9, 10, 11, 12, 0, time.UTC))
+		old := uuid.Must(uuid.NewV7())
+		if err := gdb.Exec(`INSERT INTO remembered_sign_ins (id, user_id, amr, factors, auth_time, proved_at, public_key, created_at,
+			last_used_at, expires_at, ip, user_agent) VALUES (?, ?, 'pwd', 'password', ?, NULL, ?, ?, ?, ?, '192.0.2.1', 'test')`,
+			old, u.ID, at, []byte{0x30}, at, at, at.Add(time.Hour)).Error; err != nil {
+			t.Fatal(err)
+		}
+		challengeRow(t, gdb, old, strings.Repeat("a", 64), at)
+		full := upTo(t, dialect, 10)
+		if err := db.MigrateWith(ctx, gdb, full, nil); err != nil {
+			t.Fatal(err)
+		}
+		if n, c := count(t, gdb, "remembered_sign_ins"), count(t, gdb, "remember_challenges"); n != 0 || c != 0 {
+			t.Errorf("after 00010: %d rows, %d challenges", n, c)
+		}
+		if dialect != "sqlite" {
+			if err := gdb.Exec("DELETE FROM goose_db_version WHERE version_id = 10").Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.MigrateWith(ctx, gdb, full, nil); err != nil {
+				t.Fatalf("00010 run again: %v", err)
+			}
+		}
+		if err := gdb.Exec(`INSERT INTO remembered_sign_ins (id, user_id, amr, factors, auth_time, public_key, created_at,
+			last_used_at, expires_at, ip, user_agent) VALUES (?, ?, 'pwd', 'password', ?, ?, ?, ?, ?, '192.0.2.1', 'test')`,
+			uuid.Must(uuid.NewV7()), u.ID, at, []byte{0x30}, at, at, at.Add(time.Hour)).Error; err == nil && dialect != "sqlite" {
+			t.Error("a row without a device hash stored")
+		}
+		net := func() error {
+			return gdb.Exec("INSERT INTO known_networks (user_id, network_hash, last_used_at) VALUES (?, ?, ?)", u.ID, strings.Repeat("e", 64), at).Error
+		}
+		if err := net(); err != nil {
+			t.Fatal(err)
+		}
+		if err := net(); err == nil {
+			t.Error("a second row for the same user and hash")
+		}
+		if err := gdb.Exec("DELETE FROM users WHERE id = ?", u.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, gdb, "known_networks"); n != 0 {
+			t.Errorf("%d networks after the user went", n)
+		}
 	})
 }

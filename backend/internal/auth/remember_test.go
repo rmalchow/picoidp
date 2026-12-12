@@ -27,6 +27,10 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
+// testDevice is the device value remember.js would post for 8|Linux|AMD Radeon 780M|Europe/Berlin:
+// SHA-256, base64url.
+const testDevice = "_u1T3qpLBTN4AuJ9OB8jEEZaGLo8rhQcOcxFqMGOlm8"
+
 // browserKey is a test browser's key pair, as remember.js makes it.
 type browserKey struct{ priv *ecdsa.PrivateKey }
 
@@ -310,7 +314,7 @@ func TestRememberReplaced(t *testing.T) {
 		}
 		// An enrolment link's flow never takes the choice.
 		link := flowState{E: "totp"}
-		applyChoice(&link, Choice{Remember: true, Key: newBrowserKey(t).spki(t)})
+		applyChoice(&link, Choice{Remember: true, Key: newBrowserKey(t).spki(t)}, testDevice)
 		if link.B || link.Q != nil {
 			t.Error("an enrolment link took the choice")
 		}
@@ -789,7 +793,7 @@ func TestRememberUpgradeThroughStepUp(t *testing.T) {
 		// A session with a mail code: remembered without it.
 		var made Remembered
 		err = f.gdb.Transaction(func(tx *gorm.DB) error {
-			c, err := f.s.makeRemembered(tx, f.alice, Session{AMR: "pwd mail mfa", Factors: "password mail", AuthTime: f.s.ts()}, b64(t, key.spki(t)), Requester{}, "profile")
+			c, err := f.s.makeRemembered(tx, f.alice, Session{AMR: "pwd mail mfa", Factors: "password mail", AuthTime: f.s.ts()}, b64(t, key.spki(t)), testDevice, Requester{}, "profile")
 			if err != nil || c == "" {
 				return errors.New("no row")
 			}
@@ -801,7 +805,7 @@ func TestRememberUpgradeThroughStepUp(t *testing.T) {
 	})
 }
 
-// TestRememberSliding: every resume moves the end to 7 days later; there is no maximum age.
+// TestRememberSliding: every resume moves the end to 30 days later; there is no maximum age.
 func TestRememberSliding(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		f.remembering(t)
@@ -820,10 +824,10 @@ func TestRememberSliding(t *testing.T) {
 		if !row.ExpiresAt.Equal(f.s.ts().Add(RememberTTL)) || !row.AuthTime.Equal(made.AuthTime) {
 			t.Errorf("slid: %+v", row)
 		}
-		// 7 days without use: gone.
+		// 30 days without use: gone.
 		*f.clock = f.clock.Add(RememberTTL + time.Second)
 		if v, _ := f.s.Remembered(ctx, req.Remembered); v != nil {
-			t.Error("valid after 7 days unused")
+			t.Error("valid after 30 days unused")
 		}
 	})
 }

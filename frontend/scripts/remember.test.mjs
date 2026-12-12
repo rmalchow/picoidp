@@ -1,6 +1,7 @@
 // The browser key script of "Remember me" (backend/internal/web/static/remember.js), run in a vm
 // context with a minimal document, an in-memory IndexedDB and Node's WebCrypto (remember-me
-// design.md Decision 17). No dependency: node --test scripts/remember.test.mjs.
+// design.md Decision 17), and a fake navigator, WebGL and time zone for the device value
+// (known-browser design.md). No dependency: node --test scripts/remember.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ const source = readFileSync(new URL('../../backend/internal/web/static/remember.
 
 // An in-memory IndexedDB: one database of object stores of Maps; values kept by reference, as a
 // structured clone of a CryptoKey keeps the key.
-function fakeIndexedDB({ hang = false, racing = null } = {}) {
+function fakeIndexedDB({ hang = false } = {}) {
   const dbs = new Map();
   const later = (fn) => setTimeout(fn, 0);
   return {
@@ -36,17 +37,10 @@ function fakeIndexedDB({ hang = false, racing = null } = {}) {
                 later(() => { r.result = stores.get(s).get(k); r.onsuccess && r.onsuccess(); });
                 return r;
               },
-              // add: another tab's pair (racing) lands first, as in a race between two tabs.
-              add(v, k) {
-                const r = {};
-                if (racing && !stores.get(s).has(k)) stores.get(s).set(k, racing);
-                if (stores.get(s).has(k)) {
-                  later(() => { r.error = { name: 'ConstraintError' }; r.onerror && r.onerror({ preventDefault() {} }); });
-                } else {
-                  stores.get(s).set(k, v);
-                  later(() => tx.oncomplete && tx.oncomplete());
-                }
-                return r;
+              put(v, k) {
+                stores.get(s).set(k, v);
+                later(() => tx.oncomplete && tx.oncomplete());
+                return {};
               },
             });
             return tx;
@@ -91,8 +85,27 @@ function fakeForm(fields, attrs = {}) {
   return form;
 }
 
+// The machine of the tests: 16 cores, Linux, a Radeon 780M through ANGLE, Europe/Berlin.
+const MACHINE = {
+  navigator: { hardwareConcurrency: 16, platform: 'Linux x86_64', userAgentData: { platform: 'Linux' } },
+  renderer: 'ANGLE (AMD, AMD Radeon 780M Graphics (radeonsi phoenix ACO), OpenGL 4.6)',
+  zone: 'Europe/Berlin',
+};
+
+// A canvas whose WebGL reports renderer through WEBGL_debug_renderer_info (null: no WebGL).
+function fakeCanvas(renderer) {
+  const UNMASKED = 0x9246;
+  return {
+    getContext: () => renderer === null ? null : {
+      RENDERER: 0x1f01,
+      getExtension: (n) => (n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: UNMASKED } : null),
+      getParameter: (p) => (p === UNMASKED ? renderer : 'WebKit WebGL'),
+    },
+  };
+}
+
 // A page: forms, the box (in the first form) or none; returns the vm context.
-function page({ forms, box = null, resume = null, crypto = webcrypto, indexedDB = fakeIndexedDB() }) {
+function page({ forms, box = null, resume = null, crypto = webcrypto, indexedDB = fakeIndexedDB(), machine = MACHINE }) {
   const document = {
     querySelector(sel) {
       if (sel === 'input[type=checkbox][name=remember]') return box;
@@ -100,8 +113,10 @@ function page({ forms, box = null, resume = null, crypto = webcrypto, indexedDB 
       return null;
     },
     querySelectorAll: (sel) => (sel === 'form' ? forms : []),
+    createElement: () => fakeCanvas(machine.renderer),
   };
-  const ctx = { document, TextEncoder, btoa, atob, Promise, setTimeout, clearTimeout, Uint8Array };
+  const Intl = { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: machine.zone }) }) };
+  const ctx = { document, navigator: machine.navigator, Intl, TextEncoder, btoa, atob, Promise, setTimeout, clearTimeout, Uint8Array };
   if (crypto) ctx.crypto = crypto;
   if (indexedDB) ctx.indexedDB = indexedDB;
   ctx.window = ctx;
@@ -115,10 +130,10 @@ function boxPage(opts = {}) {
   const box = { type: 'checkbox', name: 'remember', checked: !!opts.checked, parentElement: label, listeners: [] };
   box.addEventListener = (ev, fn) => box.listeners.push(fn);
   box.toggle = () => { box.checked = !box.checked; box.listeners.forEach((fn) => fn()); };
-  const main = fakeForm({ login: { value: 'alice' }, remember: box, remember_key: {} });
+  const main = fakeForm({ login: { value: 'alice' }, remember: box, remember_key: {}, device: {} });
   delete main.elements.remember.value;
   main.elements.remember = box;
-  const passkey = fakeForm({ credential: {}, remember: {}, remember_key: {} });
+  const passkey = fakeForm({ credential: {}, remember: {}, remember_key: {}, device: {} });
   const other = fakeForm({ return: { value: '/profile/' } });
   const p = page({ forms: [main, passkey, other], box, ...opts });
   return { ...p, box, label, main, passkey, other };
@@ -126,6 +141,7 @@ function boxPage(opts = {}) {
 
 const settle = (ctx) => ctx.window.idpRemember.ready;
 const fromB64u = (s) => Buffer.from(s, 'base64url');
+const sha = async (s) => Buffer.from(await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(s))).toString('base64url');
 
 test('box hidden without WebCrypto or IndexedDB, shown with both', async () => {
   for (const opts of [{ crypto: null }, { indexedDB: null }]) {
@@ -138,7 +154,7 @@ test('box hidden without WebCrypto or IndexedDB, shown with both', async () => {
   assert.equal(label.hidden, false);
 });
 
-test('ticking fills every form with a P-256 SPKI, made once and reused', async () => {
+test('ticking fills every form with a fresh P-256 SPKI and the device value', async () => {
   const { ctx, box, main, passkey, indexedDB } = boxPage();
   await settle(ctx);
   box.toggle();
@@ -147,22 +163,60 @@ test('ticking fills every form with a P-256 SPKI, made once and reused', async (
   assert.ok(spki);
   assert.equal(passkey.elements.remember_key.value, spki);
   assert.equal(passkey.elements.remember.value, '1');
+  assert.equal(main.elements.device.value, await sha('16|Linux|AMD Radeon 780M|Europe/Berlin'));
+  assert.equal(passkey.elements.device.value, main.elements.device.value);
   const pub = await webcrypto.subtle.importKey('spki', fromB64u(spki), { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
   assert.equal(pub.algorithm.namedCurve, 'P-256');
   const pair = indexedDB.dbs.get('idp-remember').get('keys').get('browser');
   assert.equal(pair.privateKey.extractable, false);
   await assert.rejects(webcrypto.subtle.exportKey('pkcs8', pair.privateKey));
-  // Unticked: the key leaves the forms; ticked again: the same key.
+  // Unticked: the key and the device value leave the forms; ticked again on the same page: the same key.
   box.toggle();
   assert.equal(main.elements.remember_key.value, '');
+  assert.equal(main.elements.device.value, '');
   assert.equal(passkey.elements.remember.value, '');
   box.toggle();
   await settle(ctx);
   assert.equal(main.elements.remember_key.value, spki);
-  // Another page in the same browser reuses the stored key.
+  // Another page with the box ticked makes a new key and replaces the stored one.
   const again = boxPage({ checked: true, indexedDB });
   await settle(again.ctx);
-  assert.equal(again.main.elements.remember_key.value, spki);
+  const fresh = again.main.elements.remember_key.value;
+  assert.ok(fresh && fresh !== spki);
+  const stored = indexedDB.dbs.get('idp-remember').get('keys').get('browser');
+  assert.equal(Buffer.from(await webcrypto.subtle.exportKey('spki', stored.publicKey)).toString('base64url'), fresh);
+  assert.equal(indexedDB.dbs.get('idp-remember').get('keys').size, 1);
+});
+
+test('the device value: the graphics card normalised, software renderers and Brave as "-"', async () => {
+  const cases = [
+    ['ANGLE (AMD, Vulkan 1.4.354 (AMD Radeon 780M Graphics (RADV PHOENIX) (0x000015BF)), radv)', 'AMD Radeon 780M'],
+    ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', '-'],
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'NVIDIA GeForce RTX 3060'],
+    ['ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D9Ex vs_3_0 ps_3_0, igdumdim64.dll)', 'Intel UHD Graphics 620'],
+    ['ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)', 'Apple M1'],
+    ['AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 17.0.6, DRM 3.57, 6.8.0)', 'AMD Radeon 780M'],
+    ['Mesa Intel(R) UHD Graphics 620 (KBL GT2)', 'Intel UHD Graphics 620'],
+    ['NVIDIA GeForce GTX 1060 6GB/PCIe/SSE2', 'NVIDIA GeForce GTX 1060 6GB'],
+    ['Radeon R9 200 Series, or similar', 'Radeon R9 200 Series'],
+    ['llvmpipe (LLVM 15.0.7, 256 bits)', '-'],
+    ['Apple GPU', 'Apple GPU'],
+    [null, '-'],
+  ];
+  for (const [renderer, card] of cases) {
+    const { ctx, main } = boxPage({ checked: true, machine: { ...MACHINE, renderer } });
+    await settle(ctx);
+    assert.equal(main.elements.device.value, await sha(`16|Linux|${card}|Europe/Berlin`), String(renderer));
+  }
+  // Brave randomises cores and WebGL: both "-". Without client hints: navigator.platform.
+  const brave = { ...MACHINE, navigator: { ...MACHINE.navigator, brave: {} } };
+  const b = boxPage({ checked: true, machine: brave });
+  await settle(b.ctx);
+  assert.equal(b.main.elements.device.value, await sha('-|Linux|-|Europe/Berlin'));
+  const firefox = { ...MACHINE, navigator: { hardwareConcurrency: 16, platform: 'Linux x86_64' } };
+  const f = boxPage({ checked: true, machine: firefox });
+  await settle(f.ctx);
+  assert.equal(f.main.elements.device.value, await sha('16|Linux x86_64|AMD Radeon 780M|Europe/Berlin'));
 });
 
 test('a submit before the key is ready waits for it', async () => {
@@ -175,6 +229,7 @@ test('a submit before the key is ready waits for it', async () => {
   await new Promise((r) => setTimeout(r, 0));
   assert.ok(main.posted);
   assert.ok(main.posted.remember_key);
+  assert.equal(main.posted.device.length, 43);
 });
 
 test('ready settles where the browser has no key store', async () => {
@@ -186,13 +241,13 @@ test('ready settles where the browser has no key store', async () => {
 });
 
 function resumePage(opts = {}) {
-  const form = fakeForm({ return: { value: '/profile/' }, challenge: { value: 'Y2hhbGxlbmdl' }, signature: {} },
+  const form = fakeForm({ return: { value: '/profile/' }, challenge: { value: 'Y2hhbGxlbmdl' }, signature: {}, device: {} },
     { 'data-resume': '', 'data-id': '0193A5C4-0000-7000-8000-0000000000AA', ...(opts.manual ? { 'data-manual': '' } : {}) });
   const p = page({ forms: [form], resume: form, ...opts });
   return { ...p, form };
 }
 
-test('the resume page signs challenge:id, id in lowercase, and posts', async () => {
+test('the resume page signs challenge:id, id in lowercase, and posts it with the device value', async () => {
   const idb = fakeIndexedDB();
   const made = boxPage({ checked: true, indexedDB: idb });
   await settle(made.ctx);
@@ -206,6 +261,7 @@ test('the resume page signs challenge:id, id in lowercase, and posts', async () 
   const pub = await webcrypto.subtle.importKey('spki', fromB64u(spki), { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
   const msg = new TextEncoder().encode('Y2hhbGxlbmdl:0193a5c4-0000-7000-8000-0000000000aa');
   assert.ok(await webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, sig, msg));
+  assert.equal(form.posted.device, made.main.elements.device.value);
 });
 
 test('without a key the resume page posts nokey and makes none', async () => {
@@ -255,16 +311,6 @@ test('submits are held only while the box is ticked and its key is on its way', 
   await settle(ctx);
   main.press(); // ticked, key ready: not held
   assert.ok(main.posted && main.posted.remember_key);
-});
-
-test('a key another tab stored first is used (ConstraintError)', async () => {
-  const theirs = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-  const { ctx, box, main } = boxPage({ indexedDB: fakeIndexedDB({ racing: theirs }) });
-  await settle(ctx);
-  box.toggle();
-  await settle(ctx);
-  const want = Buffer.from(await webcrypto.subtle.exportKey('spki', theirs.publicKey)).toString('base64url');
-  assert.equal(main.elements.remember_key.value, want);
 });
 
 test('passkey.js waits for idpRemember.ready at most 2 seconds', async () => {

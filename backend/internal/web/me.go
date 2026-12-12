@@ -103,6 +103,7 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 		// A credential change made here keeps this browser's remembered sign-in (remember-me
 		// design.md Decision 11).
 		st.cur.Remembered = st.remembered
+		st.cur.Addr = h.ip.of(r)
 		fn(w, r, me{cur: st.cur, cookie: st.cookie, remembered: st.remembered})
 	})
 }

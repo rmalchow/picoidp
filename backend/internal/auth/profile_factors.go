@@ -258,7 +258,7 @@ func (s *Service) profileAdded(ctx context.Context, cur *Current, store func(tx 
 		if err != nil {
 			return err
 		}
-		if out.Codes, err = s.factorAdded(tx, u, first, &cur.Session.ID, cur.Remembered); err != nil {
+		if out.Codes, err = s.factorAdded(tx, u, first, &cur.Session.ID, cur.Remembered, cur.Addr); err != nil {
 			return err
 		}
 		return tx.Model(&Session{}).Where("id = ? AND user_id = ?", cur.Session.ID, u.ID).Update("proved_at", now).Error

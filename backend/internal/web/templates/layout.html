@@ -66,14 +66,16 @@
 {{/* The way back to the sign-in page, keeping a return target (none: no parameter). */}}
 {{define "login-href"}}/login{{with .}}?return={{.}}{{end}}{{end}}
 {{/* "Remember me" (remember-me design.md Decision 4): the box, rendered hidden and shown by remember.js where the
-     browser can hold a key, with the browser key it fills in; in every other form of the page the choice as a
-     hidden field. Nothing is said where there is no box. */}}
+     browser can hold a key, with the browser key and the device value (known-browser design.md) it fills in; in
+     every other form of the page the choice as a hidden field. Nothing is said where there is no box. */}}
 {{define "remember-box"}}{{if .Box}}
   <label class="remember" hidden><input type="checkbox" name="remember" value="1"{{if .Remember}} checked{{end}}> <span>Remember me</span></label>
-  <input type="hidden" name="remember_key" value="">{{end}}{{end}}
+  <input type="hidden" name="remember_key" value="">
+  <input type="hidden" name="device" value="">{{end}}{{end}}
 {{define "remember-fields"}}{{if .Box}}
   <input type="hidden" name="remember" value="{{if .Remember}}1{{end}}">
-  <input type="hidden" name="remember_key" value="">{{end}}{{end}}
+  <input type="hidden" name="remember_key" value="">
+  <input type="hidden" name="device" value="">{{end}}{{end}}
 {{define "remember-script"}}{{if .Box}}
 <script src="/static/remember.js" defer></script>{{end}}{{end}}
 {{/* The remembered account's face: its avatar or initial, display name and username. */}}

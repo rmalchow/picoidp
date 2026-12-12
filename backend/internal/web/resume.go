@@ -196,7 +196,7 @@ func (h *handler) resume(w http.ResponseWriter, r *http.Request, st *state) {
 	switch res.Next {
 	case auth.ResumeDone:
 		setCookie(w, res.Cookie)
-		setRemember(w, st.rememberRaw) // the same value, 7 days more
+		setRemember(w, st.rememberRaw) // the same value, 30 days more
 		redirect(w, ret)
 	case auth.ResumeStepUp:
 		redirect(w, "/login/mfa?return="+url.QueryEscape(ret))

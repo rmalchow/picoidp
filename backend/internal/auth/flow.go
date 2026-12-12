@@ -97,6 +97,7 @@ type flowState struct {
 	M int64     `json:"m"` // when a sign-in or confirm code was accepted in this flow, Unix microseconds; 0 for none
 	B bool      `json:"b"` // "Remember me" ticked (remember-me design.md Decision 4)
 	Q []byte    `json:"q"` // the browser key (SPKI, P-256) the choice will remember, checked when posted
+	D string    `json:"d"` // the device value posted with Q, "" when not well-formed (known-browser design.md)
 	O bool      `json:"o"` // the first page was opened with prompt=login: its links back keep it
 	J bool      `json:"j"` // ... and with another=1, from the account choice: its links back keep that too
 }
@@ -186,14 +187,14 @@ func (s *Service) openFlow(ctx context.Context, token string, want ...int) (flow
 }
 
 // carried is what a flow passes on to the flow a first factor starts: an enrolment link's wish
-// and signed-in user, the "Remember me" choice with its key and the forced sign-in (with another=1). A missing or
+// and signed-in user, the "Remember me" choice with its key and device value and the forced sign-in (with another=1). A missing or
 // invalid token carries nothing.
 func (s *Service) carried(token string) flowState {
 	var st flowState
 	if token == "" || s.cfg.Keys.Open(flowPurpose, token, &st) != nil {
 		return flowState{}
 	}
-	return flowState{E: st.E, X: st.X, B: st.B, Q: st.Q, O: st.O, J: st.J}
+	return flowState{E: st.E, X: st.X, B: st.B, Q: st.Q, D: st.D, O: st.O, J: st.J}
 }
 
 // stampOf is the user's credential stamp: SHA-256 over the password hash, the email, the TOTP
