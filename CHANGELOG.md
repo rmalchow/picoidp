@@ -24,6 +24,13 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Changed
 
+- **Members read their groups.** Being a member of a group now gives `read` on that group, and so on the
+  folders above it, without an access entry: a member can open the group in the admin app and see where it
+  lives, and lists and search show it to them. Nothing else follows: no other permission, nothing on the
+  group's other members or on the folders' other contents; expired memberships give nothing; membership
+  changes apply within about 5 seconds. A member also sees the group's audit events. "Check a user" explains
+  it as "read as a member of …" (admin API: `read_as_member` in `GET /api/objects/{id}/effective`). Roots,
+  and so the admin-app link in My profile, still come from entries only.
 - **"Confirm it's you" shows what it asks for**: a phone beside the heading for the authenticator app's code, a
   fingerprint for a passkey, and in My profile an envelope for a mailed code. The field now says "Code from your
   authenticator app".

@@ -11,8 +11,8 @@ import (
 )
 
 // Holders returns the active users holding p on objectID: the reverse of Can, for every
-// permission but the upward read of a folder (which never applies to a user, the one object the
-// sign-up approvers are asked about, self-signup design.md Decision 10). The applicable entries
+// permission but read, whose upward and member forms come from no entry (its callers ask for
+// write and members only; self-signup design.md Decision 10, member-reads-group). The applicable entries
 // implying p are expanded to users: a user principal is itself; a group, its members whose
 // membership has not expired; a folder, the users below it and the unexpired members of the
 // groups below it. Distinct, in no particular order.

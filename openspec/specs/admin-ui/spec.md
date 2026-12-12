@@ -767,7 +767,7 @@ each refusal. Grant SHALL be enabled only for a valid entry, a principal that is
 at least one permission the caller holds on the target together with `acl`, and the row SHALL otherwise say
 what is missing. The Incoming view SHALL show, on request, the permissions a chosen user holds on the object
 with the entries granting them, in the same row layout, and, when `read` is held without an entry giving it,
-that it comes from objects below. Showing an entry or its revocation SHALL not move the other rows. The
+that it comes from being a member of the group or else from objects below. Showing an entry or its revocation SHALL not move the other rows. The
 section SHALL fit a 390 px wide viewport without horizontal scrolling.
 
 #### Scenario: Direct entry in the Outgoing view
@@ -785,6 +785,10 @@ section SHALL fit a 390 px wide viewport without horizontal scrolling.
 #### Scenario: Read from below explained
 - **WHEN** an administrator checks bob on `staff` while bob's principals hold entries only on `staff/engineering`
 - **THEN** bob is shown holding `read`, through no entry, because he holds access to objects inside `staff`
+
+#### Scenario: Read as a member explained
+- **WHEN** an administrator checks alice on the group `eng-admins` while alice, holding no entry, is its member
+- **THEN** alice is shown holding `read`, through no entry, because she is a member of `eng-admins`
 
 #### Scenario: Inherited entry
 - **WHEN** the Incoming view of alice lists the entry of `admins` targeting the root folder

@@ -25,13 +25,21 @@ function e(id: string, inherited: boolean, depth: number): AclEntry {
 
 describe('Access', () => {
   it('explains read from below', async () => {
-    const text = await check({ permissions: ['read'], entries: [], read_from_below: true });
+    const text = await check({ permissions: ['read'], entries: [], read_from_below: true, read_as_member: false });
     expect(text).toContain('bob holds read');
     expect(text).toContain('read from access to objects inside staff');
   });
 
   it('says nothing of below when an entry gives read', async () => {
-    const text = await check({ permissions: ['read'], entries: [], read_from_below: false });
+    const text = await check({ permissions: ['read'], entries: [], read_from_below: false, read_as_member: false });
+    expect(text).not.toContain('inside');
+    expect(text).not.toContain('as a member');
+  });
+
+  it('explains read as a member', async () => {
+    const text = await check({ permissions: ['read'], entries: [], read_from_below: false, read_as_member: true });
+    expect(text).toContain('bob holds read');
+    expect(text).toContain('read as a member of staff');
     expect(text).not.toContain('inside');
   });
 

@@ -1017,6 +1017,59 @@ func equalNames(v any, want ...string) bool {
 	return strings.Join(names(v), ",") == strings.Join(want, ",")
 }
 
+// TestMemberReadsGroupAPI: a member opens its group and the folders above it, and nothing beside
+// them; Check a user explains the read as membership (member-reads-group).
+func TestMemberReadsGroupAPI(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		oncall, err := f.dir.CreateGroup(ctx, f.root, f.staff.ID, "oncall", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.dir.CreateGroup(ctx, f.root, f.staff.ID, "finance-team", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.dir.AddMember(ctx, f.root, oncall.ID, f.erin.ID, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		admin, erin := f.login("admin"), f.login("erin")
+		h := baseHost
+		obj := func(id uuid.UUID) string { return "/api/objects/" + id.String() }
+		for _, c := range []struct {
+			what string
+			id   uuid.UUID
+			want int
+		}{{"oncall", oncall.ID, 200}, {"staff", f.staff.ID, 200}, {"root", directory.RootID, 200},
+			{"eng", f.eng.ID, 404}, {"alice", f.alice.ID, 404}, {"apps", f.apps.ID, 404}} {
+			if resp := f.req("GET", h, obj(c.id), nil, erin); resp.StatusCode != c.want {
+				t.Errorf("erin GET %s: %d, want %d", c.what, resp.StatusCode, c.want)
+			}
+		}
+		if o := jsonOf(t, f.req("GET", h, obj(oncall.ID), nil, erin)); !equalStrings(o["permissions"], "read") {
+			t.Errorf("oncall for erin: %v", o["permissions"])
+		}
+		p := jsonOf(t, f.req("GET", h, "/api/search?parent="+f.staff.ID.String(), nil, erin))
+		if !equalNames(p["items"], "oncall") || p["total"] != float64(1) {
+			t.Errorf("staff for erin: %v", p)
+		}
+		if roots := jsonOf(t, f.req("GET", h, "/api/session", nil, erin))["roots"]; roots != nil && len(roots.([]any)) != 0 {
+			t.Errorf("erin's roots: %v", roots)
+		}
+
+		why := func(id uuid.UUID) map[string]any {
+			return jsonOf(t, f.req("GET", h, obj(id)+"/effective?user="+f.erin.ID.String(), nil, admin))
+		}
+		if e := why(oncall.ID); !equalStrings(e["permissions"], "read") || len(e["entries"].([]any)) != 0 ||
+			e["read_as_member"] != true || e["read_from_below"] != false {
+			t.Errorf("erin on oncall: %v", e)
+		}
+		if e := why(f.staff.ID); e["read_as_member"] != false || e["read_from_below"] != true {
+			t.Errorf("erin on staff: %v", e)
+		}
+	})
+}
+
 // TestReadUpwardsAPI: a delegate reads the folders above its objects and nothing beside them
 // (read-upwards design.md Decisions 1, 4 to 6).
 func TestReadUpwardsAPI(t *testing.T) {

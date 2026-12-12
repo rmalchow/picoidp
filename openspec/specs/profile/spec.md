@@ -631,7 +631,7 @@ first second factor SHALL issue and return a set of recovery codes.
 `GET /api/me/groups` SHALL list, by name and paged by the listing cursor, the groups the caller is a current
 member of, each with its name, description, the folders above it from the root folder (id and name), the
 membership's expiry and the caller's open request for it, if any, and `q` SHALL keep those it matches as the
-admin search matches. Membership alone SHALL list a group with its folders.
+admin search matches.
 `GET /api/me/groups/available` SHALL list, by name and paged by the listing cursor, the groups the caller
 holds `read` on and is not a current member of, each with its name, description, the folders above it from
 the root folder and the caller's open request for it, if any, and `q` SHALL keep those it matches as the
@@ -659,8 +659,8 @@ instead.
 - **WHEN** alice is a member of `oncall` in the folder `teams` below the root folder, described "Pager rotation"
 - **THEN** its row shows the group icon, `oncall`, "Directory › teams" and "Pager rotation"
 
-#### Scenario: Folders of an unreadable group
-- **WHEN** alice holds nothing on the group `board` in the root folder and is its member
+#### Scenario: Folders of a group read through membership
+- **WHEN** alice's principals hold no entry and she is a member of the group `board` in the root folder
 - **THEN** `GET /api/me/groups` lists `board` with the root folder as its path
 
 #### Scenario: Your groups paged and searched

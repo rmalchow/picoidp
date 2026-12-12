@@ -258,6 +258,8 @@ export interface Effective {
   entries: AclEntry[];
   /** `read` held without an entry giving it: the user holds access to objects below (read extends upwards). */
   read_from_below: boolean;
+  /** `read` held as a current member of this group, without an entry giving it. */
+  read_as_member: boolean;
 }
 
 export interface AuditEvent {

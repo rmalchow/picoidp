@@ -59,8 +59,8 @@ func groupsQuery(w http.ResponseWriter, r *http.Request) (q string, after *uuid.
 	return q, after, limit, ok
 }
 
-// groupPaths names the folders above each listed group, root first: every folder, as seeing a group
-// (a member of it, or reading it) is seeing where it lives.
+// groupPaths names the folders above each listed group, root first: every folder, as reading a
+// group (a current member reads it) reads the folders above it.
 func (h *handler) groupPaths(ctx context.Context, items []directory.Item) (map[uuid.UUID][]ref, error) {
 	paths := make([]string, len(items))
 	for i, it := range items {

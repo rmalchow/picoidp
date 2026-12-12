@@ -8,7 +8,9 @@ order: 3
 
 An **access entry** (an "ACL entry") says: *principal P holds permission X on target T*, either on T
 alone or, when T is a folder, on T **and everything below it**. Nothing else gives anyone any right
-in the admin app.
+in the admin app, apart from two kinds of `read`: on the folders above what you can see
+([Read reaches upwards](#read-reaches-upwards)) and on the groups you are in
+([Members read their groups](#members-read-their-groups)).
 
 | Principal | Permission | Target | Recursive? |
 |---|---|---|---|
@@ -23,8 +25,8 @@ Each of these rows is one entry. You manage them in the **Access** section of th
 
 Some ground rules:
 
-- **Entries only allow.** There are no deny entries. Without an entry, nobody holds anything; not even
-  on their own user account (see [Self-service](#self-service-is-not-a-permission)).
+- **Entries only allow.** There are no deny entries. Without an entry, nobody holds anything but those
+  two kinds of `read`; not even on their own user account (see [Self-service](#self-service-is-not-a-permission)).
 - **A principal is a user, a group or a folder.** Never a client.
 - **A target is any object**: folder, user, group or client.
 - **Recursive entries exist only on folders.** "And below" on a user or group is refused.
@@ -132,6 +134,25 @@ Example: `bob`'s principals hold a recursive `write` on `staff/engineering` (thr
 When bob lists `staff`, he sees `engineering` and nothing else. The admin app's "Check a user" explains this as "read from access to objects inside staff", with
 no entry to point at. When the last entry that
 gave bob something below `staff` is revoked, his `read` on `staff` disappears with it.
+
+## Members read their groups
+
+Being in a group is the other way to hold `read` without an entry: **every member of a group holds `read`
+on that group**, and so, since read reaches upwards, on the folders above it. Only `read`, and only on the
+group: not on its other members, not on other groups or users in the same folders.
+
+Example: `alice` is a member of `eng-admins` in `staff/engineering` and holds no entry.
+
+| Object | What alice holds | Why |
+|---|---|---|
+| the group `eng-admins` | `read` | she is a member |
+| `staff/engineering`, `staff`, root folder | `read` | read reaches upwards |
+| the group `oncall` in `staff/engineering`, `bob`, the other members of `eng-admins` | nothing | membership gives nothing beside the group |
+
+An expired membership gives nothing, and like every membership change, adding or removing someone takes
+effect within about 5 seconds. Membership is not an entry: it gives no starting point in the admin app's
+tree and is not listed in the Access section; "Check a user" explains it as "read as a member of
+eng-admins". Seeing a group includes its audit events, which name who was added and removed.
 
 ## Inheritance and what an object's Access section shows
 

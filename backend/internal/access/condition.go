@@ -20,7 +20,9 @@ import (
 //   - a non-recursive entry on T: o.id IN (…T…);
 //   - for read only, any entry on a target at path Y: o.id IN the folders strictly above Y (upward
 //     read: every strict prefix of a path that is a path is a folder's);
-//   - a recursive entry on the root: no condition at all (directory.Unrestricted).
+//   - a recursive entry on the root: no condition at all (directory.Unrestricted);
+//   - for read only, each group of the caller's current memberships: like a non-recursive read entry
+//     on it, so o.id IN (…group…) and, upwards, the folders above it (member-reads-group).
 //
 // Held recursively keeps the ranges only. No entry: "1 = 0", fail closed.
 //
@@ -28,12 +30,14 @@ import (
 // on folder targets. A recursive entry on a leaf would render
 // a range covering the leaf alone, which a non-recursive entry does too.
 
-// grant is one entry of the caller's principals, with its target's kind and path.
+// grant is one entry of the caller's principals, with its target's kind and path; or, with member
+// set, the read a current member holds on its group, which no entry gives.
 type grant struct {
 	target  uuid.UUID
 	inherit bool
 	perm    Permission
 	path    string
+	member  bool
 }
 
 // Grants are the entries of one caller's principal set, read in one statement; they render
@@ -42,9 +46,15 @@ type Grants struct {
 	entries []grant
 }
 
-// readGrants reads the entries of principals with their targets' paths.
-func readGrants(tx *gorm.DB, principals []uuid.UUID) (Grants, error) {
+// readGrants reads the entries of the principals with their targets' paths, and adds the read on
+// each group of the set's current memberships: membership and the read it gives come from the one
+// principal set, so they change together (within the cache's 5 s).
+func readGrants(tx *gorm.DB, set principalSet) (Grants, error) {
 	var g Grants
+	for _, m := range set.groups {
+		g.entries = append(g.entries, grant{target: m.id, perm: Read, path: m.path, member: true})
+	}
+	principals := set.ids
 	if len(principals) == 0 {
 		return g, nil
 	}
@@ -60,7 +70,7 @@ func readGrants(tx *gorm.DB, principals []uuid.UUID) (Grants, error) {
 		return g, err
 	}
 	for _, r := range rows {
-		g.entries = append(g.entries, grant{r.TargetID, r.Inherit, r.Permission, r.Path})
+		g.entries = append(g.entries, grant{target: r.TargetID, inherit: r.Inherit, perm: r.Permission, path: r.Path})
 	}
 	return g, nil
 }

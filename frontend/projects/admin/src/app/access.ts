@@ -147,6 +147,7 @@ export function revokeQuestion(e: AclEntry): string {
             <strong>{{ name(c.user) }}</strong>
             @if (c.result.permissions.length) { holds <strong>{{ c.result.permissions.join(', ') }}</strong> } @else { holds nothing here }
             @if (c.result.read_from_below) { <span> — read from access to objects inside {{ name(obj()) }}</span> }
+            @if (c.result.read_as_member) { <span> — read as a member of {{ name(obj()) }}</span> }
           </p>
           @if (c.result.entries.length) {
             <div class="acl-grid flat">

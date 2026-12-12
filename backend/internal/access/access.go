@@ -2,7 +2,8 @@
 // groups, folders) on directory objects, the permission check, effective permissions, the
 // self-service rule for profile fields, and grants and revokes under the grant rule. read
 // extends upwards: whoever holds read on an object also holds it on every folder above it; no
-// other permission extends, and upward read reveals nothing else in those folders. See
+// other permission extends, and upward read reveals nothing else in those folders. A current
+// member of a group reads it (and so, upwards, the folders above it), without an entry. See
 // openspec/specs/access-control.
 package access
 

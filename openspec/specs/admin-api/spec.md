@@ -410,8 +410,9 @@ than itself, for a group or folder the folders above it — each naming
 that principal as the one it is held through. `POST /api/objects/{id}/acl` SHALL grant and
 `DELETE /api/objects/{id}/acl/{entry}` SHALL revoke an entry targeting that object, under the granting
 rule. `GET /api/objects/{id}/effective` SHALL return the permissions a user, by default the caller, holds
-on the object, the applying entries of that user's principals, and whether the user holds `read` there
-without any of those entries giving it.
+on the object, the applying entries of that user's principals, whether the user holds `read` there as a
+current member of that group, and whether the user holds `read` there without any of those entries or a
+membership giving it.
 
 #### Scenario: Inherited entry listed
 - **WHEN** the ACL of `alice` is listed while the group `admins` holds a recursive `admin` on the root folder
@@ -424,6 +425,10 @@ without any of those entries giving it.
 #### Scenario: Why bob may read staff
 - **WHEN** an administrator asks for bob's permissions on `staff` while bob's principals hold entries only on `staff/engineering`
 - **THEN** the answer is `read`, with no entry, and says that `read` is held without an entry giving it
+
+#### Scenario: Why alice may read her group
+- **WHEN** an administrator asks for alice's permissions on `eng-admins` while alice, holding no entry, is its member
+- **THEN** the answer is `read`, with no entry, and says that `read` is held as a member and not from below
 
 #### Scenario: Revoking through the wrong object
 - **WHEN** an entry targeting `staff` is deleted through `/api/objects/{alice}/acl/{entry}`

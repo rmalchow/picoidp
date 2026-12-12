@@ -12,13 +12,14 @@ import (
 )
 
 // Roots returns the targets of the entries of the user's principals that do not lie below the
-// target of such an entry that is recursive: where browsing starts. Sorted by path.
+// target of such an entry that is recursive: where browsing starts. Sorted by path. The read a
+// member holds on its groups is no entry and makes no root (member-reads-group design.md Decision 4).
 func (s *Service) Roots(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	g, err := s.Grants(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	rows := slices.Clone(g.entries)
+	rows := slices.DeleteFunc(slices.Clone(g.entries), func(r grant) bool { return r.member })
 	var recursive []string
 	for _, r := range rows {
 		if r.inherit {
@@ -80,11 +81,21 @@ func (s *Service) EntriesFor(ctx context.Context, userID, targetID uuid.UUID) ([
 	if err != nil {
 		return nil, err
 	}
-	principals, err := s.principals(ctx, userID)
+	set, err := s.principals(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(all, func(a Applied) bool { return !slices.Contains(principals, a.PrincipalID) }), nil
+	return slices.DeleteFunc(all, func(a Applied) bool { return !slices.Contains(set.ids, a.PrincipalID) }), nil
+}
+
+// ReadsAsMember reports whether the user holds read on objectID as a current member of that group
+// (member-reads-group): from the same cached principal set as every decision, so it agrees with Can.
+func (s *Service) ReadsAsMember(ctx context.Context, userID, objectID uuid.UUID) (bool, error) {
+	set, err := s.principals(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(set.groups, func(m memberOf) bool { return m.id == objectID }), nil
 }
 
 // Entry returns one ACL entry; directory.ErrNotFound when there is none.
@@ -111,8 +122,8 @@ func (s *Service) StandsFor(ctx context.Context, objectID uuid.UUID) ([]uuid.UUI
 	}
 	switch obj.Kind {
 	case directory.KindUser:
-		ids, err := expand(tx, objectID, s.now())
-		return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return id == objectID }), err
+		set, err := expand(tx, objectID, s.now())
+		return slices.DeleteFunc(set.ids, func(id uuid.UUID) bool { return id == objectID }), err
 	case directory.KindGroup, directory.KindFolder:
 		return directory.FolderIDs(obj.Path)
 	}
