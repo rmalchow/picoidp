@@ -3,6 +3,7 @@ package oidc
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -305,7 +306,7 @@ func (s *Service) deviceBound(ctx context.Context, id uuid.UUID, browserHash str
 		return deviceAuthorization{}, false, err
 	}
 	row := rows[0]
-	if browserHash == "" || row.BrowserHash == nil || *row.BrowserHash != browserHash {
+	if browserHash == "" || row.BrowserHash == nil || subtle.ConstantTimeCompare([]byte(*row.BrowserHash), []byte(browserHash)) != 1 {
 		return deviceAuthorization{}, false, nil
 	}
 	return row, true, nil
