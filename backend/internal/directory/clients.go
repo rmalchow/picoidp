@@ -455,6 +455,12 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 				*dst = *v
 			}
 		}
+		setBool := func(name string, dst *bool, v *bool) {
+			if v != nil && *v != *dst {
+				changes[name] = [2]any{*dst, *v}
+				*dst = *v
+			}
+		}
 		setList := func(name string, dst *[]string, v *[]string) {
 			if v != nil && !slices.Equal(*v, *dst) {
 				changes[name] = [2]any{*dst, orEmpty(*v)}
@@ -478,29 +484,14 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			setStr("grant_types", &c.GrantTypes, &gt)
 		}
 		setStr("launch_url", &c.LaunchURL, p.LaunchURL)
-		if p.SendGroups != nil && *p.SendGroups != c.SendGroups {
-			changes["send_groups"] = [2]any{c.SendGroups, *p.SendGroups}
-			c.SendGroups = *p.SendGroups
-		}
+		setBool("send_groups", &c.SendGroups, p.SendGroups)
 		setStr("groups_format", &c.GroupsFormat, p.GroupsFormat)
-		if p.AskEveryTime != nil && *p.AskEveryTime != c.AskEveryTime {
-			changes["ask_every_time"] = [2]any{c.AskEveryTime, *p.AskEveryTime}
-			c.AskEveryTime = *p.AskEveryTime
-		}
-		if p.ImplicitConsent != nil && *p.ImplicitConsent != c.ImplicitConsent {
-			changes["implicit_consent"] = [2]any{c.ImplicitConsent, *p.ImplicitConsent}
-			c.ImplicitConsent = *p.ImplicitConsent
-		}
+		setBool("ask_every_time", &c.AskEveryTime, p.AskEveryTime)
+		setBool("implicit_consent", &c.ImplicitConsent, p.ImplicitConsent)
 		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
 		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
 		setTTL("offline_max_ttl", &c.OfflineMaxTTL, p.OfflineMaxTTL)
-		setBool := func(name string, dst *bool, v *bool) {
-			if v != nil && *v != *dst {
-				changes[name] = [2]any{*dst, *v}
-				*dst = *v
-			}
-		}
 		setBool("require_second_factor", &c.Req.RequireSecondFactor, p.RequireSecondFactor)
 		setBool("require_user_verification", &c.Req.RequireUV, p.RequireUserVerification)
 		setBool("refuse_passkey_alone", &c.Req.RefusePasskeyAlone, p.RefusePasskeyAlone)
