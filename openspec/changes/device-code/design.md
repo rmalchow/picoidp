@@ -251,8 +251,11 @@ failure must end in the same schema (`backend/migrations/README.md`). The migrat
 
 `POST /oauth2/device_authorization`, mounted beside `/oauth2/token` with the same CORS, body limit and answers.
 
-1. **Rate** per client address (Decision 3). `oidc.Mount` gains the client-address function the web layer
-   already uses (`h.ip.of`), since `oidc` does not resolve `X-Forwarded-For` itself.
+1. **Rate** per client address (Decision 3). The provider gets the client-address function the web layer
+   already uses (`h.ip.of`, exported as `web.Mounts.ClientAddr`), since `oidc` does not resolve
+   `X-Forwarded-For` itself: `cmd/idp` sets it as the field `oidc.Service.ClientAddr` (nil, in tests: the
+   peer). A field rather than a parameter of `Mount`, because `Mount` is handed to the server as a plain
+   `func(*http.ServeMux)` beside the pages' routes.
 2. **Client authentication** by `authenticate()`, unchanged: a confidential client with its secret, a public
    client by `client_id`.
 3. **The grant type**: a client not allowed `urn:ietf:params:oauth:grant-type:device_code` → 400
@@ -312,7 +315,8 @@ binds its row to the browser that typed it, and `/device/confirm` refuses every 
 
 - `POST /device`, on a hit, sets the cookie **`__Host-idp_device`** (`Path=/`, `Secure`, `HttpOnly`,
   `SameSite=Lax`, `Max-Age=600`, through the existing `cookie()` helper) to 32 random bytes, base64url, unless the
-  browser already holds one, which it keeps, so that one browser can enter several codes; and stores the SHA-256
+  browser already holds one, whose value it keeps (set again with the same value, so its 10 minutes start
+  over), so that one browser can enter several codes; and stores the SHA-256
   of the cookie's value in the row's **`browser_hash`** by a conditional update (`status = pending`). A second
   browser entering the same code rebinds the row to itself; only the last browser to enter the code can confirm.
 - `GET` and `POST /device/confirm` compare the hash of the browser's cookie with `browser_hash`; no cookie or

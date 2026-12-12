@@ -111,6 +111,30 @@ describe('AttrForm', () => {
     expect(select.disabled).toBe(false);
   });
 
+  it('offers Device flow on a public client and sends its URN on save (Device flow switched on)', async () => {
+    const kubectl = { id: 'k', client_id: 'kubectl', confidential: false, redirect_uris: [], post_logout_redirect_uris: [], grant_types: ['refresh_token'], send_groups: true, groups_format: 'name' };
+    const patch = vi.fn(async (_id: string, body: object) => ({ ...kubectl, ...body }));
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+    const fixture = TestBed.createComponent(AttrForm);
+    fixture.componentRef.setInput('title', 'Client');
+    fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+    fixture.componentRef.setInput('obj', kubectl);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const device = () => [...el.querySelectorAll('.adm-checks .adm-box')].find((b) => b.textContent!.includes('Device flow'))!;
+    expect(device().getAttribute('title')).toBeNull();
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+    fixture.detectChanges();
+    const sw = device().querySelector<HTMLInputElement>('input[role=switch]')!;
+    expect(sw.disabled).toBe(false);
+    sw.click();
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(patch).toHaveBeenCalledWith('k', { grant_types: ['refresh_token', 'urn:ietf:params:oauth:grant-type:device_code'] });
+  });
+
   it('holds the account choice as the third Protocol row, "Ask every time" in the same place viewed and edited, sent only when changed (Ask every time edited)', async () => {
     const harbor = { id: 'c', client_id: 'harbor', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name', ask_every_time: false, implicit_consent: true };
     const patch = vi.fn(async (_id: string, body: object) => ({ ...harbor, ...body }));

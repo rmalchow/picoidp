@@ -124,6 +124,7 @@ const NOUN: Record<string, string> = {
   'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
   'user.avatar': 'Picture', 'user.email': 'Email', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
   directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme', consent: 'Consent', signin: 'Sign-in', 'signin.code': 'Sign-in code', 'user.signin': 'Sign-in mail',
+  device: 'Device sign-in',
 };
 const VERB: Record<string, string> = {
   create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',

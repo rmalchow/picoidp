@@ -197,6 +197,7 @@ until a delay has passed, starting at one second and doubling:
 | account name as typed (sign-in), account name as typed with the client address (mail codes), sign-up email address | 1 minute |
 | user's second-factor attempts (TOTP, recovery codes) | 15 minutes; forgotten only after a success or 24 hours |
 | client address (sign-in, second factor, passkey, mail codes, sign-up) | 15 minutes |
+| client address, device codes entered at `/device` (a count of its own) | 15 minutes; forgotten only 24 hours after the last entry, and a right code takes back only its own entry |
 
 IPv6 addresses are counted per /64. Counts live in memory, per process.
 
@@ -379,9 +380,9 @@ means anyone on the internet can create an account. Before you do:
 
 ## Applications (clients)
 
-- Authorization code with PKCE `S256` is the only flow, also for confidential clients; redirect URIs
-  are matched exactly and must be `https` (or `http` on loopback). There is no implicit flow and no
-  password grant.
+- Authorization code with PKCE `S256` is the browser flow, also for confidential clients; redirect
+  URIs are matched exactly and must be `https` (or `http` on loopback). There is no implicit flow and no
+  password grant. Devices without a browser use the device flow, below.
 - A new client admits nobody until principals are listed. Listing the root folder `/` admits every
   active user.
 - A new client asks each user for consent before it gets anything; clients that existed before the
@@ -398,6 +399,33 @@ means anyone on the internet can create an account. Before you do:
   `mfa`. `acr` is computed per client under its requirement. Where the mail fallback applies, `mfa`
   may rest on a mailbox (`amr` `["pwd","mail"]`); an application that needs a factor on a device
   refuses the code by mail or checks `amr` for `otp` or `hwk`.
+
+### The device flow
+
+A client with **Device flow** lets a device sign a user in through another browser (RFC 8628): the
+device shows a code of 8 letters, the user enters it at `/device`, signs in and allows.
+
+- **Remote phishing.** Anyone can start a device flow for a public client and send the code to a
+  victim ("please enter KDRT-WQPL to finish your VPN setup"); everything the victim sees is the
+  genuine idp. The defence is the confirmation, always shown, whatever the client's consent setting:
+  *Only allow this if you started it yourself, just now, on a device in front of you.* The confirmation
+  opens only in the browser that entered the code (a cookie, `__Host-idp_device`, whose hash the
+  authorization stores), so a forwarded confirmation link skips nothing: it leads to the empty code page.
+- **Guessing codes.** There are 20⁸ ≈ 2.6·10¹⁰ codes. Entries are counted per client address apart
+  from sign-in, forgotten only a day after the last one, so one address gets 14 guesses, then one per
+  15 minutes: about 100 a day. A botnet of 1 000 addresses makes about 10⁵ a day; one IPv6 /48
+  (65 536 /64s) about 6.6·10⁶, a hit every 75 days with 50 codes pending at once. Several replicas
+  multiply this (below). There is deliberately no server-wide cap: anyone could use it up and lock
+  every user out of the device flow.
+- **What a guessed code is worth.** The guesser reaches the confirmation of someone else's device in
+  their own browser and can allow it only signed in as themselves: the victim's device then holds
+  tokens for the *guesser's* account, and whatever it writes (a backup tool uploading, a notes tool
+  syncing) lands there. That takes an account the client admits, which an outsider has when self
+  sign-up is open and the client admits the folder new users land in, or the root folder. Give the
+  device grant only to clients that need it, and admit known groups or folders to them.
+- **Creating authorizations** is limited to 30 a minute per client address (429 `slow_down`), so a
+  loop cannot fill the table; an authorization expires after 10 minutes and is deleted an hour later.
+- The built-in admin client can never use the device flow.
 
 ## Audit trail
 
@@ -452,8 +480,9 @@ But:
 
 - every replica needs the same `IDP_BASE_URL`, `IDP_ADMIN_URL`, pepper, key encryption key and
   settings;
-- throttles, the sign-up mail cap and the approver-mail limit are **per process**, so an attacker
-  spreading attempts across replicas gets proportionally more tries;
+- throttles (device codes and device authorizations included), the sign-up mail cap and the
+  approver-mail limit are **per process**, so an attacker spreading attempts across replicas gets
+  proportionally more tries;
 - clocks must be synchronised (TOTP accepts only the neighbouring 30-second steps; signing keys are
   chosen by the clock);
 - upgrades need all replicas stopped (see [Operations](/docs/admin/operations/#upgrades)).

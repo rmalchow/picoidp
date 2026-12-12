@@ -53,6 +53,7 @@ picoidp_http_request_duration_seconds_count{route="unmatched"} 1
 picoidp_tokens_issued_total{grant="authorization_code"} 0
 picoidp_tokens_issued_total{grant="client_credentials"} 0
 picoidp_tokens_issued_total{grant="refresh_token"} 2
+picoidp_tokens_issued_total{grant="urn:ietf:params:oauth:grant-type:device_code"} 0
 # HELP picoidp_refresh_reuse_total Refresh tokens presented after they were already used; each revoked its sign-in.
 # TYPE picoidp_refresh_reuse_total counter
 picoidp_refresh_reuse_total 1

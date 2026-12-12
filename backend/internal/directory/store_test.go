@@ -423,6 +423,17 @@ func TestClients(t *testing.T) {
 		pub.Slug, pub.Confidential, pub.GrantTypes = "pub", false, []string{"authorization_code", "client_credentials"}
 		_, _, err = s.CreateClient(ctx, carol, RootID, pub)
 		wantInvalid(t, err, "grant_types")
+		// The device grant (device-code tasks 1.2): any client may have it; refresh_token goes with it
+		// as with authorization_code, and alone is refused; stored in the canonical order, the URN last.
+		cli := wiki()
+		cli.Slug, cli.Confidential, cli.RedirectURIs = "kubectl", false, nil
+		cli.GrantTypes = []string{GrantDeviceCode, GrantRefreshToken}
+		if dc, _, err := s.CreateClient(ctx, carol, RootID, cli); err != nil || dc.GrantTypes != GrantRefreshToken+" "+GrantDeviceCode {
+			t.Errorf("device client: %q %v", dc.GrantTypes, err)
+		}
+		cli.Slug, cli.GrantTypes = "refresh-alone", []string{GrantRefreshToken}
+		_, _, err = s.CreateClient(ctx, carol, RootID, cli)
+		wantInvalid(t, err, "grant_types")
 		no := false
 		_, err = s.UpdateClient(ctx, carol, c.ID, ClientPatch{Confidential: &no})
 		wantInvalid(t, err, "confidential")

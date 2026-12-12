@@ -71,13 +71,25 @@ wildcards: `https://wiki.acmealias.org/*` is not a pattern. At most 20 URIs per 
 | Grant type | Use | Requires |
 |---|---|---|
 | `authorization_code` | Users sign in in the browser; the usual case. | — |
-| `refresh_token` | The application can renew tokens without sending the user back to the idp. | `authorization_code` |
+| `refresh_token` | The application can renew tokens without sending the user back to the idp. | `authorization_code` or Device flow |
 | `client_credentials` | A machine signs in as itself, no user involved (a backup job calling an API). The token's subject is the client. | a confidential client |
+| Device flow | A device without a browser (a command-line tool, a TV) signs a user in: it shows a code, the user enters it at `/device` on a phone or laptop, signs in there and allows. Sent and stored as `urn:ietf:params:oauth:grant-type:device_code`. | — (public clients allowed) |
 
-A client must have at least one grant type.
+A client must have at least one grant type. On a public client, `client_credentials` is shown disabled.
 
-The row also shows **Device flow** (the OAuth device authorization grant), always disabled: the idp does
-not support it. On a public client, `client_credentials` is shown disabled.
+**A command-line client** such as `kubectl` with `kubelogin`: a public client with **Device flow** and
+`refresh_token`, no redirect URIs. The tool asks with the scope `openid offline_access` to stay signed
+in for days; without `offline_access` its sign-in ends with the browser session it was confirmed in.
+
+```
+kubectl oidc-login setup --oidc-issuer-url=https://www.idp.acmealias.org --oidc-client-id=kubectl \
+  --grant-type=device-code --oidc-extra-scope=offline_access
+```
+
+The tool prints a code such as `KDRT-WQPL` and the address `https://www.idp.acmealias.org/device`; the
+user confirms there (see [Signing in on a device](/docs/users/signing-in/#signing-in-on-a-device)). Give the
+device grant only to clients that need it, and list known groups or folders under **Who may sign in**
+(see the [security notes](/docs/admin/security/#the-device-flow)).
 
 **Groups claim**: when the client asks for the `groups` scope, the idp can include a `groups` claim
 listing the user's groups. Two settings, in one field:

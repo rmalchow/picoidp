@@ -21,10 +21,16 @@ const (
 
 // limitsFor is an account key's delay cap and how long after its last attempt it is forgotten.
 func limitsFor(key string) (limit, forget time.Duration) {
-	if strings.HasPrefix(key, "mfa:") {
+	if dayKey(key) {
 		return mfaCap, mfaForget
 	}
 	return accountCap, accountCap + forgetAfter
+}
+
+// dayKey reports a key forgotten only a day after its last attempt: a user's second-factor count
+// ("mfa:…") and an address's user-code count ("device:…", device-code design.md Decision 3).
+func dayKey(key string) bool {
+	return strings.HasPrefix(key, "mfa:") || strings.HasPrefix(key, "device:")
 }
 
 // Throttle counts sign-in attempts in memory, per account name as typed and per client address.
@@ -167,13 +173,24 @@ func (t *Throttle) Succeeded(account, addr string) {
 	}
 }
 
+// Undo takes back the admitted attempt of an account key without clearing its count: the right
+// user code of a device authorization, which anyone can hold for a code of their own, so it must not
+// reset the guesses before it (device-code design.md Decision 3).
+func (t *Throttle) Undo(account string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if c := t.accounts[account]; c != nil && c.n > 0 {
+		c.n--
+	}
+}
+
 // sweep forgets counters whose delay ran out more than 15 minutes ago, and second-factor
 // counts a day after their last attempt.
 func (t *Throttle) sweep(now time.Time) {
 	t.swept = now
 	for k, c := range t.accounts {
 		limit, forget := limitsFor(k)
-		if strings.HasPrefix(k, "mfa:") {
+		if dayKey(k) {
 			if now.After(c.last.Add(forget)) {
 				delete(t.accounts, k)
 			}

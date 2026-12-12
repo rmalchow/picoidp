@@ -20,7 +20,8 @@ const Unmatched = "unmatched"
 var Bounds = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
 // Grants are the grant types counted by TokenIssued, exposed at zero from the start.
-var Grants = []string{"authorization_code", "client_credentials", "refresh_token"}
+// The device grant is named by its URN, as at the token endpoint (device-code design.md Decision 11).
+var Grants = []string{"authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"}
 
 // started is when the process started, for process_start_time_seconds.
 var started = time.Now()

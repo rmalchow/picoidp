@@ -472,6 +472,29 @@ application, which is told you refused, and remembers nothing.
   never ask.
 - Take an answer back under [Allowed apps](#allowed-apps).
 
+### Signing in on a device
+
+A device without a browser of its own (a command-line tool such as `kubectl`, a TV) signs you in
+through a browser on your phone or laptop:
+
+1. The device shows a code of eight letters, `KDRT-WQPL`, and the address
+   `https://www.idp.acmealias.org/device`. Some show a link or QR code that fills the code in for you.
+2. Open the address, type the code and press **Continue**. Upper or lower case and the dash do not
+   matter. A code is valid for 10 minutes; after a few wrong codes the page makes you wait.
+3. Sign in as usual, for that application, if you are not signed in to it yet.
+4. The confirmation names the application, your account and what it gets, and asks you to allow it:
+   *Only allow this if you started it yourself, just now, on a device in front of you.* **Allow** signs
+   the device in; **Deny** tells it you refused.
+
+Never allow a device sign-in somebody else asked you to finish ("IT here, please enter this code"):
+whoever started it gets your account on their device. The confirmation opens only in the browser
+that entered the code; a link to it sent by someone else leads to the empty code page.
+
+The device's sign-in belongs to the browser session you confirmed it in. It ends when you end that
+entry under Sign-ins in My profile, or sign out of the application in that browser; every device you
+confirmed from that browser session ends together. A device that asked to stay signed in keeps working
+after you close the browser; one that did not ends with the browser session.
+
 ## My profile
 
 My profile lives at `/profile/` and has four sections: My apps, Groups, Profile and Security.

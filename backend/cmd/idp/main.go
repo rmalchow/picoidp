@@ -191,6 +191,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		Auth: authn, Dir: dir, Access: acl, OIDC: provider, TrustedProxies: cfg.TrustedProxies, Log: log,
 		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys, Version: version, DefaultLanguage: cfg.DefaultLanguage,
 	})
+	provider.ClientAddr = pages.ClientAddr // the device authorization endpoint's limit per address
 	srv := server.New(sqlDB, log, cfg.AdminHost(),
 		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin},
 		pages.ClientAddr, cfg.AuditClientAddress)

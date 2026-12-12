@@ -134,6 +134,9 @@ func (s *Service) Maintain(ctx context.Context) error {
 	if err := gdb.Where("expires_at <= ?", db.UTC(now)).Delete(&grant{}).Error; err != nil {
 		return err
 	}
+	if err := s.purgeDevices(gdb, now); err != nil {
+		return err
+	}
 	// Load at once, so that a current key that does not decrypt refuses the start.
 	_, err := s.keyset(ctx, true)
 	return err

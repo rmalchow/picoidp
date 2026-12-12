@@ -99,8 +99,9 @@ i18n-sign-in ──▶ i18n-apps ──▶ i18n-languages
     <li><code>POST /oauth2/device_authorization</code>, the device-code grant at <code>/oauth2/token</code> (pending, <code>slow_down</code>, denied, expired), and the page <code>/device</code> with a confirmation that is always shown.</li>
     <li>Table <code>device_authorizations</code>, with codes stored hashed and user-code guesses throttled per IP. The grant type is opt-in per client, and public clients are allowed.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> · MODIFIED <code>authentication</code> (throttle) · MODIFIED <code>admin-ui</code> (grant type)</dd>
+  <dt>Specs</dt><dd>MODIFIED <code>oidc</code> (device authorization, confirmation, token request; discovery, client settings, userinfo, introspection, refused requests, effective requirement) · MODIFIED <code>authentication</code> (device pages; throttle, CSRF, page responses, session per application, client band) · MODIFIED <code>theming</code> (theme of a page) · MODIFIED <code>admin-ui</code> (client editor)</dd>
   <dt>Depends on</dt><dd>none (ordered after B2 only to keep <code>oidc</code> deltas apart)</dd>
+  <dt>Written</dt><dd><code>openspec/changes/device-code</code></dd>
   <dt>Carries</dt><dd>Goal C; § C; entities C</dd>
   <dt>Settles</dt><dd>none</dd>
 </dl>

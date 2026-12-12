@@ -10,6 +10,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
+	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +49,10 @@ type Service struct {
 	cache *keyCache
 
 	discovery []byte
+
+	// ClientAddr resolves a request's client address as the pages do (IDP_TRUSTED_PROXIES), for the
+	// device authorization endpoint's limit per address; nil: the peer.
+	ClientAddr func(*http.Request) netip.Addr
 }
 
 // AdminClientSlug is the client id of the built-in admin client.

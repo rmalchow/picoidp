@@ -1,0 +1,14 @@
+{{define "title"}}{{t "device.heading"}} · {{.Theme.Wordmark}}{{end}}
+{{/* The device code page (device-code design.md Decision 6): the user code a device shows, in two boxes of four
+     upper-case letters, both named code; the server joins them. Prefilled from verification_uri_complete, never
+     looked up before Continue. code.js spreads a pasted code over both, in the pair's alphabet and case. */}}
+{{define "content"}}
+<div class="headline"><span class="mark" aria-hidden="true">{{template "icon-smartphone"}}</span><h1>{{t "device.heading"}}</h1></div>
+{{template "messages" .}}<form method="post" action="/device">
+  <div class="field" role="group" aria-labelledby="code-label"><span class="label" id="code-label">{{t "code.label"}}<span class="visually-hidden">{{t "code.label_hint"}}</span></span>
+    <div class="code-pair device-code" data-alphabet="BCDFGHJKLMNPQRSTVWXZ" data-case="upper"><input class="code" name="code" aria-label="{{t "code.first"}}" placeholder="BCDF" value="{{index .DeviceCode 0}}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="9"{{template "invalid" (eq .Field "code")}} required autofocus><span class="dash" aria-hidden="true">-</span><input class="code" name="code" aria-label="{{t "code.last"}}" placeholder="GHJK" value="{{index .DeviceCode 1}}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="9"{{template "invalid" (eq .Field "code")}}></div>
+  </div>
+  <button type="submit">{{t "common.continue"}}</button>
+</form>
+<script src="/static/code.js" defer></script>
+{{end}}

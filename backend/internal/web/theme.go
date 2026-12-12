@@ -18,6 +18,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
 // The built-in look's wordmark, shown where no theme sets one, in every language; the built-in
@@ -282,16 +283,17 @@ func (m mergedTheme) page() pageTheme {
 
 // pageClient is the client_id of the client a page belongs to, "" for the default
 // (Decision 4). It picks a look and nothing else.
-func pageClient(r *http.Request, v *view) string {
+func (h *handler) pageClient(r *http.Request, v *view) string {
+	ctx := r.Context()
 	switch {
 	case v.builtin:
 		return ""
 	case v.client != nil: // rpLogout's own pages
 		return *v.client
 	case v.MFA != nil: // /login/mfa: the opened pending sign-in
-		return authorizeClient(v.MFA.Return)
+		return h.returnSlug(ctx, v.MFA.Return)
 	case v.Flow != nil: // /login/code, /login/password-new: the opened flow
-		return authorizeClient(v.Flow.Return)
+		return h.returnSlug(ctx, v.Flow.Return)
 	case r.URL.Path == "/oauth2/authorize":
 		return r.URL.Query().Get("client_id")
 	case r.URL.Path == "/oauth2/consent": // the request its sealed value carries, when it authenticated
@@ -300,10 +302,21 @@ func pageClient(r *http.Request, v *view) string {
 		}
 	case r.URL.Path == "/oauth2/logout": // the confirmation form's hidden client_id
 		return r.FormValue("client_id")
+	case r.URL.Path == "/device/confirm": // the confirmation's own device authorization
+		return h.returnSlug(ctx, deviceConfirmTarget(r))
 	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
-		return authorizeClient(safeReturn(r.FormValue("return")))
+		return h.returnSlug(ctx, safeReturn(r.FormValue("return")))
 	}
 	return ""
+}
+
+// deviceConfirmTarget is the confirmation r is for, as a return target; "" for a malformed id.
+func deviceConfirmTarget(r *http.Request) string {
+	id, err := uuid.Parse(r.FormValue("id"))
+	if err != nil {
+		return ""
+	}
+	return oidc.DeviceTarget(id)
 }
 
 // authorizeClient is the client_id of a return target that is an authorization request, "" for
@@ -326,9 +339,10 @@ func authorizeQuery(ret string) (url.Values, bool) {
 	return u.Query(), true
 }
 
-// pageRequest is the authorization request a page continues, "" for none (signin-client-chip
-// design.md Decision 1): the same cases as pageClient, keep the two in step, but the whole request
-// rather than its client_id, and no sign-out page. Its client is not checked here: clientBand does.
+// pageRequest is the authorization request or device confirmation a page continues, "" for none
+// (signin-client-chip design.md Decision 1): the same cases as pageClient, keep the two in step, but
+// the whole target rather than its client_id, and no sign-out page. Its client is not checked here:
+// clientBand does.
 func pageRequest(r *http.Request, v *view) string {
 	switch {
 	case v.builtin:
@@ -345,6 +359,8 @@ func pageRequest(r *http.Request, v *view) string {
 		if v.st != nil {
 			return v.st.ret
 		}
+	case r.URL.Path == "/device/confirm":
+		return deviceConfirmTarget(r)
 	case r.URL.Path == "/login", r.URL.Path == "/login/password", r.URL.Path == "/login/passkey", r.URL.Path == "/signup":
 		return safeReturn(r.FormValue("return"))
 	case r.URL.Path == "/signup/verify": // the pending sign-up's stored return target
@@ -361,11 +377,15 @@ func (h *handler) clientBand(r *http.Request, v *view) *clientBand {
 	if h.oidc == nil {
 		return nil
 	}
-	q, ok := authorizeQuery(pageRequest(r, v))
-	if !ok {
-		return nil
+	ret := pageRequest(r, v)
+	var c directory.Client
+	var ok bool
+	var err error
+	if q, isReq := authorizeQuery(ret); isReq {
+		c, ok, err = h.oidc.Identify(r.Context(), q)
+	} else if _, isDevice := deviceTargetID(ret); isDevice {
+		c, _, ok, err = h.returnClient(r.Context(), ret) // a device confirmation's client (device-code design.md Decision 6)
 	}
-	c, ok, err := h.oidc.Identify(r.Context(), q)
 	if err != nil {
 		// The error only: the request carries state, nonce and code_challenge.
 		h.log.ErrorContext(r.Context(), "client band not read", "error", err)
@@ -390,7 +410,7 @@ func (h *handler) pageTheme(r *http.Request, v *view) pageTheme {
 	if v.builtin {
 		return builtinTheme()
 	}
-	def, own, err := h.dir.PageSettings(r.Context(), pageClient(r, v))
+	def, own, err := h.dir.PageSettings(r.Context(), h.pageClient(r, v))
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "theme not read", "error", err)
 		return builtinTheme()

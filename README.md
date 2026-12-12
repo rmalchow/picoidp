@@ -21,8 +21,8 @@ folder-based access control. The sign-in pages, a self-service profile app, an a
 documentation are all built into one binary. The rule is "when in doubt, leave it out": no LDAP or
 SAML, no federation, no sidecars.
 
-- **OpenID Connect**: authorization code with PKCE, refresh tokens, client credentials, revocation,
-  introspection, RP-initiated logout.
+- **OpenID Connect**: authorization code with PKCE, refresh tokens, client credentials, the device
+  flow for command-line tools and TVs, revocation, introspection, RP-initiated logout.
 - **Sign-in**: passwords, authenticator apps (TOTP), passkeys, recovery codes; MFA or passkeys can
   be required globally or per client. Optional self sign-up, with or without approval.
 - **Directory and access**: users, groups and clients live in folders. Permissions (`read`, `write`,

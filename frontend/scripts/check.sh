@@ -14,6 +14,8 @@ diff -r "$fonts/out" ../backend/internal/web/static/fonts >/dev/null || { echo "
 # The browser key script of "Remember me" (backend/internal/web/static/remember.js): Node's own
 # test runner, WebCrypto and a vm context, no dependency (remember-me design.md Decision 17).
 node --test scripts/remember.test.mjs
+# The code boxes' script (backend/internal/web/static/code.js), with the mail and the device alphabet.
+node --test scripts/code.test.mjs
 # Each production build carries Angular's package licence list, which /attributions links
 # (third-party-notices design.md Decision 7): a build without it fails, naming the app.
 for app in profile admin; do

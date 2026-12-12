@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -91,7 +92,7 @@ func (s *Service) authenticate(ctx context.Context, r *http.Request, form url.Va
 }
 
 // grantTypes are the grant types the token endpoint supports.
-var grantTypes = []string{directory.GrantAuthorizationCode, directory.GrantRefreshToken, directory.GrantClientCredentials}
+var grantTypes = []string{directory.GrantAuthorizationCode, directory.GrantRefreshToken, directory.GrantClientCredentials, directory.GrantDeviceCode}
 
 // token answers a token request whose form is already parsed and authenticated.
 func (s *Service) token(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
@@ -109,6 +110,8 @@ func (s *Service) token(ctx context.Context, c directory.Client, form url.Values
 		resp, err = s.exchangeCode(ctx, c, form)
 	case directory.GrantRefreshToken:
 		resp, err = s.refresh(ctx, c, form)
+	case directory.GrantDeviceCode:
+		resp, err = s.deviceToken(ctx, c, form)
 	default:
 		resp, err = s.clientCredentials(ctx, c)
 	}
@@ -134,6 +137,15 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 		// A code seen twice, late or with the wrong binding: someone else may have it.
 		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("the code is invalid, expired or already used"))
 	}
+	return s.redeem(ctx, c, g, now)
+}
+
+// redeem issues the first tokens of grant g, whose code client c presented with its binding
+// checked: what every use of a grant checks (grantAlive), consent at use, then the code consumed
+// once, minting the refresh token. Shared by the code exchange and the device grant (device-code
+// design.md Decision 7).
+func (s *Service) redeem(ctx context.Context, c directory.Client, g grant, now time.Time) (tokenResponse, error) {
+	gdb := s.db.WithContext(ctx)
 	ok, meets, u, groups, err := s.grantAlive(ctx, c, g)
 	if err != nil {
 		return tokenResponse{}, err
@@ -302,16 +314,21 @@ func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, s
 }
 
 // tokenClient finds the client of a verified access token as it is now (design.md Decision 13):
-// it exists, was created before the token, and still allows the token's grant type.
-func (s *Service) tokenClient(ctx context.Context, cl claims, gt string) (directory.Client, bool, error) {
+// it exists, was created before the token, and still allows one of the grant types gts that issue
+// such a token (a user's token: the authorization code or the device grant, device-code design.md
+// Decision 9).
+func (s *Service) tokenClient(ctx context.Context, cl claims, gts ...string) (directory.Client, bool, error) {
 	c, err := s.dir.ClientBySlug(ctx, cl.Aud)
 	if errors.Is(err, directory.ErrNotFound) {
 		return c, false, nil
 	} else if err != nil {
 		return c, false, err
 	}
-	return c, cl.Iat >= c.CreatedAt.Unix() && c.Allows(gt), nil
+	return c, cl.Iat >= c.CreatedAt.Unix() && slices.ContainsFunc(gts, c.Allows), nil
 }
+
+// userGrants are the grant types that issue a user's access token.
+var userGrants = []string{directory.GrantAuthorizationCode, directory.GrantDeviceCode}
 
 // verifyAccess verifies an access token; a token that does not verify is errToken.
 func (s *Service) verifyAccess(ctx context.Context, t string) (claims, error) {
@@ -328,7 +345,7 @@ func (s *Service) UserInfo(ctx context.Context, t string) (map[string]any, error
 	if cl.SID == "" || cl.Scope == nil || err != nil {
 		return nil, errToken // a machine token
 	}
-	c, ok, err := s.tokenClient(ctx, cl, directory.GrantAuthorizationCode)
+	c, ok, err := s.tokenClient(ctx, cl, userGrants...)
 	if err != nil {
 		return nil, err
 	} else if !ok {
@@ -386,7 +403,7 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 			}
 			return active, nil
 		}
-		c, ok, err := s.tokenClient(ctx, cl, directory.GrantAuthorizationCode)
+		c, ok, err := s.tokenClient(ctx, cl, userGrants...)
 		if err != nil || !ok {
 			return nil, err
 		}

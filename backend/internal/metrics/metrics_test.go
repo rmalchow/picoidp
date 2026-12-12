@@ -119,6 +119,7 @@ func TestExpositionFormat(t *testing.T) {
 		`picoidp_build_info{version="v1.2.3"} 1`,
 		`picoidp_signin_events_total{step="code",outcome="throttled"} 0`,
 		`picoidp_tokens_issued_total{grant="client_credentials"} `,
+		`picoidp_tokens_issued_total{grant="urn:ietf:params:oauth:grant-type:device_code"} `,
 		`picoidp_refresh_reuse_total `,
 		`picoidp_mails_total{outcome="failed"} `,
 		`go_goroutines `, `go_memstats_heap_alloc_bytes `, `go_memstats_sys_bytes `, `go_gc_cycles_total `,

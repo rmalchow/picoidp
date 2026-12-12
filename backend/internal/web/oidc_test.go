@@ -140,7 +140,8 @@ func TestOIDCEndpoints(t *testing.T) {
 		var disc map[string]any
 		_ = json.NewDecoder(f.do(t, "GET", "/.well-known/openid-configuration", "", nil).Body).Decode(&disc)
 		if gt, _ := json.Marshal(disc["grant_types_supported"]); disc["issuer"] != testIssuer ||
-			string(gt) != `["authorization_code","refresh_token","client_credentials"]` {
+			string(gt) != `["authorization_code","refresh_token","client_credentials","urn:ietf:params:oauth:grant-type:device_code"]` ||
+			disc["device_authorization_endpoint"] != testIssuer+"/oauth2/device_authorization" {
 			t.Errorf("discovery: %v", disc)
 		}
 		resp := f.do(t, "OPTIONS", "/oauth2/token", "", nil, "Origin", "https://spa.example.org", "Access-Control-Request-Method", "POST")

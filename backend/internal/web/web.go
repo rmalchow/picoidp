@@ -46,10 +46,10 @@ const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'sel
 const cspScripts = csp + "; script-src 'self'"
 
 // scripted are the templates rendered with cspScripts, whichever route and status renders them:
-// the pages offering a passkey or "Remember me", the resume page, the recovery codes page and the
-// mail code page.
+// the pages offering a passkey or "Remember me", the resume page, the recovery codes page, the
+// mail code page and the device code page.
 var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true,
-	"password-new": true, "resume": true, "code": true}
+	"password-new": true, "resume": true, "code": true, "device": true}
 
 //go:embed templates/*.html
 var templateFS embed.FS
@@ -97,7 +97,7 @@ var pages = func() map[string]map[string]*template.Template {
 func parsePages(lang string) map[string]*template.Template {
 	m := map[string]*template.Template{}
 	for _, name := range []string{"login", "login-password", "mfa", "logout", "code", "password-new", "notice", "signup", "signup-confirm", "attributions",
-		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable", "resume", "consent"} {
+		"enrol", "enrol-totp", "enrol-passkey", "recovery", "unavailable", "resume", "consent", "device", "device-confirm"} {
 		files := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if name == "login" || name == "login-password" {
 			files = append(files, "templates/passkey-signin.html") // the sign-in pages' passkey form
@@ -268,6 +268,10 @@ func Mount(d Deps) Mounts {
 			routes["GET /oauth2/logout"] = h.rpLogout
 			routes["POST /oauth2/logout"] = h.rpLogout
 			routes["POST /oauth2/consent"] = h.consent
+			routes["GET /device"] = h.deviceForm
+			routes["POST /device"] = h.device
+			routes["GET /device/confirm"] = h.deviceConfirmForm
+			routes["POST /device/confirm"] = h.deviceConfirm
 		}
 		for pattern, fn := range routes {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
@@ -396,13 +400,13 @@ type stateKey struct{}
 // where the handler reads it (the posted form on a POST, the query otherwise), or else the open
 // sign-in flow's, whose session the top bar shows; for /logout the return target only, My
 // profile's without one: an open flow of another application never decides what a sign-out ends.
-// "" for the authorization endpoint, the consent form and RP-initiated logout, which look up the
-// session of the client they name themselves.
+// "" for the authorization endpoint, the consent form, RP-initiated logout and the device pages,
+// which look up the session of the client they name themselves.
 func (h *handler) pageApp(r *http.Request) (app, ret string, err error) {
 	switch r.URL.Path {
 	case "/":
 		return auth.AppProfile, "", nil
-	case "/oauth2/authorize", "/oauth2/logout", "/oauth2/consent":
+	case "/oauth2/authorize", "/oauth2/logout", "/oauth2/consent", "/device", "/device/confirm":
 		return "", "", nil
 	}
 	if r.Method == http.MethodPost {
@@ -535,32 +539,35 @@ type view struct {
 	Token        string
 	Link         string // notice page: a follow-up link
 	LinkText     i18n.Key
-	Refresh      string            // notice page: a same-origin address the page loads at once
-	Denied       bool              // notice page: a refusal, with a no-entry sign and the signed-in account
-	Action       string            // sign-out form: the action, "" for /logout
-	Hidden       map[string]string // sign-out form: hidden fields (RP-initiated logout)
-	Requires     i18n.Text         // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application
-	StepUp       bool              // second-factor page: the step-up of a session, for Return
-	Signup       *signupView       // sign-in page: the link to sign up; sign-up pages: the form
-	Card         *cardView         // sign-in page: the remembered account; resume page: the same, without forms
-	Resume       *resumeView       // the resume page's form
-	Box          bool              // the page offers "Remember me" (remember-me design.md Decision 4)
-	Remember     bool              // "Remember me" is ticked: the flow holds the choice, or the post had it
-	Forced       bool              // the sign-in is forced (prompt=login): no card, and the flow's links back keep it
-	Another      bool              // ... from the account choice's "Another account" (another=1): the chip "Back" to it, kept by the flow's links back
-	Other        bool              // "Use a different account" (other=1), or a failed attempt on the name page: the name page without the card
-	Choice       bool              // sign-in page: the account choice, the cards in place of the name form (account-choice design.md Decision 3)
-	Session      *cardView         // the account choice: the user of the browser's session for the application, when not the remembered one
-	Attributions *attributionsView // the attributions page
-	Consent      *consentView      // the consent page
-	Theme        pageTheme         // filled by render
-	Client       *clientBand       // the band naming the client at the top of the card, nil for none (filled by render)
-	Avatar       string            // the signed-in user's avatar URL, "" for the initials (filled by render)
-	Lang, Dir    string            // the page's language and writing direction (filled by render)
-	Languages    []langLink        // the language picker, nil for none (filled by render)
+	Refresh      string             // notice page: a same-origin address the page loads at once
+	Denied       bool               // notice page: a refusal, with a no-entry sign and the signed-in account
+	Action       string             // sign-out form: the action, "" for /logout
+	Hidden       map[string]string  // sign-out form: hidden fields (RP-initiated logout)
+	Requires     i18n.Text          // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application
+	StepUp       bool               // second-factor page: the step-up of a session, for Return
+	Signup       *signupView        // sign-in page: the link to sign up; sign-up pages: the form
+	Card         *cardView          // sign-in page: the remembered account; resume page: the same, without forms
+	Resume       *resumeView        // the resume page's form
+	Box          bool               // the page offers "Remember me" (remember-me design.md Decision 4)
+	Remember     bool               // "Remember me" is ticked: the flow holds the choice, or the post had it
+	Forced       bool               // the sign-in is forced (prompt=login): no card, and the flow's links back keep it
+	Another      bool               // ... from the account choice's "Another account" (another=1): the chip "Back" to it, kept by the flow's links back
+	Other        bool               // "Use a different account" (other=1), or a failed attempt on the name page: the name page without the card
+	Choice       bool               // sign-in page: the account choice, the cards in place of the name form (account-choice design.md Decision 3)
+	Session      *cardView          // the account choice: the user of the browser's session for the application, when not the remembered one
+	Attributions *attributionsView  // the attributions page
+	Consent      *consentView       // the consent page
+	Device       *deviceConfirmView // the device confirmation page
+	DeviceCode   [2]string          // the device code page: the boxes' prefill
+	Theme        pageTheme          // filled by render
+	Client       *clientBand        // the band naming the client at the top of the card, nil for none (filled by render)
+	Avatar       string             // the signed-in user's avatar URL, "" for the initials (filled by render)
+	Lang, Dir    string             // the page's language and writing direction (filled by render)
+	Languages    []langLink         // the language picker, nil for none (filled by render)
 
 	client  *string // when not nil, the client_id whose theme the page shows ("": the default)
 	builtin bool    // the error page: the built-in look, no lookup
+	picker  string  // the device pages: the address the language picker leads to when not the page's own
 }
 
 // clientBand is what the page shows of the client a sign-in is for (signin-client-chip design.md
@@ -600,8 +607,8 @@ func (v *view) Initials() string {
 
 // SignOutURL is where the top bar's "Sign out" leads: /logout for the return target of the
 // application whose session the menu shows (the page's, the flow's, or the one the page was
-// looked up for); plain /logout (My profile) for any target but an authorization request, which
-// alone names another application.
+// looked up for); plain /logout (My profile) for any target but an authorization request or a
+// device confirmation, which alone name another application.
 func (v *view) SignOutURL() string {
 	ret := v.Return
 	if ret == "" && v.Flow != nil {
@@ -610,7 +617,8 @@ func (v *view) SignOutURL() string {
 	if ret == "" && v.st != nil {
 		ret = v.st.ret
 	}
-	if _, ok := authorizeQuery(ret); !ok {
+	_, isReq := authorizeQuery(ret)
+	if _, isDevice := deviceTargetID(ret); !isReq && !isDevice {
 		return "/logout"
 	}
 	return "/logout?return=" + url.QueryEscape(ret)
@@ -708,9 +716,15 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (h *handler) throttled(w http.ResponseWriter, r *http.Request, st *state, wait time.Duration) {
+	h.throttledView(w, r, &view{st: st}, wait)
+}
+
+// throttledView is throttled's notice drawn with v.
+func (h *handler) throttledView(w http.ResponseWriter, r *http.Request, v *view, wait time.Duration) {
 	secs := int(math.Ceil(wait.Seconds()))
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	h.notice(w, r, st, http.StatusTooManyRequests, i18n.MN(i18n.MsgThrottled, secs))
+	v.Notice = i18n.MN(i18n.MsgThrottled, secs)
+	h.render(w, r, http.StatusTooManyRequests, "notice", v)
 }
 
 // requester is what the request tells about the browser: its address and user agent, the

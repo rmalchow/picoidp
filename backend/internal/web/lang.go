@@ -87,7 +87,8 @@ var rebuilt = map[string]bool{"/login": true, "/login/password": true, "/login/c
 // languageLinks is the picker of the page r renders with v and status in lang: every offered
 // language, the others leading to the page's own address with lang set. For a page answering a
 // POST, or a GET that was refused (status 400 and up: its values are not echoed, request-limits
-// Decision 7) or carries a token, the address for GET with the page's return target instead.
+// Decision 7) or carries a token, the address for GET with the page's return target instead; for a
+// device page the address its handler set (device-code design.md Decision 13).
 func languageLinks(r *http.Request, v *view, status int, lang string) []langLink {
 	if len(i18n.Offered) < 2 {
 		return nil
@@ -95,6 +96,9 @@ func languageLinks(r *http.Request, v *view, status int, lang string) []langLink
 	path, q := r.URL.Path, url.Values{}
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && status < 400 && !r.URL.Query().Has("token") {
 		q = r.URL.Query()
+	} else if v.picker != "" {
+		u, _ := url.Parse(v.picker)
+		path, q = u.Path, u.Query()
 	} else {
 		if !rebuilt[path] {
 			path = "/login"

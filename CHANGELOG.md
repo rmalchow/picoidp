@@ -24,8 +24,22 @@ All notable changes to PicoIDP are recorded here. The format follows
   `en`). Discovery lists `ui_locales_supported`. Theme texts are shown as written in every language;
   leave the heading empty for a translated one. The apps (My profile, admin) stay English. Migration
   00012 adds the nullable column `users.locale`.
+- **Device flow** (OAuth 2.0 Device Authorization Grant, RFC 8628) for command-line tools such as `kubectl`
+  with `kubelogin`, and TVs. A client with the grant type `urn:ietf:params:oauth:grant-type:device_code`
+  (the admin app's **Device flow** switch, now operable, public clients included) asks at
+  `POST /oauth2/device_authorization` and polls `/oauth2/token`; discovery names the endpoint and the grant
+  type. The user enters the 8-letter code at `/device`, signs in for the application and allows on a
+  confirmation page that is always shown, warns against codes sent by someone else, and works only in the
+  browser that entered the code. The device's sign-in belongs to that browser session. Wrong codes are
+  throttled per client address (forgotten a day after the last), authorizations limited to 30 a minute per
+  address. New audit event `device.approve`; `picoidp_tokens_issued_total` gains the grant's URN. Migration
+  00013 adds the table `device_authorizations` and widens MariaDB's `clients.grant_types` to 128 characters.
 
 ### Changed
+
+- **`refresh_token` needs `authorization_code` or the device grant** (before: `authorization_code`).
+- **UserInfo and introspection accept a user's token of a client allowed the device grant**, as of one
+  allowed `authorization_code`.
 
 - **A smaller image, about 12 MB instead of 21 MB.** The Chinese fonts (Noto Sans SC and TC) are no longer embedded:
   Chinese, like Japanese and Korean before, is drawn in the system's fonts, which every desktop and phone ships, in

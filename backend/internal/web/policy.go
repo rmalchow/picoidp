@@ -15,8 +15,9 @@ import (
 
 // requirementOf is the effective requirement of a return target (sign-in-requirement design.md
 // Decision 4): for an authorization request its client's, the admin app's for the built-in admin
-// client, with mfa when its acr_values names it; for anything else, My profile included, the
-// server's setting itself. An unknown client gets the server's setting: the authorization
+// client, with mfa when its acr_values names it; for a device confirmation its client's
+// (device-code design.md Decision 6); for anything else, My profile included, the server's setting
+// itself. An unknown client gets the server's setting: the authorization
 // endpoint refuses it anyway. The admin app is entered by the built-in admin client's
 // authorization request, in both layouts (admin-session design.md), never by a path of its own.
 func (h *handler) requirementOf(ctx context.Context, ret string) (directory.Requirement, error) {
@@ -24,23 +25,15 @@ func (h *handler) requirementOf(ctx context.Context, ret string) (directory.Requ
 	if err != nil {
 		return directory.Requirement{}, err
 	}
-	q, ok := authorizeQuery(ret)
-	if !ok || q.Get("client_id") == "" {
+	c, q, ok, err := h.returnClient(ctx, ret)
+	if err != nil {
+		return directory.Requirement{}, err
+	} else if !ok {
 		return pol.Floor(), nil
 	}
-	var req directory.Requirement
-	switch slug := q.Get("client_id"); {
-	case slug == oidc.AdminClientSlug:
+	req := pol.For(c.Req)
+	if c.ID == directory.AdminClientID {
 		req = pol.Admin()
-	default:
-		c, err := h.dir.ClientBySlug(ctx, slug)
-		switch {
-		case errors.Is(err, directory.ErrNotFound):
-			return pol.Floor(), nil
-		case err != nil:
-			return directory.Requirement{}, err
-		}
-		req = pol.For(c.Req)
 	}
 	if slices.Contains(strings.Fields(q.Get("acr_values")), "mfa") {
 		req = req.WithMFA()
@@ -49,24 +42,17 @@ func (h *handler) requirementOf(ctx context.Context, ret string) (directory.Requ
 }
 
 // appOf is the application of a return target (per-app-sign-ins design.md Decision 5): for an
-// authorization request of a known client that client's object id, directory.AdminClientID for
-// the built-in admin client; My profile (auth.AppProfile) for every other target, an unknown
+// authorization request of a known client, or a device confirmation, that client's object id,
+// directory.AdminClientID for the built-in admin client; My profile (auth.AppProfile) for every other target, an unknown
 // client's request included, which the authorization endpoint refuses before it ever sends a
 // browser to sign in.
 func (h *handler) appOf(ctx context.Context, ret string) (string, error) {
-	q, ok := authorizeQuery(ret)
-	if !ok || q.Get("client_id") == "" || len(q["client_id"]) > 1 {
-		return auth.AppProfile, nil
-	}
-	if slug := q.Get("client_id"); slug == oidc.AdminClientSlug {
-		return directory.AdminClientID.String(), nil
-	}
-	c, err := h.dir.ClientBySlug(ctx, q.Get("client_id"))
+	c, _, ok, err := h.returnClient(ctx, ret)
 	switch {
-	case errors.Is(err, directory.ErrNotFound):
-		return auth.AppProfile, nil
 	case err != nil:
 		return "", err
+	case !ok:
+		return auth.AppProfile, nil
 	}
 	return c.ID.String(), nil
 }

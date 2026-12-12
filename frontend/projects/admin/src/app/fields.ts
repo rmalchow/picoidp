@@ -49,8 +49,7 @@ const GRANTS: Field['options'] = [
   { value: 'authorization_code', label: 'authorization_code' },
   { value: 'refresh_token', label: 'refresh_token' },
   { value: 'client_credentials', label: 'client_credentials', off: (f: Record<string, unknown>) => (f['confidential'] === false ? 'Confidential clients only' : null) },
-  // The device authorization grant (RFC 8628) is not supported: shown, never choosable.
-  { value: 'urn:ietf:params:oauth:grant-type:device_code', label: 'Device flow', off: () => 'Not supported by this idp' },
+  { value: 'urn:ietf:params:oauth:grant-type:device_code', label: 'Device flow' },
 ];
 
 /** The server's sign-in setting in a client's answer (server_requirement). */

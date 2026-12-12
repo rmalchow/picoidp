@@ -229,6 +229,15 @@ func (h *handler) unavailable(w http.ResponseWriter, r *http.Request, st *state)
 		case ok:
 			v.Requires = i18n.Plain(c.Name)
 		}
+	} else if _, ok := deviceTargetID(ret); ok {
+		// A device confirmation's client (device-code design.md Decision 6), never the admin client.
+		c, _, ok, err := h.returnClient(r.Context(), ret)
+		switch {
+		case err != nil:
+			h.log.ErrorContext(r.Context(), "client not read", "error", err)
+		case ok:
+			v.Requires = i18n.Plain(c.Name)
+		}
 	}
 	h.render(w, r, http.StatusForbidden, "unavailable", v)
 }

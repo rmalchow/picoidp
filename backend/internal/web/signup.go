@@ -150,7 +150,7 @@ func (h *handler) signupOutcome(w http.ResponseWriter, r *http.Request, st *stat
 	if res.Return != "" {
 		ret = safeReturn(res.Return)
 	}
-	client := authorizeClient(ret)
+	client := h.returnSlug(r.Context(), ret)
 	v := &view{st: st, Return: ret, client: &client}
 	switch res.Status {
 	case auth.SignUpInvalid:

@@ -19,6 +19,7 @@ lists `email_verified true → false` among its changes when the old address was
 | Access | granted, revoked (with principal, permission, target, recursion) |
 | Clients | who may sign in changed, secret rotated |
 | Consent | granted (`consent.grant`: the user's Allow added something; detail: the `scope` allowed after and the scopes `added`), revoked (`consent.revoke`: **Revoke** in My profile; detail: the `scope` withdrawn). Both name the user as actor and target and the application as related object, so they show on the user's and on the client's **Audit** tab. An Allow that adds nothing records nothing, and a consent that ends because its user or client is deleted records nothing of its own |
+| Device sign-ins | approved (`device.approve`: the user's **Allow** on a device confirmation; detail: the `scope` granted). Names the user as actor and target and the application as related object, with the address of the browser that confirmed. A Deny or a wrong code records nothing |
 | Users | approved; email verified (with how: sign-up or a mailed code; the address was proven to receive mail, nothing more); picture set or removed; password set (with how: a mailed code, change, sign-up, …); sign-in mail sent by an administrator ("Send sign-in"); password removed by an administrator; password reset requested; authenticator app added or removed; passkey added, renamed or removed; recovery codes issued |
 | Settings | sign-in policy changed, theme changed |
 | Directory | set up (the first start) |

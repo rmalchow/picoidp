@@ -64,7 +64,7 @@ func TestPageClient(t *testing.T) {
 		} else {
 			r = httptest.NewRequest(c.method, c.target, nil)
 		}
-		if got := pageClient(r, &c.v); got != c.want {
+		if got := (&handler{}).pageClient(r, &c.v); got != c.want {
 			t.Errorf("%s %s: %q, want %q", c.method, c.target, got, c.want)
 		}
 	}

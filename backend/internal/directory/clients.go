@@ -25,9 +25,12 @@ const (
 	GrantAuthorizationCode = "authorization_code"
 	GrantRefreshToken      = "refresh_token"
 	GrantClientCredentials = "client_credentials"
+	// GrantDeviceCode is the device authorization grant (RFC 8628), stored and named by its URN
+	// everywhere (device-code design.md Decision 10).
+	GrantDeviceCode = "urn:ietf:params:oauth:grant-type:device_code"
 )
 
-var grantTypes = []string{GrantAuthorizationCode, GrantRefreshToken, GrantClientCredentials}
+var grantTypes = []string{GrantAuthorizationCode, GrantRefreshToken, GrantClientCredentials, GrantDeviceCode}
 
 // Lifetime bounds in seconds (design.md Decision 3). The defaults are applied by oidc.
 const (
@@ -281,8 +284,8 @@ func validateClient(c *Client) error {
 		return invalid("grant_types", "required")
 	case slices.ContainsFunc(gts, func(g string) bool { return !slices.Contains(grantTypes, g) }):
 		return invalid("grant_types", "unknown grant type")
-	case c.Allows(GrantRefreshToken) && !c.Allows(GrantAuthorizationCode):
-		return invalid("grant_types", "refresh_token needs authorization_code")
+	case c.Allows(GrantRefreshToken) && !c.Allows(GrantAuthorizationCode) && !c.Allows(GrantDeviceCode):
+		return invalid("grant_types", "refresh_token needs authorization_code or the device grant")
 	case c.Allows(GrantClientCredentials) && !c.Confidential:
 		return invalid("grant_types", "client_credentials needs a confidential client")
 	}

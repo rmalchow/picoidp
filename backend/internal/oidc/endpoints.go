@@ -32,7 +32,8 @@ func discoveryDocument(issuer string) []byte {
 		"end_session_endpoint":                          issuer + "/oauth2/logout",
 		"response_types_supported":                      []string{"code"},
 		"response_modes_supported":                      []string{"query"},
-		"grant_types_supported":                         []string{"authorization_code", "refresh_token", "client_credentials"},
+		"grant_types_supported":                         grantTypes,
+		"device_authorization_endpoint":                 issuer + "/oauth2/device_authorization",
 		"subject_types_supported":                       []string{"public"},
 		"id_token_signing_alg_values_supported":         []string{"RS256"},
 		"token_endpoint_auth_methods_supported":         auth,
@@ -63,6 +64,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 		"/oauth2/userinfo":                  {"GET": s.handleUserInfo, "POST": s.handleUserInfo},
 		"/oauth2/revoke":                    {"POST": s.handleRevoke},
 		"/oauth2/introspect":                {"POST": s.handleIntrospect},
+		"/oauth2/device_authorization":      {"POST": s.handleDeviceAuthorization},
 	} {
 		for method, fn := range routes {
 			mux.Handle(method+" "+path, cors(fn))
@@ -159,24 +161,27 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 		resp, err = s.token(r.Context(), c, f)
 	}
 	if err != nil {
-		s.refused(r.Context(), c, f, err)
+		s.refused(r.Context(), "token request refused", c, f, err)
 		s.answer(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, resp, "no-store")
 }
 
-// refused logs a protocol refusal of the token endpoint. Nothing from the request is logged except
-// a client id that resolved to a client and a grant type that is one of the three supported:
-// the rest is caller-controlled text, where secrets get pasted.
-func (s *Service) refused(ctx context.Context, c directory.Client, f url.Values, err error) {
+// refused logs a protocol refusal of the token or the device authorization endpoint as msg.
+// Nothing from the request is logged except a client id that resolved to a client and a grant type
+// that is one of those supported: the rest is caller-controlled text, where secrets get pasted.
+func (s *Service) refused(ctx context.Context, msg string, c directory.Client, f url.Values, err error) {
 	var pe *protoError
 	if !errors.As(err, &pe) {
 		return // a 500: answer logs it as request failed
 	}
 	level := slog.LevelInfo
-	if pe.code == "invalid_client" {
+	switch {
+	case pe.code == "invalid_client":
 		level = slog.LevelWarn // a misconfigured relying party, or someone guessing secrets
+	case deviceWaiting(f, pe):
+		level = slog.LevelDebug // a device waiting for its user, every few seconds (device-code design.md Decision 11)
 	}
 	attrs := []any{"error", pe.code, "reason", pe.desc}
 	if gt := f.Get("grant_type"); slices.Contains(grantTypes, gt) {
@@ -185,7 +190,7 @@ func (s *Service) refused(ctx context.Context, c directory.Client, f url.Values,
 	if c.ID != uuid.Nil {
 		attrs = append(attrs, "client_id", c.Slug)
 	}
-	s.log.Log(ctx, level, "token request refused", attrs...)
+	s.log.Log(ctx, level, msg, attrs...)
 }
 
 func (s *Service) handleUserInfo(w http.ResponseWriter, r *http.Request) {

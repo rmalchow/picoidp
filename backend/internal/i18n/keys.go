@@ -58,6 +58,14 @@ const (
 	MsgRequiresPasskey   Key = "msg.requires_passkey"
 	MsgNoAccess          Key = "msg.no_access"
 
+	// The device flow's notices (device-code design.md Decision 13).
+	MsgDeviceCodeWrong     Key = "msg.device_code_wrong"
+	MsgDeviceCodeMalformed Key = "msg.device_code_malformed"
+	MsgDeviceExpired       Key = "msg.device_expired"
+	MsgDeviceUnmeetable    Key = "msg.device_unmeetable"
+	MsgDeviceDone          Key = "msg.device_done"
+	MsgDeviceCancelled     Key = "msg.device_cancelled"
+
 	// Link texts of notices.
 	LinkSignIn       Key = "common.sign_in"
 	LinkSignOut      Key = "common.sign_out"

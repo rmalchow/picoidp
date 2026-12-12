@@ -1,18 +1,24 @@
-// The mail code's two boxes (mail-code-format design.md): xxxx-xxxx, a letter first. Typing fills
+// A code's two boxes: the mail code's (mail-code-format design.md), xxxx-xxxx, a letter first, and
+// the device's user code (device-code design.md), XXXX-XXXX in upper-case letters. Typing fills
 // the first box and moves on to the second; a whole code pasted or autofilled into either box is
 // spread over both; a digit as the first character is dropped (an authenticator code typed by
 // mistake); Backspace in an empty second box goes back. Without script the server joins the boxes.
+// The pair's data-alphabet and data-case name the code's characters and case, the mail code's by
+// default.
 'use strict';
 (function () {
-  var ALLOWED = /[^23456789abcdefghjkmnpqrstuvwxyz]/g;
+  var MAIL = '23456789abcdefghjkmnpqrstuvwxyz';
   document.querySelectorAll('.code-pair').forEach(function (pair) {
     var boxes = pair.querySelectorAll('input.code');
     if (boxes.length !== 2) {
       return;
     }
     var first = boxes[0], second = boxes[1];
+    var upper = pair.getAttribute('data-case') === 'upper';
+    var alphabet = (pair.getAttribute('data-alphabet') || MAIL).replace(/[^0-9A-Za-z]/g, '');
+    var allowed = new RegExp('[^' + alphabet + ']', 'g');
     var clean = function (v) {
-      return v.toLowerCase().replace(ALLOWED, '');
+      return (upper ? v.toUpperCase() : v.toLowerCase()).replace(allowed, '');
     };
     // spread puts text, the whole code or its start, into the boxes from the first on.
     var spread = function (text, focus) {

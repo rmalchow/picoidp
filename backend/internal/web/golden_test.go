@@ -80,6 +80,11 @@ func goldenViews() map[string]struct {
 			Consent: &consentView{Client: "Notes", Form: "fixed-form", Rows: []consentRow{consentRows["profile"], consentRows["email"], consentRows["groups"], consentRows["offline_access"]}}}},
 		"consent-openid": {"consent", &view{st: signedIn, Client: &clientBand{Lead: i18n.BandSigningIn, Name: "Notes"}, Consent: &consentView{Client: "Notes", Form: "fixed-form"}}},
 		"unavailable":    {"unavailable", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Requires: i18n.Plain("Team wiki")}},
+		"device":         {"device", &view{DeviceCode: [2]string{"KDRT", "WQPL"}}},
+		"device-wrong":   {"device", &view{Error: i18n.MsgDeviceCodeWrong, Field: "code"}},
+		"device-confirm": {"device-confirm", &view{st: signedIn, Client: &clientBand{Lead: i18n.BandSigningIn, Name: "kubectl"},
+			Device: &deviceConfirmView{Client: "kubectl", ID: uuid.MustParse("0193a5c4-0000-7000-8000-0000000000d1"), Session: uuid.MustParse("0193a5c4-0000-7000-8000-0000000000e1"),
+				Scope: "openid profile offline_access", Rows: []consentRow{consentRows["profile"], consentRows["offline_access"]}}}},
 	}
 }
 
