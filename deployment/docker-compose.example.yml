@@ -36,6 +36,9 @@ services:
       # Optional: IDP_MAIL_FROM (default noreply@idp.example.com), IDP_SESSION_IDLE_TIMEOUT (8h),
       # IDP_SESSION_MAX_AGE (168h), IDP_PASSWORD_PEPPER_PREVIOUS (during a pepper rotation),
       # IDP_AUDIT_CLIENT_ADDRESS (full; truncated or none to keep less of the client address).
+      # Optional: Prometheus metrics on a second port, for a Prometheus on this compose network
+      # (target idp:9090). It needs no credentials: never add it to `ports:` below.
+      # IDP_METRICS_ADDR: ":9090"
       # Optional: preconfigured sign-in, sign-up and theme settings (see settings.example.yaml and
       # deployment/README.md), with the volume line below; a variable fixes one field of the default.
       # IDP_SETTING_SECOND_FACTOR_REQUIRED (true/false) and IDP_SETTING_SECOND_FACTOR_METHODS (comma

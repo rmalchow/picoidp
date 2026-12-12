@@ -19,6 +19,7 @@ operator:
 | Cross-origin checks on every state-changing request | Not exposing the admin app more widely than needed |
 | An audit event for every directory write, in the same transaction | Shipping and keeping logs; the audit trail lives only in the database |
 | No secrets in logs | Access to the host, the Docker socket and the environment |
+| No user, client, address or request input in the metrics | Keeping the metrics port (`IDP_METRICS_ADDR`), which needs no credentials and shows the release and traffic volumes, on an internal network |
 
 ## What a database thief gets
 
@@ -438,6 +439,8 @@ Limits to know:
   values.
 - Logs do contain user ids, usernames (e.g. `welcome email queued`), client ids and the paths
   users visit: personal data, handle them like the database.
+- Scrapes of the metrics listener are not logged. The metrics hold no personal data: routes are the
+  routing patterns (`GET /api/objects/{id}`), never paths, and no label names a user, client or address.
 - An unknown `IDP_*` variable is logged by **name only**, in case a secret was pasted into the wrong
   variable.
 

@@ -23,6 +23,11 @@ func (f *fixture) counting() {
 // counts flushes the counter and returns the stored counts by "step/outcome".
 func (f *fixture) counts(t *testing.T) map[string]int64 {
 	t.Helper()
+	// Every pair counted must be a series of the statistics: the metrics show all pairs counted,
+	// the statistics page only stats.All (metrics design.md Decision 7).
+	if tot := f.s.Stats.Totals(); len(tot) != len(stats.All) {
+		t.Errorf("counted outside stats.All: %v", tot[len(stats.All):])
+	}
 	if err := f.s.Stats.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -229,3 +229,58 @@ func TestRead(t *testing.T) {
 		}
 	})
 }
+
+// TestTotals: the running totals of the metrics rise at Add and are untouched by flushing, a
+// failed flush and the purge; a pair outside All still appears; a nil Counter gives zeros.
+func TestTotals(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		at := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)
+		c := newAt(gdb, &at)
+		total := func(metric, action string) uint64 {
+			for _, x := range c.Totals() {
+				if x.Metric == metric && x.Action == action {
+					return x.Count
+				}
+			}
+			t.Fatalf("no total %s/%s", metric, action)
+			return 0
+		}
+		c.Add("password", "failure")
+		c.Add("password", "failure")
+		if n := total("password", "failure"); n != 2 {
+			t.Fatalf("after Add: %d", n)
+		}
+		gone, cancel := context.WithCancel(context.Background())
+		cancel()
+		_ = c.Flush(gone)
+		ctx := context.Background()
+		if err := c.Flush(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Purge(ctx, at.AddDate(1, 0, 0)); err != nil {
+			t.Fatal(err)
+		}
+		if n := total("password", "failure"); n != 2 {
+			t.Errorf("after flush and purge: %d", n)
+		}
+		c.Add("zz_new_step", "success")
+		got := c.Totals()
+		if len(got) != len(All)+1 || got[len(All)].Series != (Series{"zz_new_step", "success"}) || got[len(All)].Count != 1 {
+			t.Errorf("pair outside All: %v", got[len(All):])
+		}
+		for i, s := range All {
+			if got[i].Series != s {
+				t.Fatalf("Totals()[%d] = %v, want %v", i, got[i].Series, s)
+			}
+		}
+	})
+	var none *Counter
+	for _, x := range none.Totals() {
+		if x.Count != 0 {
+			t.Errorf("nil counter: %v", x)
+		}
+	}
+	if len(none.Totals()) != len(All) {
+		t.Error("nil counter lacks series")
+	}
+}

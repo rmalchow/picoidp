@@ -19,6 +19,8 @@ import (
 	"sync"
 	"text/template"
 	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics"
 )
 
 // TLS modes of a Server.
@@ -150,7 +152,9 @@ func (m *Mailer) Go(job func(ctx context.Context)) {
 func (m *Mailer) Wait() { m.wg.Wait() }
 
 // Send delivers one message synchronously, within 30 seconds.
-func (m *Mailer) Send(ctx context.Context, msg Message) error {
+// Every call is counted in the metrics, sent or failed.
+func (m *Mailer) Send(ctx context.Context, msg Message) (err error) {
+	defer func() { metrics.Mail(err) }()
 	body, err := m.build(msg, time.Now())
 	if err != nil {
 		return err

@@ -6,6 +6,17 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Prometheus metrics.** Set `IDP_METRICS_ADDR` (e.g. `:9090`) and a second listener serves `GET /metrics`
+  in the Prometheus text format; unset (the default), nothing changes. Exported: `picoidp_build_info`,
+  `picoidp_http_requests_total{route,code}` and `picoidp_http_request_duration_seconds{route}` (route is the
+  routing pattern, never the path), `picoidp_signin_events_total{step,outcome}` (the statistics page's
+  series), `picoidp_tokens_issued_total{grant}`, `picoidp_refresh_reuse_total`, `picoidp_db_connections{state}`,
+  `picoidp_mails_total{outcome}`, Go runtime figures and `process_start_time_seconds`. No user, client or address
+  labels; no new dependency. The port needs no credentials: keep it on an internal network. An address that
+  cannot be bound refuses the start.
+
 ### Changed
 
 - **A smaller image, about 12 MB instead of 21 MB.** The Chinese fonts (Noto Sans SC and TC) are no longer embedded:

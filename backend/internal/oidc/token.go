@@ -13,6 +13,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics"
 )
 
 // protoError is an OAuth error answer.
@@ -101,13 +102,20 @@ func (s *Service) token(ctx context.Context, c directory.Client, form url.Values
 	if !c.Allows(gt) || (gt == directory.GrantClientCredentials && !c.Confidential) {
 		return tokenResponse{}, badRequest("unauthorized_client", "the client may not use "+gt)
 	}
+	var resp tokenResponse
+	var err error
 	switch gt {
 	case directory.GrantAuthorizationCode:
-		return s.exchangeCode(ctx, c, form)
+		resp, err = s.exchangeCode(ctx, c, form)
 	case directory.GrantRefreshToken:
-		return s.refresh(ctx, c, form)
+		resp, err = s.refresh(ctx, c, form)
+	default:
+		resp, err = s.clientCredentials(ctx, c)
 	}
-	return s.clientCredentials(ctx, c)
+	if err == nil {
+		metrics.TokenIssued(gt)
+	}
+	return resp, err
 }
 
 func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
@@ -201,6 +209,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 	}
 	g := gs[0]
 	if subtle.ConstantTimeCompare([]byte(hash(t)), []byte(*g.RefreshHash)) != 1 {
+		metrics.RefreshReuse()
 		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("refresh token already used"))
 	}
 	scope := g.Scope
@@ -241,6 +250,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		return tokenResponse{}, err
 	}
 	if !done {
+		metrics.RefreshReuse()
 		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("refresh token already used"))
 	}
 	return s.userTokens(ctx, c, g, scope, u, groups, next)

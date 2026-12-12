@@ -1,6 +1,6 @@
 ---
 title: Operations
-description: Upgrades and migrations, backups and restores per database, health checks, logs, background jobs and routine maintenance.
+description: Upgrades and migrations, backups and restores per database, health checks, metrics, logs, background jobs and routine maintenance.
 order: 8
 ---
 
@@ -166,8 +166,46 @@ The image is distroless and has no shell or HTTP client, so it carries no `HEALT
 proxy's health check (Traefik `loadbalancer.healthcheck.path=/readyz`), a Kubernetes `httpGet` probe,
 or your monitoring.
 
-There is **no metrics endpoint**. Derive what you need from the logs (request statuses and durations,
-the warnings below) and from the database.
+## Metrics
+
+Set `IDP_METRICS_ADDR` (e.g. `:9090`) and the idp opens a second plain-HTTP listener that answers
+`GET /metrics` in the Prometheus text format, and nothing else. It needs no credentials, so keep it on
+an internal network: in compose, Prometheus on the same network scrapes `idp:9090` and the port gets no
+`ports:` entry. The public and admin hosts never serve `/metrics`. Scrapes are not logged.
+
+| Metric | Labels | What |
+|---|---|---|
+| `picoidp_build_info`, `go_info` | `version` | The release and the Go version; always 1 |
+| `picoidp_http_requests_total` | `route`, `code` | Requests on `IDP_LISTEN_ADDR` |
+| `picoidp_http_request_duration_seconds` | `route` | Histogram, buckets 5 ms … 10 s |
+| `picoidp_signin_events_total` | `step`, `outcome` | The series of the statistics page, as they happen |
+| `picoidp_tokens_issued_total` | `grant` | Successful token responses |
+| `picoidp_refresh_reuse_total` | | Refresh tokens presented twice (the sign-in is revoked) |
+| `picoidp_db_connections` | `state` (`in_use`, `idle`) | This process's pool; at most 16 |
+| `picoidp_mails_total` | `outcome` (`sent`, `failed`) | Mails the idp tried to send |
+| `go_goroutines`, `go_memstats_heap_alloc_bytes`, `go_memstats_sys_bytes`, `go_gc_cycles_total`, `process_start_time_seconds` | | Go runtime and start time |
+
+`route` is the routing pattern that matched, such as `GET /api/objects/{id}` or `GET /admin/{path...}`,
+never the path; requests no pattern matches share `route="unmatched"`. No label names a user, a client
+or an address. Counters are per process and start from zero at every start: with several replicas,
+scrape each and sum. The statistics page keeps the long-term, all-replica numbers; the metrics are for
+live dashboards and alerts.
+
+```yaml
+scrape_configs:
+  - job_name: picoidp
+    static_configs:
+      - targets: ["idp:9090"]
+```
+
+Some queries:
+
+- Error rate by route: `sum by (route) (rate(picoidp_http_requests_total{code=~"5.."}[5m]))`
+- Token endpoint p95: `histogram_quantile(0.95, sum by (le) (rate(picoidp_http_request_duration_seconds_bucket{route="POST /oauth2/token"}[5m])))`
+- Throttled sign-ins: `sum(increase(picoidp_signin_events_total{outcome="throttled"}[15m]))`
+- Restarts: `changes(process_start_time_seconds[1h])`
+
+Whether the database answers stays the job of `/readyz`.
 
 ## Database connections
 

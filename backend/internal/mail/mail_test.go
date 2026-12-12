@@ -1,12 +1,15 @@
 package mail
 
 import (
+	"context"
 	"io"
 	"mime/quotedprintable"
 	"net/mail"
 	"strings"
 	"testing"
 	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics/metricstest"
 )
 
 func TestParseURL(t *testing.T) {
@@ -149,5 +152,22 @@ func TestSignupTemplates(t *testing.T) {
 		if strings.Contains(text, "<no value>") {
 			t.Errorf("%s: missing data:\n%s", tt.template, text)
 		}
+	}
+}
+
+// TestSendCounted: a send that fails, here at rendering and at connecting, counts as failed.
+func TestSendCounted(t *testing.T) {
+	srv, err := ParseURL("smtp://127.0.0.1:1?tls=none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(srv, &mail.Address{Address: "idp@example.org"}, "example.org")
+	const failed = `picoidp_mails_total{outcome="failed"}`
+	before := metricstest.Scrape()
+	_ = m.Send(context.Background(), Message{To: "a@example.org", Template: "no-such-template"})
+	_ = m.Send(context.Background(), Message{To: "a@example.org", Template: Code, Data: map[string]string{"Code": "abcd-efgh"}})
+	after := metricstest.Scrape()
+	if d := metricstest.Value(after, failed) - metricstest.Value(before, failed); d != 2 {
+		t.Errorf("failed moved by %v, want 2", d)
 	}
 }

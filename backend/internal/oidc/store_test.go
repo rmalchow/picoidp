@@ -20,6 +20,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics/metricstest"
 )
 
 var ctx = context.Background()
@@ -519,5 +520,57 @@ func TestClientCredentials(t *testing.T) {
 		if _, err := f.s.token(ctx, pub, url.Values{"grant_type": {"client_credentials"}}); errCode(err) != "unauthorized_client" {
 			t.Errorf("public client: %v", err)
 		}
+	})
+}
+
+// TestTokenMetrics: each successful token response counts its grant, a reused refresh token
+// counts as reuse and no grant, a refused request counts nothing (metrics design.md Decision 9).
+func TestTokenMetrics(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		const (
+			code    = `picoidp_tokens_issued_total{grant="authorization_code"}`
+			refresh = `picoidp_tokens_issued_total{grant="refresh_token"}`
+			machine = `picoidp_tokens_issued_total{grant="client_credentials"}`
+			reuse   = `picoidp_refresh_reuse_total`
+		)
+		moved := func(before string, want map[string]float64) {
+			t.Helper()
+			after := metricstest.Scrape()
+			for _, s := range []string{code, refresh, machine, reuse} {
+				if d := metricstest.Value(after, s) - metricstest.Value(before, s); d != want[s] {
+					t.Errorf("%s moved by %v, want %v", s, d, want[s])
+				}
+			}
+		}
+		_, sess := f.login("")
+		before := metricstest.Scrape()
+		tr := f.tokens(f.wiki, sess, "openid")
+		moved(before, map[string]float64{code: 1})
+
+		before = metricstest.Scrape()
+		if _, err := f.refresh(f.wiki, tr.RefreshToken); err != nil {
+			t.Fatal(err)
+		}
+		moved(before, map[string]float64{refresh: 1})
+
+		before = metricstest.Scrape()
+		if _, err := f.refresh(f.wiki, tr.RefreshToken); err == nil {
+			t.Fatal("reused refresh token accepted")
+		}
+		moved(before, map[string]float64{reuse: 1})
+
+		job, _ := f.client(directory.ClientInput{Slug: "backup-job", Name: "Backup", Confidential: true, GrantTypes: []string{"client_credentials"}})
+		before = metricstest.Scrape()
+		if _, err := f.s.token(ctx, job, url.Values{"grant_type": {"client_credentials"}}); err != nil {
+			t.Fatal(err)
+		}
+		moved(before, map[string]float64{machine: 1})
+
+		before = metricstest.Scrape()
+		if _, err := f.s.token(ctx, job, url.Values{"grant_type": {"refresh_token"}}); err == nil {
+			t.Fatal("refused request accepted")
+		}
+		moved(before, nil)
 	})
 }

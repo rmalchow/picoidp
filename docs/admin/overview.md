@@ -23,7 +23,10 @@ The binary serves, on one plain-HTTP listener (`IDP_LISTEN_ADDR`, default `:8080
 | Health | `/livez`, `/readyz` | Your orchestrator |
 | Documentation | `/docs/` | Operators and users |
 
-What is **not** there: no metrics endpoint, no command-line subcommands (the binary only serves), no
+With `IDP_METRICS_ADDR` set, a second listener serves `GET /metrics` (Prometheus) and nothing else;
+it is meant for an internal network only.
+
+What is **not** there: no command-line subcommands (the binary only serves), no
 LDAP/SAML, no federation with other identity providers, no per-client claim mapping. "When in doubt, leave it out" is a design rule of the project.
 
 ## Architecture

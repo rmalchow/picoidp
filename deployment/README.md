@@ -40,7 +40,8 @@ Configuration is environment variables only:
 | `IDP_BASE_URL` | required | The issuer, e.g. `https://idp.example.com`: scheme and host only, no path or trailing slash; `https` unless the host is `localhost`/loopback. Every absolute URL idp emits is built from it. Called `IDP_PUBLIC_URL` before the `admin-api` change: idp refuses to start with only the old name and says so. |
 | `IDP_ADMIN_URL` | none | A separate host for the admin app and the admin API, e.g. `https://admin.idp.example.com`; same rules as `IDP_BASE_URL`, and its host name must differ from the base URL's (another port is not enough: cookies are not isolated by port). Unset, both live on the base host. |
 | `IDP_DATABASE_URL` | required | `sqlite:/data/idp.db`, `postgres://user:password@host:5432/idp?sslmode=require`, or `mysql://user:password@host:3306/idp` (MariaDB 10.11+; create the database with `CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`). `sqlite:` URLs take no query parameters: idp sets the SQLite options itself. |
-| `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The one HTTP listener. The image has no `HEALTHCHECK` (distroless, no shell): probe `/livez` and `/readyz` from outside. |
+| `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The main HTTP listener (everything but metrics). The image has no `HEALTHCHECK` (distroless, no shell): probe `/livez` and `/readyz` from outside. |
+| `IDP_METRICS_ADDR` | none | A second listener (e.g. `:9090`) serving only `GET /metrics` for Prometheus, without authentication: keep it on an internal network and never publish it. Unset, there is none. See "Metrics" below. |
 | `IDP_LOG_FORMAT` | `json` | `json` or `text`. |
 | `IDP_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `IDP_SHUTDOWN_GRACE` | `10s` | How long requests in flight get after SIGTERM; requests still running then are cut off and idp exits 1. |
@@ -154,6 +155,13 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   re-run on MariaDB.
 - **Health:** `GET /livez` (process up) and `GET /readyz` (database
   answers; 503 otherwise).
+- **Metrics:** with `IDP_METRICS_ADDR=:9090`, Prometheus on the same internal network scrapes
+  `idp:9090/metrics` (`scrape_configs: [{job_name: picoidp, static_configs: [{targets: ["idp:9090"]}]}]`).
+  Requests by route pattern and status with a duration histogram, sign-in events (the statistics
+  page's series), tokens by grant, refresh-token reuse, pool connections, mails sent or failed, Go
+  runtime. Per replica, reset at restart. Useful panels: 5xx rate by `route`, p95 of
+  `route="POST /oauth2/token"`, `picoidp_signin_events_total{outcome="throttled"}`. Details:
+  `docs/admin/operations.md`.
 - **SQLite** serialises writers: fine for one instance and a few thousand users. Run more than one
   replica only on PostgreSQL or MariaDB.
 - **Reverse proxy:** idp speaks plain HTTP; terminate TLS in front of it, and list the proxy in

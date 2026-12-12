@@ -25,6 +25,7 @@ type Config struct {
 	AdminURL      string    // IDP_ADMIN_URL: the separate admin host, scheme and host only; "" when unset
 	Database      db.Target // IDP_DATABASE_URL
 	ListenAddr    string    // IDP_LISTEN_ADDR
+	MetricsAddr   string    // IDP_METRICS_ADDR: the metrics listener; "" when unset (no listener)
 	LogFormat     string    // IDP_LOG_FORMAT: "json" or "text"
 	LogLevel      slog.Level
 	ShutdownGrace time.Duration
@@ -75,6 +76,7 @@ var known = map[string]string{
 	"IDP_ADMIN_URL":      "",
 	"IDP_DATABASE_URL":   "",
 	"IDP_LISTEN_ADDR":    ":8080",
+	"IDP_METRICS_ADDR":   "",
 	"IDP_LOG_FORMAT":     "json",
 	"IDP_LOG_LEVEL":      "info",
 	"IDP_SHUTDOWN_GRACE": "10s",
@@ -174,6 +176,11 @@ func Load(environ []string) (*Config, []string, error) {
 
 	if _, _, err := net.SplitHostPort(c.ListenAddr); err != nil {
 		bad("IDP_LISTEN_ADDR", "must be host:port or :port (got %q)", c.ListenAddr)
+	}
+	if c.MetricsAddr = get("IDP_METRICS_ADDR"); c.MetricsAddr != "" {
+		if _, _, err := net.SplitHostPort(c.MetricsAddr); err != nil {
+			bad("IDP_METRICS_ADDR", "must be host:port or :port (got %q)", c.MetricsAddr)
+		}
 	}
 
 	switch c.LogFormat = get("IDP_LOG_FORMAT"); c.LogFormat {

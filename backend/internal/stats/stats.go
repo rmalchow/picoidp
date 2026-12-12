@@ -84,11 +84,14 @@ type Counter struct {
 
 	mu      sync.Mutex
 	pending map[key]int64
+	// totals counts every event since start, for the metrics endpoint (metrics design.md
+	// Decision 7): raised with pending, never flushed or purged.
+	totals map[Series]uint64
 }
 
 // New returns a counter writing to gdb.
 func New(gdb *gorm.DB, log *slog.Logger) *Counter {
-	return &Counter{db: gdb, log: log, now: time.Now, pending: map[key]int64{}}
+	return &Counter{db: gdb, log: log, now: time.Now, pending: map[key]int64{}, totals: map[Series]uint64{}}
 }
 
 // hourOf is the start of t's UTC hour. Always UTC: SQLite compares the stored text, so the same
@@ -103,6 +106,7 @@ func (c *Counter) Add(metric, action string) {
 	k := key{hourOf(c.now()), metric, action}
 	c.mu.Lock()
 	c.pending[k]++
+	c.totals[Series{metric, action}]++
 	c.mu.Unlock()
 }
 
@@ -165,6 +169,41 @@ func (c *Counter) Run(ctx context.Context, interval time.Duration) {
 			_ = c.Flush(ctx)
 		}
 	}
+}
+
+// Total is one series' count since the process started.
+type Total struct {
+	Series
+	Count uint64
+}
+
+// Totals returns the counts since start of every series of All, in its order and zero included,
+// then of any other pair Add received, sorted. A nil Counter gives zeros.
+func (c *Counter) Totals() []Total {
+	out := make([]Total, 0, len(All))
+	if c == nil {
+		for _, s := range All {
+			out = append(out, Total{Series: s})
+		}
+		return out
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	known := make(map[Series]bool, len(All))
+	for _, s := range All {
+		known[s] = true
+		out = append(out, Total{s, c.totals[s]})
+	}
+	var extra []Total
+	for s, n := range c.totals {
+		if !known[s] {
+			extra = append(extra, Total{s, n})
+		}
+	}
+	slices.SortFunc(extra, func(a, b Total) int {
+		return cmp.Or(cmp.Compare(a.Metric, b.Metric), cmp.Compare(a.Action, b.Action))
+	})
+	return append(out, extra...)
 }
 
 // Purge deletes the counts of hours that began before before and returns their number.

@@ -67,7 +67,7 @@ means a typo: the variable you meant to set is at its default.
 | `cannot prepare the signing keys` with `… encrypted under key <kid>, which is not configured` | This instance has a different `IDP_KEY_ENCRYPTION_KEY` than the one the keys were made with. Fix the variable. Only if the original key is really lost: [Keys and secrets](/docs/admin/keys-and-secrets/#if-the-key-is-lost-or-replaced). |
 | `cannot start` mentioning `admins` | The bootstrap found a group `admins` outside the root folder in a directory without users. Rename or remove that group (in SQL, since nobody can sign in) or start from an empty database. |
 | `cannot configure the settings` | The database could not be read while applying the preconfigured settings; see the error. |
-| `cannot listen` | The port is taken, or `IDP_LISTEN_ADDR` names an address the container does not have. |
+| `cannot listen` | The port of the logged `addr` is taken, or `IDP_LISTEN_ADDR` (or `IDP_METRICS_ADDR`) names an address the container does not have. |
 
 ### Starts, but nobody can administer it
 

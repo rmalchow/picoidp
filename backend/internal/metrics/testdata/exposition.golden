@@ -1,0 +1,62 @@
+# HELP picoidp_http_requests_total Requests served on IDP_LISTEN_ADDR, by route pattern and status.
+# TYPE picoidp_http_requests_total counter
+picoidp_http_requests_total{route="GET /odd\\\"\nroute",code="200"} 1
+picoidp_http_requests_total{route="POST /login",code="303"} 2
+picoidp_http_requests_total{route="POST /login",code="401"} 1
+picoidp_http_requests_total{route="unmatched",code="404"} 1
+# HELP picoidp_http_request_duration_seconds Time to answer a request on IDP_LISTEN_ADDR, by route pattern.
+# TYPE picoidp_http_request_duration_seconds histogram
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="0.005"} 0
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="0.01"} 0
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="0.025"} 0
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="0.05"} 0
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="0.1"} 0
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="0.25"} 1
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="0.5"} 1
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="1"} 1
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="2.5"} 1
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="5"} 1
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="10"} 1
+picoidp_http_request_duration_seconds_bucket{route="GET /odd\\\"\nroute",le="+Inf"} 1
+picoidp_http_request_duration_seconds_sum{route="GET /odd\\\"\nroute"} 0.2
+picoidp_http_request_duration_seconds_count{route="GET /odd\\\"\nroute"} 1
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="0.005"} 1
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="0.01"} 1
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="0.025"} 1
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="0.05"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="0.1"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="0.25"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="0.5"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="1"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="2.5"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="5"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="10"} 2
+picoidp_http_request_duration_seconds_bucket{route="POST /login",le="+Inf"} 3
+picoidp_http_request_duration_seconds_sum{route="POST /login"} 30.047
+picoidp_http_request_duration_seconds_count{route="POST /login"} 3
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="0.005"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="0.01"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="0.025"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="0.05"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="0.1"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="0.25"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="0.5"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="1"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="2.5"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="5"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="10"} 1
+picoidp_http_request_duration_seconds_bucket{route="unmatched",le="+Inf"} 1
+picoidp_http_request_duration_seconds_sum{route="unmatched"} 0.001
+picoidp_http_request_duration_seconds_count{route="unmatched"} 1
+# HELP picoidp_tokens_issued_total Successful token responses, by grant type.
+# TYPE picoidp_tokens_issued_total counter
+picoidp_tokens_issued_total{grant="authorization_code"} 0
+picoidp_tokens_issued_total{grant="client_credentials"} 0
+picoidp_tokens_issued_total{grant="refresh_token"} 2
+# HELP picoidp_refresh_reuse_total Refresh tokens presented after they were already used; each revoked its sign-in.
+# TYPE picoidp_refresh_reuse_total counter
+picoidp_refresh_reuse_total 1
+# HELP picoidp_mails_total Mails the binary tried to send, by outcome.
+# TYPE picoidp_mails_total counter
+picoidp_mails_total{outcome="failed"} 0
+picoidp_mails_total{outcome="sent"} 1

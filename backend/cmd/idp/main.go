@@ -23,6 +23,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+	"gitlab.rand0m.me/share/idp/backend/internal/metrics"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 	"gitlab.rand0m.me/share/idp/backend/internal/server"
 	"gitlab.rand0m.me/share/idp/backend/internal/stats"
@@ -167,12 +168,25 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 		_ = counter.Flush(flushCtx)
 	}()
 
+	// Both listeners are bound before either serves: a metrics address that cannot be bound
+	// refuses the start like the main one (metrics design.md Decision 14).
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
-		log.Error("cannot listen", "error", err)
+		log.Error("cannot listen", "addr", cfg.ListenAddr, "error", err)
 		return 1
 	}
+	var mln net.Listener
+	if cfg.MetricsAddr != "" {
+		if mln, err = net.Listen("tcp", cfg.MetricsAddr); err != nil {
+			ln.Close()
+			log.Error("cannot listen", "addr", cfg.MetricsAddr, "error", err)
+			return 1
+		}
+	}
 	log.Info("listening", "addr", ln.Addr().String())
+	if mln != nil {
+		log.Info("metrics listening", "addr", mln.Addr().String())
+	}
 	pages := web.Mount(web.Deps{
 		Auth: authn, Dir: dir, Access: acl, OIDC: provider, TrustedProxies: cfg.TrustedProxies, Log: log,
 		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys, Version: version,
@@ -180,8 +194,31 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	srv := server.New(sqlDB, log, cfg.AdminHost(),
 		[]func(*http.ServeMux){provider.Mount, pages.Base}, []func(*http.ServeMux){pages.Admin},
 		pages.ClientAddr, cfg.AuditClientAddress)
-	if err := server.Run(ctx, srv, ln, cfg.ShutdownGrace); err != nil {
-		log.Error("stopped", "error", err)
+	// The servers stop together: at the signal, or when either stops by itself (then exit 1).
+	serveCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errs := make(chan error, 2)
+	serve := func(s *http.Server, l net.Listener) {
+		go func() {
+			err := server.Run(serveCtx, s, l, cfg.ShutdownGrace)
+			cancel()
+			errs <- err
+		}()
+	}
+	serve(srv, ln)
+	running := 1
+	if mln != nil {
+		serve(server.Metrics(metrics.Handler(metrics.Sources{Version: version, DB: sqlDB, SignIns: counter}), log), mln)
+		running++
+	}
+	var failed error
+	for range running {
+		if err := <-errs; err != nil && failed == nil {
+			failed = err
+		}
+	}
+	if failed != nil {
+		log.Error("stopped", "error", failed)
 		return 1
 	}
 	log.Info("stopped")

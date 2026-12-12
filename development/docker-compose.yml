@@ -69,6 +69,8 @@ services:
       # development/data/sqlite/, created as the user).
       IDP_DATABASE_URL: ${DEV_DATABASE_URL:?run through development/dev}
       IDP_LISTEN_ADDR: ":8080"
+      # Prometheus metrics, not published or routed: scrape from a sibling container (idp:9090).
+      IDP_METRICS_ADDR: ":9090"
       IDP_LOG_FORMAT: ${IDP_LOG_FORMAT:-text}
       IDP_LOG_LEVEL: ${IDP_LOG_LEVEL:-debug}
       IDP_SHUTDOWN_GRACE: ${IDP_SHUTDOWN_GRACE:-5s}
