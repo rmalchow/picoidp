@@ -59,7 +59,7 @@ describe('Approvals', () => {
     expect(rows('signups').map((r) => r.querySelector('.chip-name')!.textContent)).toEqual(['nina', 'otto']);
     const [extend, join] = rows('requests');
     expect(extend.textContent).toContain('asks to extend');
-    expect(extend.textContent).toContain('until 2027-01-31');
+    expect(extend.textContent).toContain('(ends 2027-01-31)');
     expect(join.textContent).toContain('asks to join');
     expect(api.loadPending).toHaveBeenCalled();
   });
@@ -67,7 +67,7 @@ describe('Approvals', () => {
   it('shows the reason as text, never as markup', async () => {
     const { rows } = await shown();
     const join = rows('requests')[1];
-    expect(join.querySelector('.reason')!.textContent).toBe('<b>urgent</b>');
+    expect(join.querySelector('.reason')!.textContent).toBe('“<b>urgent</b>”');
     expect(join.querySelector('b')).toBeNull();
   });
 

@@ -105,6 +105,7 @@ type Entry = MyGroup | AvailableGroup;
         }
       }
     </ul>
+    @if (!paging.items().length && paging.loading()) { <p class="loading">Loading…</p> }
     @if (!paging.items().length && !paging.loading() && !paging.error()) {
       <div class="empty">
         <span class="big-ico k-group"><idp-icon name="users" /></span>
@@ -121,6 +122,7 @@ type Entry = MyGroup | AvailableGroup;
     }
   `,
   styles: `
+    .loading { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); color: var(--color-text-muted); }
     :host { display: block; }
     .toolbar .search-field { flex-basis: 20rem; }
     .msg { margin: var(--space-4) var(--space-5) 0; }

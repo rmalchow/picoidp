@@ -39,7 +39,7 @@ interface Form {
             @for (u of signups.items(); track u.id) {
               <li class="row">
                 <idp-chip [obj]="u" />
-                <span class="row-meta">signed up {{ day(u.created_at) }}</span>
+                <span class="row-meta when">signed up {{ day(u.created_at) }}</span>
                 <span class="row-actions">
                   <button type="button" class="primary" [disabled]="busy()" (click)="approveUser(u)"><idp-icon name="check" /> Approve</button>
                   @if (can(u, 'delete')) {
@@ -49,6 +49,7 @@ interface Form {
               </li>
             }
           </ul>
+          @if (!signups.items().length && signups.loading()) { <p class="loading">Loading…</p> }
           @if (!signups.items().length && !signups.loading() && !signups.error()) {
             <div class="empty small"><p>No sign-ups await your approval.</p></div>
           }
@@ -60,17 +61,15 @@ interface Form {
         <ul class="rows">
           @for (r of requests.items(); track r.id) {
             <li class="row">
-              <div class="req">
+              <div class="request">
                 <div class="who">
-                  <idp-chip [obj]="r.user" [showPath]="false" />
+                  <idp-chip [obj]="r.user" [showPath]="false" [showMarks]="false" />
                   <span class="verb">{{ r.kind === 'join' ? 'asks to join' : 'asks to extend' }}</span>
-                  <idp-chip [obj]="r.group" [showPath]="false" />
+                  <idp-chip [obj]="r.group" [showPath]="false" [showMarks]="false" />
+                  @if (r.kind === 'extend' && r.expires_at) { <span class="verb">(ends {{ day(r.expires_at) }})</span> }
                 </div>
-                <div class="row-meta">
-                  @if (r.kind === 'extend' && r.expires_at) { <span class="pill warn"><idp-icon name="clock" /> until {{ day(r.expires_at) }}</span> }
-                  <span [title]="r.created_at">{{ time(r.created_at) }}</span>
-                </div>
-                @if (r.reason) { <p class="reason">{{ r.reason }}</p> }
+                <span class="when" [title]="r.created_at">{{ time(r.created_at) }}</span>
+                @if (r.reason) { <p class="reason">“{{ r.reason }}”</p> }
               </div>
               <span class="row-actions">
                 <button type="button" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><idp-icon name="check" /> Approve…</button>
@@ -96,6 +95,7 @@ interface Form {
             } @else if (rowError()?.id === r.id) { <li class="row-error kit-field-error">{{ rowError()!.message }}</li> }
           }
         </ul>
+        @if (!requests.items().length && requests.loading()) { <p class="loading">Loading…</p> }
         @if (!requests.items().length && !requests.loading() && !requests.error()) {
           <div class="empty small"><p>No group requests await your decision.</p></div>
         }
@@ -104,10 +104,26 @@ interface Form {
   `,
   styles: `
     .kit-section-head idp-pager { padding-left: 0; }
-    .req { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; }
-    .who { flex: 1 1 24rem; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+    /* A request: who asks what on the left, when on the right, the reason below, under the user's name. */
+    .request {
+      flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center; gap: var(--space-1) var(--space-4);
+    }
+    .who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
     .verb { color: var(--color-text-muted); font-size: var(--font-size-s); }
-    .reason { flex: 1 1 100%; margin: 0; padding-left: 2.25rem; font-size: var(--font-size-s); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .when { color: var(--color-text-muted); font-size: var(--font-size-s); white-space: nowrap; }
+    .reason {
+      grid-column: 1 / -1; margin: 0; padding-left: 2.25rem; color: var(--color-text-muted);
+      font-size: var(--font-size-s); font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .loading { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); color: var(--color-text-muted); }
+    /* Narrow: the decision buttons on a line of their own below, always shown (no hover on a phone). */
+    @media (max-width: 48rem) {
+      .row > .request, .row > idp-chip { flex: 1 1 100%; }
+      .row > .row-actions { order: 4; flex-basis: 100%; padding-left: 2.25rem; opacity: 1; }
+      .request { grid-template-columns: minmax(0, 1fr); }
+      .request > .when { padding-left: 2.25rem; }
+    }
     .grow { flex: 1 1 10rem; } .grow2 { flex: 2 1 12rem; }
     .row:has(+ .renew-edit) .row-actions { opacity: 1; }
     .renew-edit > .inline-form { margin-top: var(--space-1); }
