@@ -35,6 +35,9 @@ func (s *Service) PurgeExpired(ctx context.Context, now time.Time) (int, error) 
 			if res.Error != nil || res.RowsAffected != 1 {
 				return res.Error
 			}
+			if err := dropExtend(tx, g.ID, m.ID); err != nil {
+				return err
+			}
 			deleted = true
 			return s.record(tx, System, "membership.expire", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
 		})

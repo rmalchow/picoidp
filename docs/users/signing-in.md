@@ -459,7 +459,7 @@ application, which is told you refused, and remembers nothing.
 
 ## My profile
 
-My profile lives at `/profile/` and has three sections.
+My profile lives at `/profile/` and has four sections: My apps, Groups, Profile and Security.
 
 ### My apps
 
@@ -470,6 +470,22 @@ administrators gave it a start address and you are allowed to sign in to it. "No
 is none yet; that is not an error. With more than six applications a filter field narrows the list as
 you type (by name or address; <kbd>/</kbd> jumps to it, Escape clears it); "No applications match" means
 the filter hides them all.
+
+### Groups
+
+Two lists:
+
+- **Your groups**: the groups you are a member of, each with its end date when it has one ("until
+  2027-01-31"). Where a membership ends, **Request extension** asks for more time, with an optional reason
+  (up to 200 characters). Whoever may change that group's members decides and picks the new end date; you
+  get an email either way. While it waits the group shows **Extension requested** and **Withdraw**.
+- **Available groups**: the groups you may see but are not in. Which ones you see is decided by your
+  administrators' access rules (you need `read` on the group). Search by name, **Show more** loads the next
+  25. **Apply** asks to join, with an optional reason; the group then shows **Requested** and **Withdraw**.
+
+One open request per group. A request disappears when it is decided, when you withdraw it, or when an
+administrator adds or renews you in the group directly. Your reason is shown to the people who decide,
+in the admin app; it is never put into an email.
 
 ### Profile
 

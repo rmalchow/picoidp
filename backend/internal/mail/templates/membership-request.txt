@@ -1,0 +1,19 @@
+{{define "subject"}}A group request on {{.Issuer}} is waiting for your approval{{end}}
+{{define "body"}}Hi {{.Name}},
+
+{{if eq .Kind "extend"}}{{.Requester}} (username {{.Username}}) would like to stay a little
+longer: they ask to extend their membership in the group "{{.Group}}",
+which ends on {{.Expires}}.{{else}}{{.Requester}} (username {{.Username}}) would like to join the
+group "{{.Group}}".{{end}}
+
+You can approve or decline the request here, along with anything else
+waiting for you:
+
+{{.Link}}
+
+You're getting this email because you may change the members of that
+group.
+
+Thanks for taking care of it,
+{{.Issuer}}
+{{end}}

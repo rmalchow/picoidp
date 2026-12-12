@@ -53,28 +53,43 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, groupID, memberID 
 		if err != nil {
 			return err
 		}
-		now := s.ts()
-		var ms Membership
-		err = tx.Where("group_id = ? AND member_user_id = ?", groupID, memberID).Take(&ms).Error
-		switch {
-		case err == nil:
-			ms.ExpiresAt, ms.Note, ms.UpdatedAt = utcPtr(expiresAt), note, now
-			if err := tx.Model(&Membership{}).Where("id = ?", ms.ID).Updates(map[string]any{
-				"expires_at": ms.ExpiresAt, "note": ms.Note, "updated_at": ms.UpdatedAt,
-			}).Error; err != nil {
-				return err
-			}
-			return s.record(tx, actor, "membership.update", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
-		case errors.Is(err, gorm.ErrRecordNotFound):
-			ms = Membership{ID: uuid.Must(uuid.NewV7()), GroupID: groupID, MemberUserID: m.ID, ExpiresAt: utcPtr(expiresAt), Note: note, CreatedAt: now, UpdatedAt: now}
-			if err := tx.Create(&ms).Error; err != nil {
-				return err
-			}
-			return s.record(tx, actor, "membership.add", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
-		default:
+		return s.addMember(tx, actor, g, m, expiresAt, note)
+	})
+}
+
+// addMember adds or renews m's membership in g inside tx, which holds the tree lock, and drops the
+// pair's open request: whatever it asked for, someone who may has just decided the membership
+// (membership-requests design.md Decision 2).
+func (s *Service) addMember(tx *gorm.DB, actor Actor, g Group, m Object, expiresAt *time.Time, note string) error {
+	if err := tx.Where("group_id = ? AND user_id = ?", g.ID, m.ID).Delete(&MembershipRequest{}).Error; err != nil {
+		return err
+	}
+	now := s.ts()
+	var ms Membership
+	err := tx.Where("group_id = ? AND member_user_id = ?", g.ID, m.ID).Take(&ms).Error
+	switch {
+	case err == nil:
+		ms.ExpiresAt, ms.Note, ms.UpdatedAt = utcPtr(expiresAt), note, now
+		if err := tx.Model(&Membership{}).Where("id = ?", ms.ID).Updates(map[string]any{
+			"expires_at": ms.ExpiresAt, "note": ms.Note, "updated_at": ms.UpdatedAt,
+		}).Error; err != nil {
 			return err
 		}
-	})
+		return s.record(tx, actor, "membership.update", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		ms = Membership{ID: uuid.Must(uuid.NewV7()), GroupID: g.ID, MemberUserID: m.ID, ExpiresAt: utcPtr(expiresAt), Note: note, CreatedAt: now, UpdatedAt: now}
+		if err := tx.Create(&ms).Error; err != nil {
+			return err
+		}
+		return s.record(tx, actor, "membership.add", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))
+	default:
+		return err
+	}
+}
+
+// dropExtend deletes the pair's open extend request: its membership is gone (Decision 2).
+func dropExtend(tx *gorm.DB, groupID, userID uuid.UUID) error {
+	return tx.Where("group_id = ? AND user_id = ? AND kind = ?", groupID, userID, RequestExtend).Delete(&MembershipRequest{}).Error
 }
 
 // RemoveMember deletes memberID's membership in groupID.
@@ -93,6 +108,9 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, groupID, member
 			return err
 		}
 		if err := tx.Delete(&Membership{}, "id = ?", ms.ID).Error; err != nil {
+			return err
+		}
+		if err := dropExtend(tx, g.ID, m.ID); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "membership.remove", g.ID, KindGroup, &m.ID, membershipDetail(g, m, ms))

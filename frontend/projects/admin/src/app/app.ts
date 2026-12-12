@@ -124,7 +124,10 @@ export class App {
     inject(Theme); // applies the stored theme
     // A 401 goes to the admin entry through the interceptor, with nothing shown before it.
     this.api.loadSession().then(
-      () => this.ready.set(true),
+      () => {
+        this.ready.set(true);
+        void this.api.loadPending();
+      },
       (e: unknown) => this.ready.set(!(e instanceof HttpErrorResponse && e.status === 401)),
     );
     inject(Router)

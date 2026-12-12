@@ -6,6 +6,22 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Group requests in My profile.** A new section **Groups** lists **Your groups**, with their end dates and
+  **Request extension** where a membership ends, and **Available groups**, the groups you may see but are not in,
+  with **Apply**. A request takes an optional reason (up to 200 characters); one per group; it can be withdrawn.
+  Whoever holds `members` on the group and `read` on the user decides; they are emailed (new template
+  `membership-request`, never carrying the reason) and the requester learns the outcome (`membership-decided`).
+  The audit log records `membership.request`, `.withdraw`, `.approve` and `.decline`. The database gains one
+  table (migration 00011).
+- **Pending approvals in the admin app.** One page, under Overview in the sidebar with the number waiting, for
+  everyone who may approve anything: sign-ups awaiting approval (Approve, Reject) and group requests (Approve…
+  with an end date, prefilled for an extension with the current one plus the membership's last term; Decline).
+  The Overview shows the number waiting. New admin API: `GET /api/approvals`, `GET /api/requests`,
+  `POST /api/requests/{id}/approve`, `POST /api/requests/{id}/decline`; self-service: `GET /api/me/groups`,
+  `GET /api/me/groups/available`, `POST`/`DELETE /api/me/groups/{id}/request`.
+
 ### Changed
 
 - **"Confirm it's you" shows what it asks for**: a phone beside the heading for the authenticator app's code, a
@@ -15,6 +31,8 @@ All notable changes to PicoIDP are recorded here. The format follows
   and the name in one, instead of the card alone; a wordmark still stands beside the card. The name, a wordmark
   and "Administration" in the apps now share one baseline in either font, an uploaded logo is centred on the
   wordmark's capitals, and a wordmark's descenders are no longer cut.
+- **Approval mails share one hourly limit**: an approver gets at most one mail an hour about sign-ups and group
+  requests together, and the sign-up approval mail now links to Pending approvals instead of the Users list.
 
 ## [0.6.0] - 2026-12-12
 

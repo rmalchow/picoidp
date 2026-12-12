@@ -23,6 +23,7 @@ const list = () => import('./object-list').then((m) => m.ObjectList);
 const create = () => import('./create-page').then((m) => m.CreatePage);
 export const routes: Routes = [
   { path: '', pathMatch: 'full', title: 'Overview · Administration', loadComponent: () => import('./overview').then((m) => m.Overview) },
+  { path: 'approvals', title: 'Pending approvals · Administration', loadComponent: () => import('./approvals').then((m) => m.Approvals) },
   { path: 'users', title: 'Users · Administration', loadComponent: list, data: { kind: 'user' } },
   { path: 'users/new', title: 'New user · Administration', loadComponent: create, data: { kind: 'user' } },
   { path: 'groups', title: 'Groups · Administration', loadComponent: list, data: { kind: 'group' } },

@@ -92,3 +92,24 @@ func (s *Service) Holders(ctx context.Context, p Permission, objectID uuid.UUID)
 	}
 	return out, nil
 }
+
+// RequestDeciders returns the active users who may decide userID's membership request about
+// groupID: the holders of members on the group who hold read on the user (membership-requests
+// design.md Decision 4).
+func (s *Service) RequestDeciders(ctx context.Context, groupID, userID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := s.Holders(ctx, Members, groupID)
+	if err != nil {
+		return nil, err
+	}
+	out := ids[:0]
+	for _, id := range ids {
+		ok, err := s.Can(ctx, id, Read, userID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}

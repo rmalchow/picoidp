@@ -103,7 +103,7 @@ operable by keyboard and SHALL close on Escape and on a click outside it.
 - **THEN** the browser stays on the page, which says that the administration could not be entered
 
 ### Requirement: Directory browser
-The app SHALL offer a sidebar with Overview, Users, Groups, Clients and Folders and, under the heading
+The app SHALL offer a sidebar with Overview, Pending approvals only when offered, Users, Groups, Clients and Folders and, under the heading
 "Administration", Audit log and Settings, each only when offered, the heading only when one of them is,
 marking the section of the current view. The
 content area SHALL start at the same position on every page: every page SHALL open with a head of fixed
@@ -634,7 +634,8 @@ The Overview, the app's landing page, SHALL show each of the caller's roots as a
 permissions the caller holds on it and what they allow and do not allow, the numbers of users, groups,
 clients and folders as their sections list them by default (active users only; no folder above the caller's
 roots), each linking to its section, and, for a caller offered the whole directory's audit log, its latest
-events and the sign-in statistics card. A caller who holds no more than `read` on any root SHALL be told
+events and the sign-in statistics card, and, while approvals wait for the caller, the number waiting with a
+link to Pending approvals. A caller who holds no more than `read` on any root SHALL be told
 that they may look but not change anything. For every caller, roots or none, the Overview SHALL show a
 section "My applications" listing the caller's applications as the admin API returns them, each as a tile
 with its logo or a generic application icon, its name and its launch URL's host, as a link to its launch URL
@@ -671,6 +672,10 @@ tiles' place when none does, and SHALL clear the field on Escape.
 #### Scenario: No application matches
 - **WHEN** carol, whom 8 clients with a launch URL admit, types `zzz` into the "My applications" filter
 - **THEN** the section shows "No applications match" and no application
+
+#### Scenario: Approvals waiting
+- **WHEN** uma, for whom one sign-up and two group requests wait, opens the Overview
+- **THEN** it says that 3 approvals are pending and links to Pending approvals
 
 ### Requirement: Members and memberships
 The Attributes section of a group SHALL list its members, and that of a user the groups the user is a
@@ -1355,4 +1360,40 @@ content.
 #### Scenario: Long view
 - **WHEN** an administrator opens a view longer than the window, such as the audit log
 - **THEN** the footer follows the end of the content and is seen only after scrolling down
+
+### Requirement: Pending approvals
+The app SHALL offer a page Pending approvals, and its sidebar entry with the number waiting when it is not
+zero, exactly when the admin API reports the caller as an approver. The page SHALL list, each in pages, the
+users awaiting approval the caller holds `write` on, offering Approve, as the user's Approve… does, and,
+where the caller holds `delete` on the user, Reject, deleting the user after an inline confirmation; and the
+membership requests the caller may decide, each with its user, kind, group, reason as text and time and, for
+an extension, the membership's expiry, offering Approve… and Decline, Decline confirmed inline. Approve… SHALL
+open the expiry, and for a `join` a note, in an edit row below the request as Renew does, the expiry empty
+for a `join` and prefilled with the suggested expiry for an `extend`. Each decision SHALL be confirmed by a
+notice and SHALL update the lists and the numbers waiting; a request decided meanwhile SHALL be reported as
+already decided and the list reloaded.
+
+#### Scenario: Entry for an approver
+- **WHEN** bob, holding `members` on `oncall` and nothing on any user, opens the admin app while nothing waits
+- **THEN** the sidebar lists Pending approvals directly below Overview, without a number
+
+#### Scenario: No entry
+- **WHEN** walter, holding only `read` on the root folder, opens the admin app
+- **THEN** the sidebar does not list Pending approvals
+
+#### Scenario: Extension prefilled
+- **WHEN** bob chooses Approve… on carol's request to extend `oncall`, until 2027-01-31, whose suggested expiry is 2027-03-02
+- **THEN** a row opens below the request with the expiry 2027-03-02 focused, and Approve sends that day
+
+#### Scenario: Sign-up approved here
+- **WHEN** uma approves nina on Pending approvals
+- **THEN** nina is approved, the notice says she was sent an email, and the sign-up is no longer listed
+
+#### Scenario: Reject offered with delete only
+- **WHEN** uma holds `write` but not `delete` on nina, who awaits approval
+- **THEN** nina's row offers Approve and no Reject
+
+#### Scenario: Reason shown as text
+- **WHEN** alice's request carries the reason `<b>urgent</b>`
+- **THEN** the page shows `<b>urgent</b>` literally
 

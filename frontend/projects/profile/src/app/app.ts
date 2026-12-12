@@ -4,7 +4,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Footer, Icon, Theme, TopBar } from '@idp/kit';
 import { MeApi } from './me-api';
 
-/** The shell: top bar (the user menu, with Administration when the profile carries admin_url), the three section tabs and the routed section. */
+/** The shell: top bar (the user menu, with Administration when the profile carries admin_url), the four section tabs and the routed section. */
 @Component({
   selector: 'idp-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Footer, Icon, TopBar],
@@ -16,6 +16,7 @@ import { MeApi } from './me-api';
       <div class="view">
         <nav class="kit-tabs" aria-label="Sections">
           <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> My apps</a>
+          <a routerLink="groups" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="users" /> Groups</a>
           <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="user" /> Profile</a>
           <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> Security</a>
         </nav>

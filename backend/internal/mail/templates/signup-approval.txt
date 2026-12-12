@@ -9,7 +9,7 @@ You can approve or reject the account here:
 
 {{.Link}}
 
-There may be more people waiting. You'll find all accounts awaiting
+There may be more people waiting. You'll find everything awaiting your
 approval here:
 
 {{.ListLink}}

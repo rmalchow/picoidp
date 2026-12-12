@@ -463,7 +463,7 @@ func TestSignUpApproval(t *testing.T) {
 		d := approvals[0].Data
 		if d["Name"] != "Uma Lindqvist" || d["NewName"] != "Nina Ruiz" || d["Folder"] != "/signups" ||
 			d["Link"] != "https://www.idp.acmealias.org/admin/objects/"+nina.ID.String()+"/attributes" ||
-			d["ListLink"] != "https://www.idp.acmealias.org/admin/users?awaiting=1" {
+			d["ListLink"] != "https://www.idp.acmealias.org/admin/approvals" {
 			t.Errorf("approval data: %+v", d)
 		}
 		// Sign-in while awaiting: no password yet, and no sign-in code until approved.

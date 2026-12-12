@@ -24,7 +24,7 @@ const TILES: readonly Tile[] = [
 ];
 
 /**
- * The landing page (design Decision 7): the caller's scope, counts, for full administrators the
+ * The landing page (design Decision 7): what waits for the caller's approval, the caller's scope, counts, for full administrators the
  * sign-in card and the latest events, and for every caller their own applications (app-navigation
  * design Decision 4), as the profile's My apps shows them (kit AppTiles).
  */
@@ -54,6 +54,13 @@ const TILES: readonly Tile[] = [
         </div>
       } @else {
         <div class="kit-stack">
+          @if (waiting(); as n) {
+            <section class="card pending">
+              <span class="big-ico plain" aria-hidden="true"><idp-icon name="inbox" /></span>
+              <h2>{{ n }} pending {{ n === 1 ? 'approval' : 'approvals' }}</h2>
+              <a routerLink="/approvals" class="button">Review <idp-icon name="arrow-right" /></a>
+            </section>
+          }
           <section class="card flush">
             <div class="kit-section-head"><h2>Your scope</h2></div>
             <ul class="rows scope">
@@ -97,6 +104,7 @@ const TILES: readonly Tile[] = [
     }
   `,
   styles: `
+    .pending { display: flex; align-items: center; gap: var(--space-3); h2 { flex: 1; margin: 0; } }
     .scope .row { display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; align-items: start; gap: var(--space-5); }
     .what { min-width: 0; p { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--font-size-s); max-width: 40rem; } }
     .perms { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -127,10 +135,16 @@ export class Overview {
   protected readonly admin = computed(() => administers(this.api.session()?.roots ?? []));
   protected readonly seesAll = computed(() => !!rootFolder(this.api.session()?.roots ?? []));
   protected readonly sentence = scopeSentence;
+  /** The number of sign-ups and group requests waiting for the caller; 0 hides the card. */
+  protected readonly waiting = computed(() => {
+    const p = this.api.pending();
+    return p ? p.signups + p.requests : 0;
+  });
   /** The caller's applications; empty when there are none or they cannot be read (the section is left out). */
   protected readonly apps = signal<Application[]>([]);
 
   constructor() {
+    void this.api.loadPending();
     this.api.applications().then((list) => this.apps.set(list), () => undefined);
     effect(() => {
       if (!this.api.session()?.roots.length) return;

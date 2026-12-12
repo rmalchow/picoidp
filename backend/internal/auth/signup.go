@@ -352,27 +352,14 @@ func (s *Service) mailApprovers(u directory.User, folder directory.Folder) {
 			s.log.Error("approvers not mailed", "user_id", u.ID, "error", err)
 			return
 		}
-		for _, id := range ids {
-			if !s.approvalMails.take(id, s.now()) {
-				continue
-			}
-			a, err := s.dir.User(ctx, id)
-			if err != nil {
-				s.log.Error("mail not sent", "template", mail.SignupApproval, "user_id", id, "error", err)
-				continue
-			}
-			err = s.mailer.Send(ctx, mail.Message{To: a.Email, Template: mail.SignupApproval, Data: map[string]string{
+		s.mailDeciders(ctx, ids, mail.SignupApproval, func(a directory.User) map[string]string {
+			return map[string]string{
 				"Name": a.DisplayName, "NewName": u.DisplayName, "Username": u.Username, "Email": u.Email,
 				"Folder": path, "Issuer": s.cfg.BaseURL,
 				"Link":     s.adminURL("/objects/" + u.ID.String() + "/attributes"),
-				"ListLink": s.adminURL("/users?awaiting=1"),
-			}})
-			if err != nil {
-				s.log.Error("mail not sent", "template", mail.SignupApproval, "user_id", id, "error", err)
-				continue
+				"ListLink": s.adminURL("/approvals"),
 			}
-			s.log.Info("mail sent", "template", mail.SignupApproval, "user_id", id)
-		}
+		})
 	})
 }
 

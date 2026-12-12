@@ -101,6 +101,9 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	authn.Approvers = func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 		return acl.Holders(ctx, access.Write, userID)
 	}
+	// Who decides a membership request: the active holders of members on the group who read the
+	// requester (membership-requests design.md Decision 4).
+	authn.RequestDeciders = acl.RequestDeciders
 	provider := oidc.New(gdb, dir, authn, keys, cfg.BaseURL, cfg.AdminURL, log)
 	// An idp that cannot sign is useless: a signing key that cannot be made or decrypted refuses
 	// the start, as a failed migration does.

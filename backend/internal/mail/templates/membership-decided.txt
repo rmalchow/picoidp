@@ -1,0 +1,14 @@
+{{define "subject"}}Your group request on {{.Issuer}} was {{.Outcome}}{{end}}
+{{define "body"}}Hi {{.Name}},
+
+{{if eq .Outcome "approved"}}Good news: your request for the group "{{.Group}}" on {{.Issuer}}
+was approved. {{if .Expires}}Your membership now lasts until {{.Expires}}.{{else}}Your membership has no end date.{{end}}{{else}}Your request for the group "{{.Group}}" on {{.Issuer}} was
+declined. If you think this was a mistake, ask the group's
+administrator.{{end}}
+
+You'll find your groups in your profile:
+
+{{.Link}}
+
+{{.Issuer}}
+{{end}}

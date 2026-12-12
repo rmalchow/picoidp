@@ -122,7 +122,7 @@ export function detailLines(detail: Record<string, unknown> | null, clientAddr?:
 }
 
 const NOUN: Record<string, string> = {
-  acl: 'Access', membership: 'Membership', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
+  acl: 'Access', membership: 'Membership', 'membership.request': 'Membership request', user: 'User', group: 'Group', folder: 'Folder', client: 'Client',
   'client.principals': 'Who may sign in', 'client.groups': 'Client groups', 'client.secret': 'Secret',
   'user.avatar': 'Picture', 'user.email': 'Email', 'user.password': 'Password', 'user.password.reset': 'Password reset', 'user.mfa': 'Second factors',
   directory: 'Directory', policy: 'Sign-in policy', theme: 'Theme', consent: 'Consent', signin: 'Sign-in', 'signin.code': 'Sign-in code', 'user.signin': 'Sign-in mail',
@@ -130,17 +130,19 @@ const NOUN: Record<string, string> = {
 const VERB: Record<string, string> = {
   create: 'created', delete: 'deleted', update: 'changed', move: 'moved', add: 'added', remove: 'removed', expire: 'expired',
   grant: 'granted', revoke: 'revoked', set: 'set', rotate: 'rotated', request: 'requested', bootstrap: 'set up',
-  principals: 'changed', groups: 'changed', approve: 'approved', verified: 'verified',
+  principals: 'changed', groups: 'changed', approve: 'approved', verified: 'verified', withdraw: 'withdrawn', decline: 'declined',
   success: 'succeeded', failure: 'failed', throttled: 'refused (too many attempts)', send: 'sent', mail: 'sent',
 };
 const PLUS = new Set(['create', 'add', 'grant', 'set', 'bootstrap', 'approve', 'verified']);
-const MINUS = new Set(['delete', 'remove', 'revoke', 'expire']);
+const MINUS = new Set(['delete', 'remove', 'revoke', 'expire', 'decline', 'withdraw']);
+/** Actions that are an event of their own and the noun of longer ones: "membership.request" is "Membership requested". */
+const OWN_VERB = new Set(['membership.request']);
 
 /** An action code as words with a tone: "membership.add" is "Membership added", +. */
 export function actionLabel(action: string): { text: string; tone: '+' | '-' | '' } {
   const parts = action.split('.');
   const verb = parts.at(-1) ?? action;
-  const noun = NOUN[action] ? action : parts.slice(0, -1).join('.');
+  const noun = NOUN[action] && !OWN_VERB.has(action) ? action : parts.slice(0, -1).join('.');
   const name = NOUN[noun] ?? NOUN[parts[0]] ?? parts[0];
   const text = `${name} ${VERB[verb] ?? verb.replace(/_/g, ' ')}`;
   return { text, tone: PLUS.has(verb) ? '+' : MINUS.has(verb) ? '-' : '' };

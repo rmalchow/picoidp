@@ -91,6 +91,10 @@ type Service struct {
 	// Approvers, set by main to access.Holders(write), lists the active users who may approve
 	// the new user userID (self-signup design.md Decision 10). Unset, nobody is mailed.
 	Approvers func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	// RequestDeciders, set by main, lists the active users who may decide a membership request of
+	// userID about groupID: members on the group and read on the user (membership-requests
+	// design.md Decision 4). Unset, nobody is mailed.
+	RequestDeciders func(ctx context.Context, groupID, userID uuid.UUID) ([]uuid.UUID, error)
 	// Requirement, set by the web layer, is the effective requirement of the return target ret
 	// (sign-in-requirement design.md Decision 4): an authorization request's client's, with mfa
 	// from acr_values, else the server's setting. The second-factor step offers its methods and
