@@ -95,6 +95,9 @@
 /* Page: the top bar across the window, the card centred below it */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* Korean breaks lines between words (at spaces), never inside one; Chinese and Japanese break anywhere. */
+:lang(ko) { word-break: keep-all; }
+
 body {
   --page-pad: var(--space-4); /* the card's least distance from the window's sides */
   margin: 0;

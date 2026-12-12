@@ -150,6 +150,7 @@ i18n-sign-in ──▶ i18n-apps ──▶ i18n-languages
   </ul></dd>
   <dt>Specs</dt><dd>MODIFIED <code>platform</code> (the supported languages; right-to-left)</dd>
   <dt>Depends on</dt><dd>D1, D2</dd>
+  <dt>Written</dt><dd>Partly done: <code>i18n-languages</code> (<code>openspec/changes/archive/2026-12-12-i18n-languages</code>) added <code>es</code>, <code>fr</code>, <code>ja</code>, <code>ko</code> and <code>zh-Hans</code>, machine-made, native reviewers pending (status table in <code>i18n/README.md</code>); Traditional Chinese is not matched to <code>zh-Hans</code> and stays unoffered. <strong>Arabic is pending</strong>, for a later change: right to left (<code>dir</code>, a logical-CSS pass over the apps, mirrored icons, <code>&lt;bdi&gt;</code>), Western digits for codes, six plural categories; its design.md lists what it needs.</dd>
   <dt>Carries</dt><dd>§ D: the eight languages table, right to left, fonts, who translates; integration task D3</dd>
   <dt>Settles</dt><dd>Open "D, Traditional Chinese"; "D, reviewers" (the owner)</dd>
 </dl>
@@ -216,8 +217,8 @@ i18n-sign-in ──▶ i18n-apps ──▶ i18n-languages
   <tr><td>E's rule change</td><td>the owner, before E1 is proposed</td></tr>
   <tr><td>D, theme texts per language</td><td>D1</td></tr>
   <tr><td>D, formal or informal German</td><td>D1</td></tr>
-  <tr><td>D, reviewers</td><td>the owner, before D3 is archived</td></tr>
-  <tr><td>D, Traditional Chinese</td><td>D3</td></tr>
+  <tr><td>D, reviewers</td><td>the owner; D3's five languages were archived machine-made, reviewers pending (<code>i18n/README.md</code>)</td></tr>
+  <tr><td>D, Traditional Chinese</td><td>D3: not offered; <code>zh-TW</code>, <code>zh-HK</code>, <code>zh-Hant</code> are not matched to <code>zh-Hans</code></td></tr>
   <tr><td>E, own verifier or coreos/go-oidc</td><td>E1</td></tr>
   <tr><td>E, GitHub</td><td>E1 (defer, or a follow-up change)</td></tr>
   <tr><td>B, expiry</td><td>B2</td></tr>

@@ -32,7 +32,7 @@ that neither request objects nor the claims parameter are supported.
 
 #### Scenario: Supported languages
 - **WHEN** the discovery document is requested
-- **THEN** `ui_locales_supported` is exactly `en` and `de`
+- **THEN** `ui_locales_supported` is exactly the offered languages: `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh-Hans`
 
 ### Requirement: Client settings
 A client SHALL be confidential or public, and SHALL carry redirect URIs, post-logout redirect URIs, its
@@ -1268,7 +1268,7 @@ fail. The return target with which an authorization request reaches the sign-in 
 confirmation of `/oauth2/logout` SHALL keep the matched language through its form.
 
 #### Scenario: Hint kept through the sign-in
-- **WHEN** wiki's request carries `ui_locales=de-AT fr` and the browser holds no session for wiki
+- **WHEN** wiki's request carries `ui_locales=de-AT pt` and the browser holds no session for wiki
 - **THEN** the browser is sent to `/login` with a return target carrying `ui_locales=de` and no other `ui_locales`, and the sign-in pages of that request are German unless a language is picked
 
 #### Scenario: Order of the hint kept
@@ -1276,7 +1276,7 @@ confirmation of `/oauth2/logout` SHALL keep the matched language through its for
 - **THEN** its pages are German, Swiss German matching German before English is considered
 
 #### Scenario: Unmatched hint
-- **WHEN** wiki's request carries `ui_locales=fr`, or `ui_locales` of 2,000 characters naming no offered language
+- **WHEN** wiki's request carries `ui_locales=pt`, or `ui_locales=zh-TW`, or `ui_locales` of 2,000 characters naming no offered language
 - **THEN** the request proceeds as without it, and its return target carries no `ui_locales`
 
 #### Scenario: Sign-out in the hint's language

@@ -1,0 +1,14 @@
+{{define "subject"}}Su solicitud de grupo en {{.Issuer}} ha sido {{if eq .Outcome "approved"}}aprobada{{else}}rechazada{{end}}{{end}}
+{{define "body"}}Hola {{.Name}}:
+
+{{if eq .Outcome "approved"}}Buenas noticias: su solicitud para el grupo «{{.Group}}» en {{.Issuer}}
+ha sido aprobada. {{if .Expires}}Su pertenencia dura ahora hasta el {{date .Expires}}.{{else}}Su pertenencia no tiene fecha de finalización.{{end}}{{else}}Su solicitud para el grupo «{{.Group}}» en {{.Issuer}} ha sido
+rechazada. Si cree que se trata de un error, consulte al administrador
+del grupo.{{end}}
+
+Encontrará sus grupos en su perfil:
+
+{{.Link}}
+
+{{.Issuer}}
+{{end}}

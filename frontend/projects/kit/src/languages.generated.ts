@@ -4,4 +4,9 @@
 export const LANGUAGES = [
   { tag: "en", name: "English" },
   { tag: "de", name: "Deutsch" },
+  { tag: "es", name: "Español" },
+  { tag: "fr", name: "Français" },
+  { tag: "ja", name: "日本語" },
+  { tag: "ko", name: "한국어" },
+  { tag: "zh-Hans", name: "简体中文" },
 ] as const;

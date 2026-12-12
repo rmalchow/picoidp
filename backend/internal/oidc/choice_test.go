@@ -321,7 +321,7 @@ func TestDiscoveryLocales(t *testing.T) {
 	if err := json.Unmarshal(discoveryDocument(issuer), &d); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := json.Marshal(d["ui_locales_supported"]); string(got) != `["en","de"]` {
+	if got, _ := json.Marshal(d["ui_locales_supported"]); string(got) != `["en","de","es","fr","ja","ko","zh-Hans"]` {
 		t.Errorf("ui_locales_supported %s", got)
 	}
 }
@@ -330,8 +330,8 @@ func TestDiscoveryLocales(t *testing.T) {
 // matched, tag by tag, and drops it when none matched; a long or malformed value is no error.
 func TestCanonicalLocales(t *testing.T) {
 	for in, want := range map[string]string{
-		"de-AT fr": "de", "fr de-CH": "de", "gsw en": "de", "en-GB": "en", "fr": "", "nl zh-TW": "",
-		"x!y de": "de", strings.Repeat("fr ", 400): "",
+		"de-AT pt": "de", "pt de-CH": "de", "gsw en": "de", "en-GB": "en", "pt": "", "nl zh-TW": "",
+		"x!y de": "de", strings.Repeat("pt ", 400): "",
 	} {
 		_, canon := canonicalOf(url.Values{"client_id": {"wiki"}, "ui_locales": {in}})
 		if got := canon.Get("ui_locales"); got != want || canon.Has("ui_locales") != (want != "") {

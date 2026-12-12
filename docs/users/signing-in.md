@@ -47,7 +47,9 @@ thing; it does not reveal which part was wrong.
 
 ### Language
 
-The sign-in pages and the idp's emails are in **English** or **German** (Deutsch). In the top bar,
+The sign-in pages and the idp's emails are in **English**, **German** (Deutsch), **Spanish**
+(Español), **French** (Français), **Japanese** (日本語), **Korean** (한국어) or **Simplified Chinese**
+(简体中文). In the top bar,
 every page shows its language in that language's own name; it opens a list of all languages, each in
 its own name, the current one ticked. It works without script, by keyboard as well. Picking one
 shows the same page in that language; a link that carries `lang=de` or `lang=en` does the same.
@@ -59,6 +61,8 @@ language the browser would get anyway removes the cookie, so the browser follows
 For example, with a browser set to English: picking Deutsch keeps a cookie, picking English again
 deletes it. With a browser set to Catalan, which the idp does not offer, the default (English) is
 what the browser gets: picking English keeps nothing, picking Deutsch keeps a cookie.
+A browser set to Traditional Chinese (Taiwan, Hong Kong) does not get Simplified Chinese: it gets
+the next language its settings name, else the default.
 
 Without a pick, a page follows what the application asked for (`ui_locales`), then your browser's
 settings, then the idp's default. When you finish signing in after a pick, the picked language becomes

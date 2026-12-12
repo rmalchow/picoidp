@@ -177,7 +177,18 @@ func TestGerman(t *testing.T) {
 		{"de", MembershipDecided, "Ihre Gruppenanfrage auf " + issuer + " wurde angenommen",
 			map[string]any{"Name": "Alice", "Group": "oncall", "Outcome": "approved", "Expires": (*time.Time)(nil), "Issuer": issuer, "Link": issuer + "/profile/groups"},
 			[]string{"kein Enddatum"}},
-		{"fr", Code, "Your sign-in code for " + issuer, map[string]any{"Name": "Bob", "Issuer": issuer, "Code": "ab2c-d3ef"},
+		// Every other language: its own subject, the code as in English (Latin letters, Western digits).
+		{"es", Code, "Su código de inicio de sesión para " + issuer, map[string]any{"Name": "Bob", "Issuer": issuer, "Code": "ab2c-d3ef"},
+			[]string{"    ab2c-d3ef\n"}},
+		{"fr", Code, "Votre code de connexion pour " + issuer, map[string]any{"Name": "Bob", "Issuer": issuer, "Code": "ab2c-d3ef"},
+			[]string{"    ab2c-d3ef\n"}},
+		{"ja", Code, issuer + " のサインインコード", map[string]any{"Name": "Bob", "Issuer": issuer, "Code": "ab2c-d3ef"},
+			[]string{"    ab2c-d3ef\n"}},
+		{"ko", Code, issuer + " 로그인 코드", map[string]any{"Name": "Bob", "Issuer": issuer, "Code": "ab2c-d3ef"},
+			[]string{"    ab2c-d3ef\n"}},
+		{"zh-Hans", Code, "您在 " + issuer + " 的登录验证码", map[string]any{"Name": "Bob", "Issuer": issuer, "Code": "ab2c-d3ef"},
+			[]string{"    ab2c-d3ef\n"}},
+		{"pt", Code, "Your sign-in code for " + issuer, map[string]any{"Name": "Bob", "Issuer": issuer, "Code": "ab2c-d3ef"},
 			[]string{"Hi Bob,"}},
 	} {
 		b, err := m.build(Message{To: "x@example.org", Template: tt.template, Lang: tt.lang, Data: tt.data}, time.Now())

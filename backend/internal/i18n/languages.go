@@ -4,7 +4,7 @@ package i18n
 
 // Offered are the offered languages in catalog order, English first: the source catalog, and the
 // tag a matcher falls back to.
-var Offered = []string{"en", "de"}
+var Offered = []string{"en", "de", "es", "fr", "ja", "ko", "zh-Hans"}
 
 // Endonyms are the offered languages' names in themselves, as the language picker shows them.
-var Endonyms = map[string]string{"en": "English", "de": "Deutsch"}
+var Endonyms = map[string]string{"en": "English", "de": "Deutsch", "es": "Español", "fr": "Français", "ja": "日本語", "ko": "한국어", "zh-Hans": "简体中文"}

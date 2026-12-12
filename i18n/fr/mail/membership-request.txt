@@ -1,0 +1,19 @@
+{{define "subject"}}Une demande de groupe sur {{.Issuer}} attend votre approbation{{end}}
+{{define "body"}}Bonjour {{.Name}},
+
+{{if eq .Kind "extend"}}{{.Requester}} (nom d'utilisateur {{.Username}}) souhaite rester un
+peu plus longtemps : cette personne demande à prolonger son
+appartenance au groupe « {{.Group}} », qui prend fin le {{date .Expires}}.{{else}}{{.Requester}} (nom d'utilisateur {{.Username}}) souhaite rejoindre
+le groupe « {{.Group}} ».{{end}}
+
+Vous pouvez approuver ou refuser la demande ici, ainsi que tout ce qui
+attend votre décision :
+
+{{.Link}}
+
+Vous recevez cet e-mail parce que vous pouvez modifier les membres de
+ce groupe.
+
+Merci de vous en occuper,
+{{.Issuer}}
+{{end}}

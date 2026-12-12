@@ -1,0 +1,18 @@
+{{define "subject"}}Un navegador ya no le recuerda en {{.Issuer}}{{end}}
+{{define "body"}}Hola {{.Name}}:
+
+Un navegador ({{if .Browser}}{{.Browser}}{{else}}un navegador{{end}}{{with .System}} en {{.}}{{end}}) recordaba su cuenta «{{.Username}}»
+en {{.Issuer}} desde el {{date .Made}}. El {{date .At}} intentó
+continuar sin contraseña, pero el equipo o la red desde los que se
+conectó parecían distintos de antes. Por seguridad, ese navegador ya
+no le recuerda y le pedirá que vuelva a iniciar sesión.
+
+Si ha cambiado de equipo o está de viaje, simplemente vuelva a iniciar
+sesión.
+
+Si no es así, puede que alguien tenga una copia de su navegador:
+cambie su contraseña o pida a su administrador que cierre sus sesiones.
+
+Saludos cordiales,
+{{.Issuer}}
+{{end}}

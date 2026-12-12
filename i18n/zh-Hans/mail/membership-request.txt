@@ -1,0 +1,14 @@
+{{define "subject"}}{{.Issuer}} 上有一个群组申请正在等待您审批{{end}}
+{{define "body"}}您好，{{.Name}}：
+
+{{if eq .Kind "extend"}}{{.Requester}}（用户名 {{.Username}}）希望再多留一段时间：其申请延长在群组“{{.Group}}”中的成员资格，该成员资格将于 {{date .Expires}} 结束。{{else}}{{.Requester}}（用户名 {{.Username}}）希望加入群组“{{.Group}}”。{{end}}
+
+您可以在此处批准或拒绝该申请，并处理其他等待您处理的事项：
+
+{{.Link}}
+
+您收到这封邮件，是因为您有权更改该群组的成员。
+
+感谢您的处理！
+{{.Issuer}}
+{{end}}

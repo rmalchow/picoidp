@@ -8,6 +8,12 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Added
 
+- **Five more languages: Spanish, French, Japanese, Korean and Simplified Chinese.** The sign-in pages, My
+  profile, the admin app and every email, each formal (*usted*, *vous*, です・ます, 합니다체, 您). The language
+  menus list English, Deutsch, Español, Français, 日本語, 한국어, 简体中文; `Accept-Language`, `ui_locales`,
+  `IDP_DEFAULT_LANGUAGE` and `ui_locales_supported` offer all seven. The new translations are machine-made
+  and await native review (status in `i18n/README.md`). Traditional Chinese (`zh-TW`, `zh-HK`, `zh-Hant`)
+  is not matched to Simplified Chinese: such a browser gets its next preference or the default.
 - **Prometheus metrics.** Set `IDP_METRICS_ADDR` (e.g. `:9090`) and a second listener serves `GET /metrics`
   in the Prometheus text format; unset (the default), nothing changes. Exported: `picoidp_build_info`,
   `picoidp_http_requests_total{route,code}` and `picoidp_http_request_duration_seconds{route}` (route is the

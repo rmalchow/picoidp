@@ -16,6 +16,9 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+// Korean breaks lines between words (at spaces), never inside one; Chinese and Japanese break anywhere.
+:lang(ko) { word-break: keep-all; }
+
 h1, h2, h3, h4 { line-height: 1.25; font-weight: 600; margin: 0 0 var(--space-3); }
 h1 { font-size: var(--font-size-2xl); }
 h2 { font-size: var(--font-size-xl); }

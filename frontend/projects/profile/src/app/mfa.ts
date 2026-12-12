@@ -289,7 +289,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
     .ib.del:hover:not(:disabled) { color: var(--tone-bad); background: var(--tone-bad-bg); }
     .small { font-size: var(--font-size-s); }
     .tag {
-      margin-inline-start: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs);
+      margin-inline-start: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs); white-space: nowrap;
       color: var(--color-primary-text); background: var(--color-primary-subtle); border-radius: var(--radius-s);
     }
     /* A row's own buttons keep their place while its form is open, so that the row does not move. */

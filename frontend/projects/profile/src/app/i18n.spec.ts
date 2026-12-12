@@ -20,6 +20,19 @@ describe('My profile in German', () => {
     expect(document.documentElement.lang).toBe('de');
   });
 
+  it('picks each language’s plural form and keeps Western digits', () => {
+    useLanguage('fr');
+    expect(t('mfa.codes_left', { n: 0 })).toBe('0 restant');
+    expect(t('list.range', { from: 1, to: 10, total: 1234 })).toBe('1–10 sur 1\u202f234');
+    useLanguage('es');
+    expect(t('mfa.codes_left', { n: 0 })).toBe('Quedan 0');
+    useLanguage('ja');
+    expect(t('mfa.codes_left', { n: 1 })).toBe('残り 1 個');
+    expect(t('list.range', { from: 1, to: 10, total: 1234 })).toBe('1,234 件中 1–10 件');
+    expect(document.documentElement.lang).toBe('ja');
+    expect(document.documentElement.dir).toBe('ltr');
+  });
+
   it('writes dates the language’s way', () => {
     useLanguage('de');
     expect(formatDate('2026-12-01T10:00:00Z')).toBe('01.12.2026');
@@ -49,6 +62,11 @@ describe('My profile in German', () => {
     expect(items.map((b) => [b.textContent?.trim(), b.lang, b.getAttribute('aria-checked')])).toEqual([
       ['English', 'en', 'true'],
       ['Deutsch', 'de', 'false'],
+      ['Español', 'es', 'false'],
+      ['Français', 'fr', 'false'],
+      ['日本語', 'ja', 'false'],
+      ['한국어', 'ko', 'false'],
+      ['简体中文', 'zh-Hans', 'false'],
     ]);
     items[1].click();
     const req = http.expectOne({ method: 'PATCH', url: '/api/me' });

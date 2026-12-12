@@ -1,0 +1,16 @@
+{{define "subject"}}Bienvenue sur {{.Issuer}} : votre compte est prêt{{end}}
+{{define "body"}}Bonjour {{.Name}},
+
+Bienvenue ! Votre compte « {{.Username}} » sur {{.Issuer}} a été créé
+pour vous, et vous pouvez l'utiliser dès maintenant :
+
+{{.Link}}
+
+Connectez-vous avec votre nom d'utilisateur ou cette adresse e-mail.
+Comme vous n'avez pas encore de mot de passe, nous enverrons d'abord
+un code court à cette adresse, puis vous choisirez votre propre mot de
+passe. Cela ne prend qu'une minute.
+
+Ravis de vous compter parmi nous,
+{{.Issuer}}
+{{end}}

@@ -30,6 +30,9 @@ SAML, no federation, no sidecars.
   administration can be delegated per department.
 - **Who may sign in**: each client lists the users and groups admitted to it.
 - **Theming**: logo, texts, accent colour and background, for everyone or per client.
+- **Languages**: the sign-in pages, both apps and every email in English, German, Spanish, French,
+  Japanese, Korean and Simplified Chinese (all but English and German machine-translated, native
+  review pending: `i18n/README.md`).
 - **Audit log** of every change, with actor and target.
 - **Configuration as code**: environment variables, plus an optional settings file that pins
   sign-in policy and theming.

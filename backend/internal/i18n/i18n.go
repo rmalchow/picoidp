@@ -46,14 +46,16 @@ func IsOffered(s string) bool {
 func Dir(string) string { return "ltr" }
 
 // Match is the offered language tags match best, the matcher's ranking deciding, and false when
-// none matches at all (confidence No). The language is Offered[index], never the matcher's tag,
-// which carries extensions ("de-u-rg-atzzzz" for de-AT).
+// none matches well enough: confidence No, or Low, which the matcher gives only across scripts
+// (zh-TW, zh-HK and zh-Hant reach zh-Hans with Low; a reader of Traditional Chinese gets the next
+// preference or the default instead, i18n-languages design.md). The language is Offered[index],
+// never the matcher's tag, which carries extensions ("de-u-rg-atzzzz" for de-AT).
 func Match(tags ...language.Tag) (string, bool) {
 	if len(tags) == 0 {
 		return "", false
 	}
 	_, i, c := matcher.Match(tags...)
-	if c == language.No {
+	if c <= language.Low {
 		return "", false
 	}
 	return Offered[i], true

@@ -228,7 +228,7 @@ func TestMe(t *testing.T) {
 		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil, picked...)); p.Language != "de" {
 			t.Errorf("GET /api/me language with a pick: %q", p.Language)
 		}
-		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"fr"}`)); resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != "locale" {
+		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"pt"}`)); resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != "locale" {
 			t.Errorf("unoffered: %d", resp.StatusCode)
 		}
 

@@ -1,0 +1,16 @@
+{{define "subject"}}Se ha cambiado la configuración de inicio de sesión de su cuenta en {{.Issuer}}{{end}}
+{{define "body"}}Hola {{.Name}}:
+
+Solo un aviso breve: se ha cambiado la configuración de inicio de
+sesión de su cuenta «{{.Username}}» en {{.Issuer}}, por ejemplo una
+contraseña nueva o un segundo factor. Por seguridad, se han cerrado
+todas las demás sesiones de su cuenta.
+
+¿Fue usted? Entonces no tiene que hacer nada más.
+
+Si no fue usted, póngase en contacto con su administrador lo antes
+posible para que le ayude a proteger su cuenta.
+
+Saludos cordiales,
+{{.Issuer}}
+{{end}}

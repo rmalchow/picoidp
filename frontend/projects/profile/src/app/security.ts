@@ -103,7 +103,7 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
     .confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; }
     .small { font-size: var(--font-size-s); }
     .tag {
-      margin-inline-start: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs);
+      margin-inline-start: var(--space-2); padding: 0 var(--space-2); font-size: var(--font-size-xs); white-space: nowrap;
       color: var(--color-primary-text); background: var(--color-primary-subtle); border-radius: var(--radius-s);
     }
   `,

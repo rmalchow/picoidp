@@ -89,7 +89,7 @@ func TestLanguageChoice(t *testing.T) {
 			return b[i+len(`<html lang="`) : i+len(`<html lang="`)+2]
 		}
 		de := &http.Cookie{Name: langCookie, Value: "de"}
-		ret := "/oauth2/authorize?" + url.Values{"client_id": {"wiki"}, "ui_locales": {"fr de-AT"}}.Encode()
+		ret := "/oauth2/authorize?" + url.Values{"client_id": {"wiki"}, "ui_locales": {"pt de-AT"}}.Encode()
 		for _, c := range []struct {
 			what, target string
 			cookies      []*http.Cookie
@@ -97,12 +97,12 @@ func TestLanguageChoice(t *testing.T) {
 			want         string
 		}{
 			{"default", "/login", nil, nil, "en"},
-			{"Accept-Language", "/login", nil, []string{"Accept-Language", "fr, de-CH;q=0.8"}, "de"},
-			{"unmatched Accept-Language", "/login", nil, []string{"Accept-Language", "fr, nl"}, "en"},
+			{"Accept-Language", "/login", nil, []string{"Accept-Language", "pt, de-CH;q=0.8"}, "de"},
+			{"unmatched Accept-Language", "/login", nil, []string{"Accept-Language", "pt, nl"}, "en"},
 			{"ui_locales of the return target", "/login?return=" + url.QueryEscape(ret), nil, []string{"Accept-Language", "en"}, "de"},
 			{"cookie before ui_locales", "/login?return=" + url.QueryEscape(strings.Replace(ret, "de-AT", "en", 1)), []*http.Cookie{de}, nil, "de"},
 			{"parameter before cookie", "/login?lang=en", []*http.Cookie{de}, nil, "en"},
-			{"unknown parameter ignored", "/login?lang=fr", []*http.Cookie{de}, nil, "de"},
+			{"unknown parameter ignored", "/login?lang=pt", []*http.Cookie{de}, nil, "de"},
 			{"unknown cookie ignored", "/login", []*http.Cookie{{Name: langCookie, Value: "xx"}}, nil, "en"},
 			{"attributions in English", "/attributions", []*http.Cookie{de}, nil, "en"},
 		} {
@@ -117,7 +117,7 @@ func TestLanguageChoice(t *testing.T) {
 		if c == nil || c.Value != "de" || c.Path != "/" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge != 365*24*60*60 {
 			t.Errorf("cookie: %+v", c)
 		}
-		if cookieOf(f.send(t, "GET", "/login?lang=fr", nil, nil), langCookie) != nil {
+		if cookieOf(f.send(t, "GET", "/login?lang=pt", nil, nil), langCookie) != nil {
 			t.Error("cookie set for an unknown language")
 		}
 		if b := body(f.send(t, "GET", "/attributions", nil, nil)); strings.Contains(b, `class="lang"`) {
@@ -266,7 +266,7 @@ func TestRPLogoutLanguage(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
 		cookie := f.loginFor(t, "alice", authorizeURL(), "")
-		q := url.Values{"client_id": {"wiki"}, "ui_locales": {"fr de-AT"}}
+		q := url.Values{"client_id": {"wiki"}, "ui_locales": {"pt de-AT"}}
 		b := body(f.do(t, "GET", "/oauth2/logout?"+q.Encode(), cookie, nil, "Accept-Language", "en"))
 		if !strings.Contains(b, `<html lang="de"`) || !strings.Contains(b, `<input type="hidden" name="ui_locales" value="de">`) {
 			t.Errorf("confirmation:\n%s", b)
