@@ -323,10 +323,13 @@ func (s *Service) RequestRows(ctx context.Context, q RequestQuery) (Rows[Request
 	if q.Groups == nil || q.Users == nil {
 		return Rows[RequestRow]{}, errNoAccess
 	}
+	// EXISTS, correlated by id, not IN (SELECT …): the open requests are few and the objects many, and
+	// with IN SQLite drove the query from the two lists, probing every group with every user (5 s on a
+	// directory of 20 000 users and 4 000 groups, for five requests).
 	var p sqlParts
-	p.add("r.group_id IN (SELECT o.id FROM directory_objects o WHERE o.kind = ? AND ("+q.Groups.SQL+"))",
+	p.add("EXISTS (SELECT 1 FROM directory_objects o WHERE o.id = r.group_id AND o.kind = ? AND ("+q.Groups.SQL+"))",
 		append([]any{KindGroupN}, q.Groups.Args...)...)
-	p.add("r.user_id IN (SELECT o.id FROM directory_objects o WHERE o.kind = ? AND ("+q.Users.SQL+"))",
+	p.add("EXISTS (SELECT 1 FROM directory_objects o WHERE o.id = r.user_id AND o.kind = ? AND ("+q.Users.SQL+"))",
 		append([]any{KindUserN}, q.Users.Args...)...)
 	type row struct {
 		MembershipRequest `gorm:"embedded"`
