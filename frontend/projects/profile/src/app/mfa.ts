@@ -81,7 +81,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
         <div class="bands">
           <div class="band">
             <div class="band-head">
-              <div><strong>Password</strong> <span class="muted small">· {{ m.password ? 'set' : 'not set' }}</span></div>
+              <div><strong>Password</strong><span class="muted small">&nbsp;· {{ m.password ? 'set' : 'not set' }}</span></div>
               <a class="ib" [href]="pwLink" [attr.aria-label]="m.password ? 'Change password' : 'Choose a password'" [title]="m.password ? 'Change password' : 'Choose a password'"><idp-icon name="edit" /></a>
             </div>
           </div>
@@ -96,7 +96,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
               @if (done()?.row === 'add-totp') { <ng-container [ngTemplateOutlet]="doneBox" /> }
               @if (m.totp; as t) {
                 <div class="item">
-                  <div>Authenticator <span class="muted small">· second factor · @if (t.last_used_at) { used {{ t.last_used_at | date: 'mediumDate' }} } @else { added {{ t.created_at | date: 'mediumDate' }} }</span></div>
+                  <div>Authenticator<span class="muted small">&nbsp;· second factor · @if (t.last_used_at) { used {{ t.last_used_at | date: 'mediumDate' }} } @else { added {{ t.created_at | date: 'mediumDate' }} }</span></div>
                   <button type="button" class="ib del" aria-label="Remove the authenticator app" title="Remove" [class.hold]="rowOpen() === 'totp'" (click)="start({ kind: 'remove', what: 'totp' })" [disabled]="busy()"><idp-icon name="delete" /></button>
                 </div>
                 @if (rowOpen() === 'totp') { <ng-container [ngTemplateOutlet]="form" /> }
@@ -135,7 +135,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
           @if (hasFactor()) {
             <div class="band">
               <div class="band-head">
-                <div><strong>Recovery codes</strong> <span class="muted small">· {{ m.recovery_codes }} left</span></div>
+                <div><strong>Recovery codes</strong><span class="muted small">&nbsp;· {{ m.recovery_codes }} left</span></div>
                 <button type="button" class="ib" aria-label="New set of recovery codes" title="New set of recovery codes" [class.hold]="rowOpen() === 'codes'" (click)="start({ kind: 'codes' })" [disabled]="busy()"><idp-icon name="recycle" /></button>
               </div>
               @if (rowOpen() === 'codes') { <ng-container [ngTemplateOutlet]="form" /> }

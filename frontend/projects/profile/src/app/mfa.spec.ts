@@ -97,7 +97,8 @@ describe('Mfa', () => {
     const line = async (last_used_at: string | null) => {
       TestBed.resetTestingModule();
       const { el } = await shown(overview({ totp: { created_at: '2026-12-01T10:00:00Z', last_used_at } }));
-      return [...el.querySelectorAll('div')].find((d) => d.textContent!.trim().startsWith('Authenticator ·'))!.textContent!.replace(/\s+/g, ' ');
+      const text = (d: Element) => d.textContent!.replace(/\s+/g, ' ').trim();
+      return text([...el.querySelectorAll('div')].find((d) => text(d).startsWith('Authenticator ·'))!);
     };
     expect(await line(null)).toContain('added Dec 1, 2026');
     const used = await line('2026-12-10T12:00:00Z');

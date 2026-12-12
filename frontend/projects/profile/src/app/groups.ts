@@ -78,7 +78,7 @@ type Entry = MyGroup | AvailableGroup;
           </span>
           <span class="row-actions acts">
             @if (g.request) {
-              <button type="button" class="icon-btn danger" aria-label="Withdraw" title="Withdraw request" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
+              <button type="button" class="icon-btn danger" [attr.aria-label]="g.request.kind === 'extend' ? 'Withdraw extension request' : 'Withdraw request'" [title]="g.request.kind === 'extend' ? 'Withdraw extension request' : 'Withdraw request'" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
             } @else if (which() === 'available' || expires(g)) {
               @if (which() === 'available') {
                 <button type="button" class="icon-btn go" aria-label="Apply" title="Apply" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="plus" /></button>
@@ -130,6 +130,7 @@ type Entry = MyGroup | AvailableGroup;
     .msg { margin: var(--space-4) var(--space-5) 0; }
     .row > .chip { flex: 1 1 0; }
     .acts { margin-left: auto; }
+    .row:has(+ .ask) .acts { visibility: hidden; }
     .ask { padding: 0 var(--space-5) var(--space-4) calc(var(--space-5) + 2rem + var(--space-3)); }
     .ask form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
     .reason { flex: 1 1 16rem; min-width: 0; }

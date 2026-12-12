@@ -117,6 +117,8 @@ interface Form {
     }
     .who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
     .verb { color: var(--color-text-muted); font-size: var(--font-size-s); }
+    .row:has(.request) { align-items: flex-start; }
+    .row:has(.request) > .row-actions { margin-top: -0.4rem; }
     .when { color: var(--color-text-muted); font-size: var(--font-size-s); white-space: nowrap; }
     .reason {
       grid-column: 1 / -1; margin: 0; padding-left: 2.25rem; color: var(--color-text-muted);
