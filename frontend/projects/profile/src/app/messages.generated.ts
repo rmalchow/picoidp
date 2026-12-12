@@ -171,7 +171,7 @@ export const de: Translation<typeof en> = {
   "profile.verified": "Bestätigt",
   "profile.unverified": "Nicht bestätigt",
   "profile.unverified_hint": "Wird bei Ihrer nächsten Anmeldung bestätigt, durch einen Code oder Link an diese Adresse",
-  "profile.admin_only": "Nur die Administration kann das ändern.",
+  "profile.admin_only": "Das können nur Personen mit administrativen Berechtigungen ändern.",
   "profile.not_an_image": "Diese Datei ist kein Bild, das dieser Browser lesen kann.",
   "groups.mine": "Ihre Gruppen",
   "groups.available": "Verfügbare Gruppen",

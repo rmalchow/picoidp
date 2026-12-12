@@ -73,7 +73,7 @@
   "login.other": "Ein anderes Konto verwenden",
   "login.wish_password": "Passwort ändern",
   "logout.heading": "Von {app} abmelden?",
-  "mfa.none": "Keiner Ihrer zweiten Faktoren wird hier akzeptiert. Wenden Sie sich an die Administration.",
+  "mfa.none": "Keiner Ihrer zweiten Faktoren wird hier akzeptiert. Wenden Sie sich an eine Person mit administrativen Berechtigungen.",
   "mfa.passkey_only": "Hier wird nur ein Passkey akzeptiert.",
   "mfa.recovery_label": "Wiederherstellungscode",
   "mfa.sign_in_again": "Erneut anmelden",

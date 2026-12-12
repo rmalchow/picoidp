@@ -90,6 +90,11 @@ All notable changes to PicoIDP are recorded here. The format follows
   "beantragt den Beitritt zu", and My profile labels a remembered browser "Gemerkter Browser" under the heading
   "Wie Sie sich anmelden".
 
+- **German: natural, gender-neutral wording for administrators.** Pages and emails now say "eine Person mit
+  administrativen Berechtigungen" (or "Personen mit …", "die Personen, die die Gruppe verwalten") instead of
+  "die Administration", which remains only the name of the admin app and its area; sign-up settings speak of
+  "registrierte Personen", the second-factor setting of "{n} Personen". German is reviewed by a native speaker.
+
 - **A smaller image, about 12 MB instead of 21 MB.** The Chinese fonts (Noto Sans SC and TC) are no longer embedded:
   Chinese, like Japanese and Korean before, is drawn in the system's fonts, which every desktop and phone ships, in
   each language's own glyph forms. Latin, Cyrillic, Greek, Vietnamese and Hebrew are unchanged. `/attributions` no

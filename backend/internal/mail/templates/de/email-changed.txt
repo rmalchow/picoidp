@@ -8,8 +8,9 @@ Ihrem Konto gehen ab jetzt an die neue Adresse statt an diese.
 
 Wenn Sie das erwartet haben, ist alles in Ordnung.
 
-Falls nicht, wenden Sie sich bitte an Ihre Administration, damit sie
-prüfen kann, was passiert ist, und es in Ordnung bringt.
+Falls nicht, wenden Sie sich bitte an eine Person mit administrativen
+Berechtigungen, damit sie prüfen kann, was passiert ist, und es in
+Ordnung bringt.
 
 Viele Grüße
 {{.Issuer}}

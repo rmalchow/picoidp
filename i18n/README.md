@@ -88,7 +88,9 @@ and the emails say the same thing:
 | confirm, verify      | bestätigen                     |
 | request (to join)    | Beitritt anfragen / beantragen |
 | user (the directory object) | Konto (the field stays Benutzername) |
-| an administrator     | die Administration             |
+| an administrator     | eine Person mit administrativen Berechtigungen (plural: Personen mit administrativen Berechtigungen); those who manage a group: die Personen, die die Gruppe verwalten |
+| users who sign up    | wer sich registriert; registrierte Personen |
+| the administration (the admin app, its area) | die Administration (only the function or area, never the people: menus, titles, "Die Administration wird geöffnet…") |
 
 ## Other languages
 
@@ -100,7 +102,7 @@ side by side with English (same keys, same order), fixes what is wrong, and chan
 | Language                  | Tag       | Status                       | Reviewer |
 |---------------------------|-----------|------------------------------|----------|
 | English                   | `en`      | source                       |          |
-| Deutsch                   | `de`      | reviewed (the owner)         |          |
+| Deutsch                   | `de`      | reviewed (native speaker)    | the owner |
 | Español                   | `es`      | machine-made, unreviewed     |          |
 | Français                  | `fr`      | machine-made, unreviewed     |          |
 | 日本語                    | `ja`      | machine-made, unreviewed     |          |
@@ -158,9 +160,14 @@ never a typographic form.
 
 - **English:** singular *they*; never *he or she*. The docs' example people (`alice`, `bob`, …) are
   *they* as well.
-- **German:** a user as a directory object is *das Konto* ("Neues Konto", "{n} Konten"), a person
-  is *die Person*, *wer …* or *alle, die …*; an administrator is *die Administration*. Compounds that
-  name a field or a thing, not a person, stay: *Benutzername*.
+- **German:** a user as a directory object is *das Konto* ("Neues Konto", "{n} Konten"); a person
+  is *die Person*, *wer …* or *alle, die …* ("{n} Personen müssten einen weiteren Faktor hinzufügen",
+  "Wer sich registriert, …", "Neu registrierte Personen landen in"). An administrator is *eine Person
+  mit administrativen Berechtigungen* ("Wenden Sie sich an eine Person mit administrativen
+  Berechtigungen.", "Das können nur Personen mit administrativen Berechtigungen ändern."), never
+  *die Administration*, which reads as an institution; *Administration* names only the admin app and
+  its area (menu, page titles, "Ihre Administrationssitzung"). Compounds that name a field or a thing,
+  not a person, stay: *Benutzername*.
 - **French:** *le compte* for the object, *la personne*, *quiconque* for people; *l'administration*
   for an administrator. Participles and adjectives agreeing with the reader or a person are
   rephrased away ("Déconnexion effectuée.", "Garder la session ouverte"); agreement with a thing is

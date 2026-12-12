@@ -12,8 +12,8 @@ Haben Sie den Computer gewechselt oder sind Sie unterwegs? Dann melden
 Sie sich einfach wieder an.
 
 Falls nicht, hat womöglich jemand eine Kopie Ihres Browsers: Ändern Sie
-Ihr Passwort, oder bitten Sie Ihre Administration, Ihre Anmeldungen zu
-beenden.
+Ihr Passwort, oder bitten Sie eine Person mit administrativen
+Berechtigungen, Ihre Anmeldungen zu beenden.
 
 Viele Grüße
 {{.Issuer}}

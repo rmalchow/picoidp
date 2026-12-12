@@ -137,7 +137,7 @@ export const de: Translation<typeof en> = {
   "api.email_taken": "Diese E-Mail-Adresse gehört zu einem anderen Konto.",
   "api.name_taken": "Dieser Name ist vergeben.",
   "api.cross_origin": "Anfrage abgelehnt: Sie kam von einer anderen Website.",
-  "api.email_admin_only": "Nur die Administration kann Ihre E-Mail-Adresse ändern.",
+  "api.email_admin_only": "Ihre E-Mail-Adresse können nur Personen mit administrativen Berechtigungen ändern.",
   "api.names_only": "Sie dürfen nur Ihre Namen ändern.",
   "api.image_256k": "Das Bild darf höchstens 256 KiB groß sein.",
   "api.image_2m": "Das Bild darf höchstens 2 MiB groß sein.",

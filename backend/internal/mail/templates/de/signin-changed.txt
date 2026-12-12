@@ -9,8 +9,9 @@ anderen Sitzungen Ihres Kontos abgemeldet.
 
 Waren Sie das? Dann ist nichts weiter zu tun.
 
-Falls nicht, wenden Sie sich bitte so bald wie möglich an Ihre
-Administration, damit sie Ihnen hilft, Ihr Konto zu sichern.
+Falls nicht, wenden Sie sich bitte so bald wie möglich an eine Person
+mit administrativen Berechtigungen, damit sie Ihnen hilft, Ihr Konto zu
+sichern.
 
 Viele Grüße
 {{.Issuer}}
