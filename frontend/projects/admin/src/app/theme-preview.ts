@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { AppLogo, BrandMark } from '@idp/kit';
+import { AppLogo, BrandLockup, BrandMark } from '@idp/kit';
 import { type AppliedTheme, fontStack, isHex } from './login-theme';
 
 /** The client band of a client's preview: the client's stored display name and logo URL. */
@@ -22,7 +22,7 @@ export interface PreviewBand {
 @Component({
   selector: 'idp-theme-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppLogo, BrandMark],
+  imports: [AppLogo, BrandLockup, BrandMark],
   template: `
     <figure>
       <div class="frame" role="img" aria-label="Preview of the sign-in page" [style.font-family]="font()" [style.--accent]="theme().accent"
@@ -31,9 +31,11 @@ export interface PreviewBand {
         <div class="page" [class.backdrop]="!!theme().background" [style.background-image]="bg()">
           <div class="top">
             @if (theme().logo; as l) {
-              <img class="logo" [src]="l.url" [alt]="theme().wordmark" />
+              <span class="logo-box"><img class="logo" [src]="l.url" [alt]="theme().wordmark" /></span>
+            } @else if (theme().wordmarkText) {
+              <idp-brand-mark class="builtin on-baseline" />
             } @else {
-              <idp-brand-mark class="builtin" />
+              <idp-brand-lockup class="builtin" />
             }
             @if (theme().wordmarkText; as w) { <span class="wordmark">{{ w }}</span> }
           </div>
@@ -62,9 +64,12 @@ export interface PreviewBand {
     .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .page { aspect-ratio: 16 / 10; display: flex; flex-direction: column; background: #f6f7f9 center / cover no-repeat; }
     /* The top bar (idp.css .top), opaque over a background too, at 2.75/3.25 of the page's. */
-    .top { display: flex; align-items: center; gap: 0.4rem; height: 2.75rem; padding: 0 0.9rem; flex: none; background: #ffffff; border-bottom: 1px solid #dde1e7; }
+    .top { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; gap: 0.4rem; height: 2.75rem; padding: 0 0.9rem; flex: none; background: #ffffff; border-bottom: 1px solid #dde1e7; }
     .logo { display: block; max-height: 1.7rem; max-width: 8.5rem; }
-    .wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 0.9rem; letter-spacing: -0.02em; }
+    /* The name's baseline as on the sign-in page (builtin-lockup): the logo centred on the capitals. */
+    .logo-box { display: block; flex: none; height: 0.65rem; }
+    .logo-box .logo { position: relative; top: 50%; transform: translateY(-50%); }
+    .wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 0.9rem; letter-spacing: -0.02em; line-height: 1.3; }
     /* The built-in logo, the page's 2rem at 1.75/2.5, in the page's link shade. */
     .builtin { color: var(--accent-text, var(--accent)); }
     .card {

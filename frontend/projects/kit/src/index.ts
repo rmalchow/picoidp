@@ -5,7 +5,7 @@ export type { IconName } from './icons';
 export { Theme } from './theme';
 export { Avatar } from './avatar';
 export { AppLogo } from './app-logo';
-export { Brand, BrandMark, type ThemeBrand } from './brand-mark';
+export { Brand, BrandLockup, BrandMark, type ThemeBrand } from './brand-mark';
 export { AppTiles, type Application } from './app-tiles';
 export { Digits } from './digits';
 export { Dismiss } from './dismiss';

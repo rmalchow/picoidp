@@ -192,9 +192,13 @@ an internal error, and a page whose themes cannot be read, SHALL be served in th
 
 ### Requirement: Themed pages
 The wordmark SHALL name every page in its title and SHALL be the text alternative of the top bar's logo.
-The top bar SHALL always show a logo: the theme's, or else the built-in logo drawn in a shade of the
-accent. Beside it, it SHALL show the wordmark as text only when a theme sets one, and no text otherwise;
-on a narrow window the text SHALL be hidden. In the dark colour scheme a theme's logo SHALL be drawn on a
+The top bar SHALL always show a logo: the theme's; or else, where a theme sets a wordmark, the built-in
+logo; or else the built-in lockup, the built-in logo and the name `PicoIDP` drawn as one graphic; the
+built-in logo and lockup drawn in a shade of the accent. Beside a theme's logo or the built-in logo it
+SHALL show the wordmark as text only when a theme sets one, and no text otherwise; on a narrow window the
+text SHALL be hidden, the lockup not. The name in the lockup, the wordmark and any text set beside the logo
+SHALL share one baseline, in every font; a theme's logo beside a wordmark SHALL be centred on the
+wordmark's capitals. In the dark colour scheme a theme's logo SHALL be drawn on a
 light plate. The heading
 SHALL replace the sign-in page's heading, and the message SHALL be shown under it on the sign-in page, except in
 its account choice, line breaks kept. The accent SHALL colour buttons, links and the focus ring, with the text colour the
@@ -217,7 +221,7 @@ SHALL be identical to the page without theming.
 
 #### Scenario: Logo without wordmark
 - **WHEN** the default theme has only a logo
-- **THEN** the top bar shows the logo with the text alternative `PicoIDP` and no text beside it
+- **THEN** the top bar shows the logo with the text alternative `PicoIDP` and no text beside it, not the built-in lockup
 
 #### Scenario: Wordmark on a phone
 - **WHEN** the default theme has the wordmark `ACME` and `/login` is shown 390 pixels wide
@@ -241,7 +245,7 @@ SHALL be identical to the page without theming.
 
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and `/login` is served
-- **THEN** the page shows the built-in logo with the text alternative `PicoIDP` and no text beside it, the heading `Sign in`, links no theme stylesheet, and equals the page served without theming
+- **THEN** the page shows the built-in lockup with the text alternative `PicoIDP` and no text beside it, the heading `Sign in`, links no theme stylesheet, and equals the page served without theming
 
 #### Scenario: Font through a stylesheet
 - **WHEN** crm's theme has only the font `noto-sans` and crm's sign-in page is served
@@ -254,6 +258,14 @@ SHALL be identical to the page without theming.
 #### Scenario: No message in the account choice
 - **WHEN** the default theme has the message `Use your company account.` and the account choice is served for Harbor's request
 - **THEN** the page shows the heading and not the message
+
+#### Scenario: Lockup without a wordmark
+- **WHEN** the default theme sets an accent and neither a wordmark nor a logo, and `/login` is shown 390 pixels wide
+- **THEN** the top bar shows the built-in lockup, card and name, in a shade of the accent, and no text beside it
+
+#### Scenario: One baseline
+- **WHEN** the default theme has the wordmark `Rand0m Sign-in` and no logo, in either font
+- **THEN** the wordmark's baseline is where the lockup's name has its baseline, and its descenders are not cut
 
 ### Requirement: Theme files
 The idp SHALL serve without authentication, for `{key}` being `default` or a client's object id, the

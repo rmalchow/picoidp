@@ -1125,8 +1125,8 @@ SHALL be read-only for a caller without `write` on the theme's object.
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
 the app from the values, not by embedding a page of the sign-in flow: the opaque top bar with the logo, or
-else the built-in logo drawn in the shade of the accent that the light-scheme sign-in page draws it in, and
-beside it the wordmark when a theme sets one; the heading; the message with its line
+else the built-in logo, or with no wordmark set the built-in lockup, drawn in the shade of the accent that
+the light-scheme sign-in page draws it in, and beside a logo the wordmark when a theme sets one; the heading; the message with its line
 breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
 the background; the page's text in the theme's font; the page title the wordmark gives; and, in a client's preview only, the client band at the
 top of the card with the client's stored logo, or the generic application icon, and display name. A client's preview SHALL merge its theme over the
@@ -1149,7 +1149,7 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and the Settings page is opened
-- **THEN** the preview's top bar shows the built-in logo in `#0b5cad` and not the word `PicoIDP`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
+- **THEN** the preview's top bar shows the built-in lockup, card and name `PicoIDP`, in `#0b5cad`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
 
 #### Scenario: Edited values previewed
 - **WHEN** an administrator editing crm's theme types the heading `CRM sign-in` without saving
@@ -1316,7 +1316,7 @@ window, SHALL show the default theme's brand as the profile app's top bar does.
 
 #### Scenario: Built-in logo without a brand
 - **WHEN** the default theme sets neither a wordmark nor a logo
-- **THEN** the admin app's top bar shows the built-in logo, named `PicoIDP`, and no wordmark
+- **THEN** the admin app's top bar shows the built-in lockup, named `PicoIDP`, and "Administration" beside it on the lockup name's baseline
 
 ### Requirement: Sign-in statistics
 For a caller offered the whole directory's audit log, the Overview SHALL show a card with the numbers

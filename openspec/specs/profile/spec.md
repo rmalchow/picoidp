@@ -14,7 +14,8 @@ apps (`/profile/apps`, the default, listing the user's applications), Profile (`
 Security (`/profile/security`). It SHALL contain no administration functions. Its primary colour SHALL
 follow the default theme's accent as the admin app's does. The top bar SHALL show the default theme's brand
 as the sign-in pages' top bar shows a theme's: always a logo, the theme's, its text alternative the wordmark
-or else `PicoIDP`, or else the built-in logo; beside it the wordmark as text only when the theme sets one,
+or else `PicoIDP`; or else the built-in logo where the theme sets a wordmark, or else the built-in lockup;
+beside a logo the wordmark as text only when the theme sets one,
 hidden on a narrow window; in the dark colour scheme a theme's logo on a light plate. The top bar SHALL show the
 user's avatar and display name as one button that opens a menu offering, in this order, "Administration"
 linking to the profile's `admin_url` and carrying the picked theme, only when the profile carries one, a
@@ -74,7 +75,7 @@ return target.
 
 #### Scenario: Nothing set
 - **WHEN** the default theme sets neither a wordmark nor a logo, and alice opens the profile app
-- **THEN** the top bar shows the built-in logo, named `PicoIDP`, and no text beside it
+- **THEN** the top bar shows the built-in lockup, named `PicoIDP`, and no text beside it
 
 #### Scenario: Accent in the profile app
 - **WHEN** the default theme's accent is `#c64600` and alice opens the profile app in the light colour scheme

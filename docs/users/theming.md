@@ -37,13 +37,15 @@ and the other lines and marks drawn in the accent use its text shade, the accent
 lightened) only as far as needed to stay readable on the page: `#0b5cad` keeps its colour, `#f59e0b`
 becomes `#935f07` for links. The administration follows the same rule.
 
-Without any theme, the pages show the built-in look: the built-in logo (a rounded square with a ring
-and three bars, a placeholder for your own), the heading "Sign in", the accent `#0b5cad`, and the title
+Without any theme, the pages show the built-in look: the built-in lockup (the card and the name PicoIDP,
+in the accent), the heading "Sign in", the accent `#0b5cad`, and the title
 `Sign in · PicoIDP`.
 
 **The top bar always shows a logo: yours, else the built-in one; the wordmark beside it only when you
-set one.** Without either, the bar shows the built-in logo alone, never the word PicoIDP. The built-in logo
-is drawn in the accent's text shade (above), so a client with its own accent gets the logo in its colour.
+set one.** With a wordmark and no logo, the bar shows the built-in card with your wordmark beside it; with
+neither, the built-in lockup, card and name PicoIDP in one. The wordmark sits on the baseline the name has
+in the lockup, in any font, and your logo is centred on the wordmark's capitals. The built-in logo and
+lockup are drawn in the accent's text shade (above), so a client with its own accent gets them in its colour.
 The bar stays opaque over a background image. The built-in logo is also available as an SVG in any
 colour: `docs/brand/builtin-logo.svg` in the repository, drawn in `currentColor`.
 

@@ -32,8 +32,9 @@ describe('ThemePreview', () => {
   it('shows the built-in look when nothing is stored', () => {
     const el = render(applied(empty));
     const top = el.querySelector('.top')!;
-    expect(top.querySelector('idp-brand-mark.builtin')).not.toBeNull();
-    expect(top.textContent).not.toContain('PicoIDP');
+    // The built-in lockup, card and name in one (builtin-lockup); no wordmark, no card alone.
+    expect(top.querySelector('idp-brand-lockup.builtin')).not.toBeNull();
+    expect(top.querySelector('idp-brand-mark')).toBeNull();
     expect(top.querySelector('.wordmark')).toBeNull();
     expect(el.querySelector('.title')!.textContent).toBe('Sign in · PicoIDP');
     expect(el.querySelector('.heading')!.textContent).toBe('Sign in');

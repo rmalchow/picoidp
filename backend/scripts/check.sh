@@ -27,6 +27,12 @@ grep -E '^<(path|rect) ' ../docs/brand/builtin-logo.svg | while IFS= read -r sha
 		grep -qF -- "$shape" "$f" || { echo "built-in logo: $f differs from docs/brand/builtin-logo.svg"; exit 1; }
 	done
 done
+# Likewise the built-in lockup, shown where no theme sets a wordmark (builtin-lockup).
+grep -E '^<path ' ../docs/brand/builtin-lockup.svg | while IFS= read -r shape; do
+	for f in internal/web/templates/layout.html ../frontend/projects/kit/src/brand-mark.ts ../docs/site/src/layouts/Page.astro; do
+		grep -qF -- "$shape" "$f" || { echo "built-in lockup: $f differs from docs/brand/builtin-lockup.svg"; exit 1; }
+	done
+done
 cmp -s ../docs/brand/favicon.svg internal/web/static/favicon.svg || { echo "favicon: internal/web/static/favicon.svg differs from docs/brand/favicon.svg"; exit 1; }
 # The sign-in pages' generic application icon is Lucide's "plug" of the version the apps carry.
 lucide=$(sed -n 's/^ *"lucide": "\([^"]*\)".*/\1/p' ../frontend/package.json)

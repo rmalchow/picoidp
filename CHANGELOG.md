@@ -11,6 +11,10 @@ All notable changes to PicoIDP are recorded here. The format follows
 - **"Confirm it's you" shows what it asks for**: a phone beside the heading for the authenticator app's code, a
   fingerprint for a passkey, and in My profile an envelope for a mailed code. The field now says "Code from your
   authenticator app".
+- **The top bar names PicoIDP**: with neither a logo nor a wordmark in the theme, it shows the lockup, the card
+  and the name in one, instead of the card alone; a wordmark still stands beside the card. The name, a wordmark
+  and "Administration" in the apps now share one baseline in either font, an uploaded logo is centred on the
+  wordmark's capitals, and a wordmark's descenders are no longer cut.
 
 ## [0.6.0] - 2026-12-12
 
