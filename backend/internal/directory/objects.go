@@ -85,6 +85,16 @@ type userRow struct {
 
 func (userRow) TableName() string { return "users" }
 
+// BeforeCreate leaves locale out of the INSERT when there is none, so the column stays NULL by
+// default and a user can still be created on a schema before i18n-sign-in's 00012 (the migration
+// tests do).
+func (r *userRow) BeforeCreate(tx *gorm.DB) error {
+	if r.Locale == nil {
+		tx.Statement.Omit("locale")
+	}
+	return nil
+}
+
 type groupRow struct {
 	ID uuid.UUID `gorm:"column:id;primaryKey"`
 }
