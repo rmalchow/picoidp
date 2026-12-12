@@ -240,24 +240,15 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p U
 		}
 		wasActive := u.Active(s.now())
 		changes := map[string][2]any{}
-		setStr := func(name string, dst *string, v *string) {
-			if v != nil && *v != *dst {
-				changes[name] = [2]any{*dst, *v}
-				*dst = *v
-			}
-		}
-		setStr("username", &u.Username, p.Username)
-		setStr("email", &u.Email, p.Email)
+		setChange(changes, "username", &u.Username, p.Username)
+		setChange(changes, "email", &u.Email, p.Email)
 		if _, ok := changes["email"]; ok && u.EmailVerified {
 			changes["email_verified"] = [2]any{true, false}
 		}
-		setStr("display_name", &u.DisplayName, p.DisplayName)
-		setStr("given_name", &u.GivenName, p.GivenName)
-		setStr("family_name", &u.FamilyName, p.FamilyName)
-		if p.Enabled != nil && *p.Enabled != u.Enabled {
-			changes["enabled"] = [2]any{u.Enabled, *p.Enabled}
-			u.Enabled = *p.Enabled
-		}
+		setChange(changes, "display_name", &u.DisplayName, p.DisplayName)
+		setChange(changes, "given_name", &u.GivenName, p.GivenName)
+		setChange(changes, "family_name", &u.FamilyName, p.FamilyName)
+		setChange(changes, "enabled", &u.Enabled, p.Enabled)
 		if p.ExpiresAt.Set {
 			v := utcPtr(p.ExpiresAt.Value)
 			if (v == nil) != (u.ExpiresAt == nil) || (v != nil && !v.Equal(*u.ExpiresAt)) {

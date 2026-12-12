@@ -71,14 +71,8 @@ func (s *Service) UpdateGroup(ctx context.Context, actor Actor, id uuid.UUID, p 
 			return err
 		}
 		changes := map[string][2]any{}
-		if p.Name != nil && *p.Name != g.Name {
-			changes["name"] = [2]any{g.Name, *p.Name}
-			g.Name = *p.Name
-		}
-		if p.Description != nil && *p.Description != g.Description {
-			changes["description"] = [2]any{g.Description, *p.Description}
-			g.Description = *p.Description
-		}
+		setChange(changes, "name", &g.Name, p.Name)
+		setChange(changes, "description", &g.Description, p.Description)
 		if len(changes) == 0 {
 			return nil
 		}

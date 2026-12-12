@@ -449,18 +449,6 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			return invalid("confidential", "cannot be changed")
 		}
 		changes := map[string][2]any{}
-		setStr := func(name string, dst *string, v *string) {
-			if v != nil && *v != *dst {
-				changes[name] = [2]any{*dst, *v}
-				*dst = *v
-			}
-		}
-		setBool := func(name string, dst *bool, v *bool) {
-			if v != nil && *v != *dst {
-				changes[name] = [2]any{*dst, *v}
-				*dst = *v
-			}
-		}
 		setList := func(name string, dst *[]string, v *[]string) {
 			if v != nil && !slices.Equal(*v, *dst) {
 				changes[name] = [2]any{*dst, orEmpty(*v)}
@@ -476,26 +464,26 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 				*dst = v.Value
 			}
 		}
-		setStr("name", &c.Name, p.Name)
+		setChange(changes, "name", &c.Name, p.Name)
 		setList("redirect_uris", &c.RedirectURIs, p.RedirectURIs)
 		setList("post_logout_uris", &c.PostLogoutURIs, p.PostLogoutURIs)
 		if p.GrantTypes != nil {
 			gt := canonicalGrantTypes(*p.GrantTypes)
-			setStr("grant_types", &c.GrantTypes, &gt)
+			setChange(changes, "grant_types", &c.GrantTypes, &gt)
 		}
-		setStr("launch_url", &c.LaunchURL, p.LaunchURL)
-		setBool("send_groups", &c.SendGroups, p.SendGroups)
-		setStr("groups_format", &c.GroupsFormat, p.GroupsFormat)
-		setBool("ask_every_time", &c.AskEveryTime, p.AskEveryTime)
-		setBool("implicit_consent", &c.ImplicitConsent, p.ImplicitConsent)
+		setChange(changes, "launch_url", &c.LaunchURL, p.LaunchURL)
+		setChange(changes, "send_groups", &c.SendGroups, p.SendGroups)
+		setChange(changes, "groups_format", &c.GroupsFormat, p.GroupsFormat)
+		setChange(changes, "ask_every_time", &c.AskEveryTime, p.AskEveryTime)
+		setChange(changes, "implicit_consent", &c.ImplicitConsent, p.ImplicitConsent)
 		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
 		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
 		setTTL("offline_max_ttl", &c.OfflineMaxTTL, p.OfflineMaxTTL)
-		setBool("require_second_factor", &c.Req.RequireSecondFactor, p.RequireSecondFactor)
-		setBool("require_user_verification", &c.Req.RequireUV, p.RequireUserVerification)
-		setBool("refuse_passkey_alone", &c.Req.RefusePasskeyAlone, p.RefusePasskeyAlone)
-		setBool("refuse_mail_fallback", &c.Req.RefuseMailFallback, p.RefuseMailFallback)
+		setChange(changes, "require_second_factor", &c.Req.RequireSecondFactor, p.RequireSecondFactor)
+		setChange(changes, "require_user_verification", &c.Req.RequireUV, p.RequireUserVerification)
+		setChange(changes, "refuse_passkey_alone", &c.Req.RefusePasskeyAlone, p.RefusePasskeyAlone)
+		setChange(changes, "refuse_mail_fallback", &c.Req.RefuseMailFallback, p.RefuseMailFallback)
 		if v := p.SecondFactorMethods; v != nil {
 			// Checked only when changed: a stored method the server no longer offers is kept.
 			if ms, ok := ParseMethods(*v); !ok || !slices.Equal(ms, orEmpty(c.Req.Methods)) {

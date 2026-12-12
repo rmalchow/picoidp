@@ -133,6 +133,15 @@ func str(p *string) string {
 	return *p
 }
 
+// setChange sets *dst to *v when v is given and differs, listing it in changes under name as
+// [old, new] for the audit event of an update.
+func setChange[T comparable](changes map[string][2]any, name string, dst, v *T) {
+	if v != nil && *v != *dst {
+		changes[name] = [2]any{*dst, *v}
+		*dst = *v
+	}
+}
+
 // optional is v as a nullable column: nil for "".
 func optional(v string) *string {
 	if v == "" {
