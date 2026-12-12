@@ -102,9 +102,20 @@ describe('Mfa', () => {
     expect(el.textContent).toContain("Confirm it's you");
     expect(el.querySelector('#proof-code')).not.toBeNull(); // the authenticator app, not the passkey
     // (jsdom has no WebAuthn, so "Use a passkey instead" is not offered here.)
-    const input = el.querySelector('#proof-code') as HTMLInputElement;
-    input.value = '123456';
-    input.dispatchEvent(new Event('input'));
+    // Six boxes of one digit (totp-boxes): typed one by one, each moves on; the placeholder shows 123456.
+    const boxes = Array.from(el.querySelectorAll('idp-digits input')) as HTMLInputElement[];
+    expect(boxes.length).toBe(6);
+    expect(boxes.map((b) => b.placeholder).join('')).toBe('123456');
+    expect(boxes[0].id).toBe('proof-code');
+    for (const [i, d] of ['6', '5', '4'].entries()) {
+      boxes[i].value = d;
+      boxes[i].dispatchEvent(new Event('input'));
+      expect(document.activeElement).toBe(boxes[i + 1]);
+    }
+    // A whole code autofilled into the first box is spread over all six.
+    boxes[0].value = '12a3456';
+    boxes[0].dispatchEvent(new Event('input'));
+    expect(boxes.map((b) => b.value).join('')).toBe('123456');
     (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
     const req = http.expectOne('/api/me/proof');
     expect(req.request.body).toEqual({ method: 'totp', code: '123456' });

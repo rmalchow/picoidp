@@ -1,6 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, type ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
-import { Icon, apiError } from '@idp/kit';
+import { Digits, Icon, apiError } from '@idp/kit';
 import { MeApi, type MfaOverview, type TotpSetup } from './me-api';
 import { createPasskey, getPasskey, passkeysSupported } from './webauthn';
 
@@ -70,7 +70,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
  */
 @Component({
   selector: 'idp-mfa',
-  imports: [DatePipe, NgTemplateOutlet, Icon],
+  imports: [DatePipe, NgTemplateOutlet, Digits, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="kit-section">
@@ -185,7 +185,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                       <input #cb class="code" name="code2" aria-label="Last 4 characters" placeholder="d3ef" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4" [value]="codeB" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, false)" (keydown)="mailBack($event, ca, cb)" />
                     </div>
                   } @else {
-                    <input id="proof-code" class="code" name="code" placeholder="123456" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                    <idp-digits inputId="proof-code" label="Code from your app" [required]="true" [(value)]="code" />
                   }
                   <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
                 </div>
@@ -222,7 +222,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                       </div>
                       <div class="totp-side">
                         <label for="enrol-code">Scan with your app and enter the code</label>
-                        <input id="enrol-code" class="code" name="code" placeholder="123456" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required [value]="code" (input)="code = value($event)" />
+                        <idp-digits inputId="enrol-code" label="Code from your app" [required]="true" [(value)]="code" />
                         <span class="grow"></span>
                         @if (formError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
                         <div class="line end"><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
@@ -316,8 +316,9 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
     .qr-col { display: flex; flex-direction: column; gap: var(--space-1); width: 164px; }
     .qr { width: 164px; height: 164px; max-width: none; image-rendering: pixelated; background: #fff; border-radius: var(--radius-s); }
     .key { font-size: var(--font-size-xs); color: var(--color-text-muted); overflow-wrap: anywhere; }
-    /* A code field: large, monospaced, spaced, centred, only as wide as six digits (as on the sign-in pages); the
-       mail code is two fields of four joined by a dash. */
+    /* A code field: large, monospaced, centred (as on the sign-in pages). The authenticator code is six boxes of one
+       digit (idp-digits), the mail code two fields of four joined by a dash (totp-boxes design.md). */
+    idp-digits { width: 17.5rem; max-width: 100%; }
     .inline input.code {
       max-width: 12rem; height: 3.25rem; padding-left: calc(var(--space-3) + 0.4em);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; letter-spacing: 0.4em; text-align: center;

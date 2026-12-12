@@ -370,6 +370,11 @@ input.code::placeholder { color: var(--color-text-muted); opacity: 0.45; }
 .code-pair { display: flex; align-items: center; gap: var(--space-2); }
 .code-pair input.code { flex: 1 1 0; min-width: 0; text-transform: lowercase; }
 .code-pair .dash { flex: none; font-size: 1.5rem; color: var(--color-text-muted); }
+/* The authenticator code as six boxes of one digit (static/digits.js, totp-boxes design.md), together as wide as
+   the button; a box holds one centred digit, so it drops the field's spacing. The group is a span in the label,
+   so it undoes label > span (the boxes would inherit its weight). */
+.digits { display: flex; gap: var(--space-2); margin: 0; font-size: inherit; font-weight: inherit; }
+.digits input.code { flex: 1 1 0; min-width: 0; padding: 0; letter-spacing: normal; }
 
 /* Icons beside words (Lucide, inline, aria-hidden): the size of the text they sit in. */
 .icon { flex: none; width: 1.15em; height: 1.15em; vertical-align: -0.2em; }

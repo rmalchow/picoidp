@@ -7,6 +7,7 @@ export { Avatar } from './avatar';
 export { AppLogo } from './app-logo';
 export { Brand, BrandMark, type ThemeBrand } from './brand-mark';
 export { AppTiles, type Application } from './app-tiles';
+export { Digits } from './digits';
 export { Dismiss } from './dismiss';
 export { Footer } from './footer';
 export { GO_TO, unauthorized, apiError, type ApiError } from './http';

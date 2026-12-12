@@ -6,6 +6,14 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-12
+
+### Changed
+
+- **An authenticator code is entered in six boxes**, one digit each, on the sign-in pages and in My profile, so it
+  looks different from the mail code's two boxes of four. Typing moves on to the next box, Backspace goes back,
+  and a pasted or autofilled code fills all six. Without JavaScript the sign-in pages keep the single field.
+
 ## [0.5.2] - 2026-12-11
 
 ### Changed

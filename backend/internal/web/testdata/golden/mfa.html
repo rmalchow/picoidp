@@ -22,7 +22,7 @@
 
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">
-  <label><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg> Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus></label>
+  <label><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg> Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7" required autofocus data-digits></label>
   <button type="submit">Verify</button>
 </form>
 
@@ -40,6 +40,7 @@
 
 
 <script src="/static/passkey.js" defer></script>
+<script src="/static/digits.js" defer></script>
 
 </main>
 </body>

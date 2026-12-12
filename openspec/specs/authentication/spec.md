@@ -1609,7 +1609,8 @@ hidden from assistive technology beside visible words, or carry an accessible na
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
 technology needs words the eye does not. The primary action SHALL be the full-width button under the
 input, and a code field SHALL be as wide as that button and show a faint example of its format as
-its placeholder, except on the account choice, which has no input and no such button: its cards are its controls,
+its placeholder, an authenticator code SHALL be taken in six boxes of one digit, falling back to one
+field without script, except on the account choice, which has no input and no such button: its cards are its controls,
 and it SHALL NOT show the theme's message; and except on the consent page, which has no input,
 whose Deny and Allow share one row, and whose heading is read only by assistive technology.
 
@@ -1644,6 +1645,14 @@ whose Deny and Allow share one row, and whose heading is read only by assistive 
 #### Scenario: Code placeholders
 - **WHEN** the code page and the authenticator app's code page are served
 - **THEN** the mail code's fields show `ab2c` and `d3ef`, and the authenticator code's field `123456`, as faint placeholders
+
+#### Scenario: Authenticator code in six boxes
+- **WHEN** `/login/mfa` asks alice for her authenticator code in a browser running the page's script
+- **THEN** the code is taken in six boxes of one digit, named "Code from your app, 6 digits" as a group and "Digit 1 of 6" to "Digit 6 of 6" each, showing `1` to `6` as faint placeholders, and `482913` pasted into any box fills all six and is posted as `code`
+
+#### Scenario: Authenticator code without script
+- **WHEN** `/login/enrol/totp` is served to a browser without script
+- **THEN** the code is taken in one field named `code`
 
 #### Scenario: Refused by an application
 - **WHEN** bob, signed in for wiki, is refused by wiki's client gate

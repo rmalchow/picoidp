@@ -197,7 +197,8 @@ the other; with neither, a code mailed to you. When your browser takes over for 
 ### Authenticator app
 
 Press **+** under Authenticator app in My profile (or follow the sign-in when it asks): scan the QR
-code with your app and enter the code it shows. You can have one authenticator app at a time. For a
+code with your app and enter the code it shows, one digit per box (pasting the whole code works). You can
+have one authenticator app at a time. For a
 new phone, remove the old one in My profile and add the new one (or use a recovery code at the
 second step: the sign-in then offers a replacement right away).
 

@@ -21,8 +21,9 @@ const (
 	msgPasskeyNotAdd = "This passkey could not be added."
 )
 
-// cspQR is the policy of the authenticator page: its QR code is a data: image.
-const cspQR = "default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+// cspQR is the policy of the authenticator page: its QR code is a data: image, and its code field takes the
+// idp's own script of six boxes (totp-boxes design.md).
+const cspQR = "default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; script-src 'self'"
 
 // enrolView is what the enrolment pages show beyond the flow.
 type enrolView struct {

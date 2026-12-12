@@ -18,7 +18,7 @@
 {{end}}{{else}}{{if .TOTP}}
 <form method="post" action="/login/mfa">
   <input type="hidden" name="method" value="totp">{{template "stepup" $}}
-  <label><span>{{template "icon-smartphone"}} Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus></label>
+  <label><span>{{template "icon-smartphone"}} Code from your app<span class="visually-hidden">, 6 digits</span></span> <input class="code" name="code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="7"{{template "invalid" (eq $.Field "code")}} required autofocus data-digits></label>
   <button type="submit">Verify</button>
 </form>
 {{end}}{{if and (not $.StepUp) .PasskeyOnly}}
@@ -39,4 +39,5 @@
 {{if .StepUp}}<p class="aside"><a href="{{template "login-href" .Return}}">Sign in again</a></p>
 {{else if not .MFA.Name}}<p class="aside"><a href="{{back "" $.Forced $.Another}}">Cancel</a></p>
 {{end}}<script src="/static/passkey.js" defer></script>
+<script src="/static/digits.js" defer></script>
 {{end}}

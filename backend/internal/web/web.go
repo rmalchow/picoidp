@@ -40,7 +40,8 @@ const cookieName = "__Host-idp_session"
 const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // cspScripts is the policy of the pages that carry the passkey script, the recovery codes' copy
-// script, the browser key's script or the mail code's script: csp plus the idp's own scripts, no inline script.
+// script, the browser key's script, the mail code's script or the authenticator code's boxes: csp plus the idp's own
+// scripts, no inline script.
 const cspScripts = csp + "; script-src 'self'"
 
 // scripted are the templates rendered with cspScripts, whichever route and status renders them:
@@ -63,6 +64,9 @@ var recoveryScript []byte
 
 //go:embed static/code.js
 var codeScript []byte
+
+//go:embed static/digits.js
+var digitsScript []byte
 
 //go:embed static/remember.js
 var rememberScript []byte
@@ -316,6 +320,7 @@ func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	mux.HandleFunc("GET /static/idp.css", static("text/css; charset=utf-8", "no-cache", stylesheet))
 	mux.HandleFunc("GET /static/passkey.js", static("text/javascript; charset=utf-8", "no-cache", passkeyScript))
 	mux.HandleFunc("GET /static/code.js", static("text/javascript; charset=utf-8", "no-cache", codeScript))
+	mux.HandleFunc("GET /static/digits.js", static("text/javascript; charset=utf-8", "no-cache", digitsScript))
 	mux.HandleFunc("GET /static/recovery.js", static("text/javascript; charset=utf-8", "no-cache", recoveryScript))
 	mux.HandleFunc("GET /static/remember.js", static("text/javascript; charset=utf-8", "no-cache", rememberScript))
 	mux.HandleFunc("GET /static/favicon.svg", static("image/svg+xml", week, favicon))
