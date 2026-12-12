@@ -72,6 +72,16 @@ var digitsScript []byte
 //go:embed static/remember.js
 var rememberScript []byte
 
+// staticFiles are the pages' stylesheet and scripts under /static/, served by name.
+var staticFiles = map[string]http.HandlerFunc{
+	"idp.css":     revalidated("text/css; charset=utf-8", stylesheet),
+	"passkey.js":  revalidated("text/javascript; charset=utf-8", passkeyScript),
+	"code.js":     revalidated("text/javascript; charset=utf-8", codeScript),
+	"digits.js":   revalidated("text/javascript; charset=utf-8", digitsScript),
+	"recovery.js": revalidated("text/javascript; charset=utf-8", recoveryScript),
+	"remember.js": revalidated("text/javascript; charset=utf-8", rememberScript),
+}
+
 // The punch mark (docs/brand/favicon.svg), as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
 // on pages without an icon link (SVG: every current browser takes it there).
 //
@@ -327,25 +337,19 @@ func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	mux.HandleFunc("GET /theme/{name}", h.themeStylesheet)
 	mux.HandleFunc("GET /theme/{key}/logo", h.themeImage("logo"))
 	mux.HandleFunc("GET /theme/{key}/background", h.themeImage("background"))
-	// The embedded static files: the stylesheet and scripts revalidated, the icon cached; the fonts
-	// (fonts.go) under /static/fonts/.
-	static := func(contentType, cache string, body []byte) http.HandlerFunc {
-		return func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", contentType)
-			w.Header().Set("Cache-Control", cache)
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			_, _ = w.Write(body)
-		}
+	// The embedded static files: the stylesheet and scripts revalidated and compressed, the icon
+	// cached; the fonts (fonts.go) under /static/fonts/.
+	for name, serve := range staticFiles {
+		mux.HandleFunc("GET /static/"+name, serve)
 	}
-	const week = "public, max-age=604800"
-	mux.HandleFunc("GET /static/idp.css", static("text/css; charset=utf-8", "no-cache", stylesheet))
-	mux.HandleFunc("GET /static/passkey.js", static("text/javascript; charset=utf-8", "no-cache", passkeyScript))
-	mux.HandleFunc("GET /static/code.js", static("text/javascript; charset=utf-8", "no-cache", codeScript))
-	mux.HandleFunc("GET /static/digits.js", static("text/javascript; charset=utf-8", "no-cache", digitsScript))
-	mux.HandleFunc("GET /static/recovery.js", static("text/javascript; charset=utf-8", "no-cache", recoveryScript))
-	mux.HandleFunc("GET /static/remember.js", static("text/javascript; charset=utf-8", "no-cache", rememberScript))
-	mux.HandleFunc("GET /static/favicon.svg", static("image/svg+xml", week, favicon))
-	mux.HandleFunc("GET /favicon.ico", static("image/svg+xml", week, favicon))
+	icon := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(favicon)
+	}
+	mux.HandleFunc("GET /static/favicon.svg", icon)
+	mux.HandleFunc("GET /favicon.ico", icon)
 	mux.HandleFunc("GET /static/fonts/{file}", fontFile)
 }
 

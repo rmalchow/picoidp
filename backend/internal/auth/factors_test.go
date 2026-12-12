@@ -44,14 +44,6 @@ func (f *fixture) secondFactors(t *testing.T, ms ...string) {
 	}
 }
 
-// setPolicy applies p to the server's setting.
-func (f *fixture) setPolicy(t *testing.T, p directory.PolicyPatch) {
-	t.Helper()
-	if _, err := f.dir.UpdatePolicy(ctx, directory.System, p, nil); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // registerKey registers a new software security key for cur, answering with or without UV.
 func (f *fixture) registerKey(t *testing.T, cur *Current, uv bool) (*authtest.SoftKey, protocol.UserVerificationRequirement, error) {
 	t.Helper()

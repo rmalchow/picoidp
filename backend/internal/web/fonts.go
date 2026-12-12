@@ -2,13 +2,15 @@ package web
 
 import (
 	"bytes"
-	"compress/gzip"
 	"embed"
 	"encoding/json"
 	"io/fs"
 	"net/http"
 	"strings"
 	"time"
+
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
+	"gitlab.rand0m.me/share/idp/backend/internal/spa"
 )
 
 // The idp's one copy of its fonts (theme-fonts design.md Decision 4): static/fonts is written by
@@ -29,16 +31,8 @@ type fontCredit struct {
 	Text      string `json:"-"` // the licence text
 }
 
-// fontsCSS is fonts.css, its digest and its gzip form, made once at start (about 4 KB, under 1 KB
-// compressed, since drop-cjk-fonts).
-var fontsCSS, fontsCSSGzip, fontsCSSDigest = func() ([]byte, []byte, string) {
-	css := mustRead("static/fonts/fonts.css")
-	var b bytes.Buffer
-	zw, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
-	_, _ = zw.Write(css)
-	_ = zw.Close()
-	return css, b.Bytes(), digestOf(string(css))
-}()
+// fontsCSS serves fonts.css (about 4 KB, under 1 KB compressed, since drop-cjk-fonts).
+var fontsCSS = revalidated("text/css; charset=utf-8", mustRead("static/fonts/fonts.css"))
 
 // fontCredits are the fonts with their licence texts, in stack order.
 var fontCredits = func() []fontCredit {
@@ -82,17 +76,7 @@ func fontFile(w http.ResponseWriter, r *http.Request) {
 	hd.Set("X-Content-Type-Options", "nosniff")
 	name := r.PathValue("file")
 	if name == "fonts.css" {
-		hd.Set("Content-Type", "text/css; charset=utf-8")
-		hd.Set("Cache-Control", "no-cache")
-		hd.Set("Vary", "Accept-Encoding")
-		body := fontsCSS
-		etag := fontsCSSDigest
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) {
-			hd.Set("Content-Encoding", "gzip")
-			body, etag = fontsCSSGzip, fontsCSSDigest+"-gz"
-		}
-		hd.Set("ETag", `"`+etag+`"`)
-		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+		fontsCSS(w, r)
 		return
 	}
 	b, err := fontFiles.ReadFile("static/fonts/" + name)
@@ -105,14 +89,22 @@ func fontFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(b)
 }
 
-// acceptsGzip reports whether an Accept-Encoding header names gzip with a weight above zero.
-func acceptsGzip(header string) bool {
-	for p := range strings.SplitSeq(header, ",") {
-		coding, params, _ := strings.Cut(strings.TrimSpace(p), ";")
-		if strings.EqualFold(strings.TrimSpace(coding), "gzip") {
-			q := strings.ReplaceAll(strings.TrimSpace(params), " ", "")
-			return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
+// revalidated serves body as contentType, revalidated on every use (no-cache, an ETag of its
+// digest) and gzip-compressed when accepted; the digest and the gzip form are made once.
+func revalidated(contentType string, body []byte) http.HandlerFunc {
+	gz, digest := spa.Gzip(body), kek.Hash(string(body))
+	return func(w http.ResponseWriter, r *http.Request) {
+		hd := w.Header()
+		hd.Set("Content-Type", contentType)
+		hd.Set("Cache-Control", "no-cache")
+		hd.Set("X-Content-Type-Options", "nosniff")
+		hd.Set("Vary", "Accept-Encoding")
+		b, etag := body, digest
+		if spa.AcceptsGzip(r.Header.Get("Accept-Encoding")) {
+			hd.Set("Content-Encoding", "gzip")
+			b, etag = gz, digest+"-gz"
 		}
+		hd.Set("ETag", `"`+etag+`"`)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 	}
-	return false
 }

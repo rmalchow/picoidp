@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
 var (
@@ -389,7 +390,7 @@ func TestClients(t *testing.T) {
 			t.Errorf("created: %q %+v", secret, c)
 		}
 		stored := must[Client](t)(s.ClientBySlug(ctx, "wiki"))
-		if stored.SecretHash == nil || *stored.SecretHash != ClientSecretHash(secret) || len(stored.RedirectURIs) != 1 {
+		if stored.SecretHash == nil || *stored.SecretHash != kek.Hash(secret) || len(stored.RedirectURIs) != 1 {
 			t.Errorf("stored: %+v", stored)
 		}
 		ev := events(t, gdb, "client.create")
@@ -403,7 +404,7 @@ func TestClients(t *testing.T) {
 		}
 
 		rotated := must[string](t)(s.RotateClientSecret(ctx, carol, c.ID))
-		if h := *must[Client](t)(s.Client(ctx, c.ID)).SecretHash; h != ClientSecretHash(rotated) || h == ClientSecretHash(secret) {
+		if h := *must[Client](t)(s.Client(ctx, c.ID)).SecretHash; h != kek.Hash(rotated) || h == kek.Hash(secret) {
 			t.Error("rotation did not replace the hash")
 		}
 

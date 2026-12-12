@@ -85,7 +85,7 @@ func (s *Service) authenticate(ctx context.Context, r *http.Request, form url.Va
 		return c, nil
 	}
 	if !withSecret || c.SecretHash == nil ||
-		subtle.ConstantTimeCompare([]byte(directory.ClientSecretHash(secret)), []byte(*c.SecretHash)) != 1 {
+		subtle.ConstantTimeCompare([]byte(kek.Hash(secret)), []byte(*c.SecretHash)) != 1 {
 		return c, invalidClient(basic)
 	}
 	return c, nil
@@ -124,7 +124,7 @@ func (s *Service) token(ctx context.Context, c directory.Client, form url.Values
 func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url.Values) (tokenResponse, error) {
 	gdb := s.db.WithContext(ctx)
 	var gs []grant
-	if err := gdb.Where("code_hash = ?", hash(form.Get("code"))).Limit(1).Find(&gs).Error; err != nil {
+	if err := gdb.Where("code_hash = ?", kek.Hash(form.Get("code"))).Limit(1).Find(&gs).Error; err != nil {
 		return tokenResponse{}, err
 	}
 	if len(gs) == 0 || form.Get("code") == "" {
@@ -168,7 +168,7 @@ func (s *Service) redeem(ctx context.Context, c directory.Client, g grant, now t
 	exp, maxExp := now.Add(accessTTL(c)), now.Add(accessTTL(c))
 	if c.Allows(directory.GrantRefreshToken) {
 		refresh = newRefreshToken(g.ID)
-		h := hash(refresh)
+		h := kek.Hash(refresh)
 		refreshHash = &h
 		exp, maxExp = refreshExpiry(c, g, now)
 	}
@@ -220,7 +220,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		return tokenResponse{}, invalidGrant("unknown or expired refresh token")
 	}
 	g := gs[0]
-	if subtle.ConstantTimeCompare([]byte(hash(t)), []byte(*g.RefreshHash)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(kek.Hash(t)), []byte(*g.RefreshHash)) != 1 {
 		metrics.RefreshReuse()
 		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("refresh token already used"))
 	}
@@ -256,8 +256,8 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 	}
 	next := newRefreshToken(g.ID)
 	exp, _ := refreshExpiry(c, g, now)
-	done, err := consume(gdb.Model(&grant{}).Where("id = ? AND refresh_hash = ? AND expires_at > ?", g.ID, hash(t), now).
-		Updates(map[string]any{"refresh_hash": hash(next), "expires_at": exp, "updated_at": now}))
+	done, err := consume(gdb.Model(&grant{}).Where("id = ? AND refresh_hash = ? AND expires_at > ?", g.ID, kek.Hash(t), now).
+		Updates(map[string]any{"refresh_hash": kek.Hash(next), "expires_at": exp, "updated_at": now}))
 	if err != nil {
 		return tokenResponse{}, err
 	}
@@ -379,7 +379,7 @@ func (s *Service) Revoke(ctx context.Context, c directory.Client, t string) erro
 	if !ok {
 		return nil
 	}
-	return s.db.WithContext(ctx).Where("id = ? AND client_id = ? AND refresh_hash = ?", id, c.ID, hash(t)).Delete(&grant{}).Error
+	return s.db.WithContext(ctx).Where("id = ? AND client_id = ? AND refresh_hash = ?", id, c.ID, kek.Hash(t)).Delete(&grant{}).Error
 }
 
 // Introspect answers RFC 7662 for a confidential caller; nil means {"active": false}.
@@ -429,7 +429,7 @@ func (s *Service) Introspect(ctx context.Context, caller directory.Client, t str
 	if err := s.db.WithContext(ctx).Where("id = ? AND client_id = ?", id, caller.ID).Limit(1).Find(&gs).Error; err != nil {
 		return nil, err
 	}
-	if len(gs) == 0 || gs[0].RefreshHash == nil || *gs[0].RefreshHash != hash(t) || !s.ts().Before(gs[0].ExpiresAt) {
+	if len(gs) == 0 || gs[0].RefreshHash == nil || *gs[0].RefreshHash != kek.Hash(t) || !s.ts().Before(gs[0].ExpiresAt) {
 		return nil, nil
 	}
 	g := gs[0]

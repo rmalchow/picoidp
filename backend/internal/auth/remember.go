@@ -719,7 +719,7 @@ func (s *Service) StartResume(ctx context.Context, requester Requester, cookie, 
 	now := s.ts()
 	id := out.View.Row.ID
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&rememberChallenge{ChallengeHash: tokenHash(challenge), RememberedID: id, ReturnHash: tokenHash(ret),
+		if err := tx.Create(&rememberChallenge{ChallengeHash: kek.Hash(challenge), RememberedID: id, ReturnHash: kek.Hash(ret),
 			CreatedAt: now, ExpiresAt: now.Add(ChallengeTTL)}).Error; err != nil {
 			return err
 		}
@@ -773,7 +773,7 @@ func (s *Service) Resume(ctx context.Context, requester Requester, cookie, chall
 	}
 	gdb := s.db.WithContext(ctx)
 	res := gdb.Where("challenge_hash = ? AND remembered_id = ? AND return_hash = ? AND expires_at > ?",
-		tokenHash(challenge), id, tokenHash(ret), s.ts()).Delete(&rememberChallenge{})
+		kek.Hash(challenge), id, kek.Hash(ret), s.ts()).Delete(&rememberChallenge{})
 	if res.Error != nil {
 		return Resumed{}, res.Error
 	}

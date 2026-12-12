@@ -2,8 +2,6 @@ package directory
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"net"
 	"net/url"
@@ -175,15 +173,9 @@ type ClientPatch struct {
 	SecondFactorMethods                                                                  *[]string
 }
 
-// ClientSecretHash is how a client secret is stored and compared: hex SHA-256.
-func ClientSecretHash(secret string) string {
-	h := sha256.Sum256([]byte(secret))
-	return hex.EncodeToString(h[:])
-}
-
 func newSecret() (secret, hash string) {
 	secret = kek.Token()
-	return secret, ClientSecretHash(secret)
+	return secret, kek.Hash(secret)
 }
 
 // canonicalGrantTypes orders and de-duplicates gts; unknown values are kept for validation.

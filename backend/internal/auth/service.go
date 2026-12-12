@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -174,12 +172,7 @@ func (s *Service) url(pathAndQuery string) string { return s.cfg.BaseURL + pathA
 // newToken returns 256 random bits in base64url and the hex SHA-256 under which it is stored.
 func newToken() (token, hash string) {
 	token = kek.Token()
-	return token, tokenHash(token)
-}
-
-func tokenHash(token string) string {
-	h := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(h[:])
+	return token, kek.Hash(token)
 }
 
 func actorOf(u directory.User) directory.Actor { return directory.Actor{ID: u.ID, Name: u.Username} }
@@ -403,7 +396,7 @@ func cookieHash(cookie string) string {
 	if cookie == "" || !utf8.ValidString(cookie) || len(cookie) > 100 {
 		return ""
 	}
-	return tokenHash(cookie)
+	return kek.Hash(cookie)
 }
 
 // completeLogin makes the session for the application of the return target ret of a user who

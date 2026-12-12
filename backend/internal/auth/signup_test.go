@@ -17,6 +17,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
@@ -236,7 +237,7 @@ func TestSignUpToken(t *testing.T) {
 			t.Errorf("token stored: %s", raw)
 		}
 		if st.ID.Version() != 7 || st.Username != "nina" || st.DisplayName != "Nina Ruiz" || st.ReturnTarget != "/profile/" ||
-			st.TokenHash != tokenHash(token) || !st.ExpiresAt.Equal(st.CreatedAt.Add(SignupTTL)) {
+			st.TokenHash != kek.Hash(token) || !st.ExpiresAt.Equal(st.CreatedAt.Add(SignupTTL)) {
 			t.Errorf("row: %+v", st)
 		}
 		// Expired: the same token 24 hours on.

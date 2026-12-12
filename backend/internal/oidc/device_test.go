@@ -18,6 +18,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/metrics/metricstest"
 )
 
@@ -110,8 +111,8 @@ func TestDeviceAuthorization(t *testing.T) {
 		var row deviceAuthorization
 		f.must(gdb.Where("client_id = ?", kc.ID).Take(&row).Error)
 		norm, _ := NormUserCode(resp.UserCode)
-		if row.Scope != "openid profile offline_access" || row.Status != devicePending || row.DeviceCodeHash != hash(resp.DeviceCode) ||
-			row.UserCodeHash != hash(norm) || row.BrowserHash != nil || !row.ExpiresAt.Equal(row.CreatedAt.Add(DeviceTTL)) {
+		if row.Scope != "openid profile offline_access" || row.Status != devicePending || row.DeviceCodeHash != kek.Hash(resp.DeviceCode) ||
+			row.UserCodeHash != kek.Hash(norm) || row.BrowserHash != nil || !row.ExpiresAt.Equal(row.CreatedAt.Add(DeviceTTL)) {
 			t.Errorf("row: %+v", row)
 		}
 		// offline_access only with refresh_token; openid required.
@@ -120,7 +121,7 @@ func TestDeviceAuthorization(t *testing.T) {
 			t.Fatal(err)
 		} else {
 			var row deviceAuthorization
-			f.must(gdb.Where("user_code_hash = ?", hash(strings.ReplaceAll(r.UserCode, "-", ""))).Take(&row).Error)
+			f.must(gdb.Where("user_code_hash = ?", kek.Hash(strings.ReplaceAll(r.UserCode, "-", ""))).Take(&row).Error)
 			if row.Scope != "openid" {
 				t.Errorf("scope without refresh_token: %q", row.Scope)
 			}
@@ -328,7 +329,7 @@ func TestDeviceDecisions(t *testing.T) {
 		}
 		f.answerDevice(d, sess, page, true)
 		var g grant
-		f.must(gdb.Where("code_hash = ?", hash(d.resp.DeviceCode)).Take(&g).Error)
+		f.must(gdb.Where("code_hash = ?", kek.Hash(d.resp.DeviceCode)).Take(&g).Error)
 		if g.Scope != "openid" || g.SessionID != sess.ID || g.Nonce != "" || g.CodeChallenge != "" {
 			t.Errorf("grant: %+v", g)
 		}

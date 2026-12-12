@@ -2,9 +2,7 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -44,8 +42,7 @@ func browserHash(value string) string {
 	if value == "" {
 		return ""
 	}
-	h := sha256.Sum256([]byte(value))
-	return hex.EncodeToString(h[:])
+	return kek.Hash(value)
 }
 
 // deviceConfirmView is what the confirmation page shows and posts.

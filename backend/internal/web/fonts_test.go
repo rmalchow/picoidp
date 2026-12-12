@@ -95,10 +95,38 @@ func TestFonts(t *testing.T) {
 	})
 }
 
-func TestAcceptsGzip(t *testing.T) {
-	for h, want := range map[string]bool{"": false, "gzip": true, "br, GZIP;q=0.5": true, "gzip;q=0": false, "deflate": false, "x-gzip": false} {
-		if acceptsGzip(h) != want {
-			t.Errorf("%q: %v", h, !want)
+// TestStaticFiles: the pages' stylesheet and scripts are revalidated against an ETag and
+// gzip-compressed when accepted; the icon stays cached for a week.
+func TestStaticFiles(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newOIDCFixture(t, gdb)
+		for _, name := range []string{"idp.css", "passkey.js", "code.js", "digits.js", "recovery.js", "remember.js"} {
+			resp := f.do(t, "GET", "/static/"+name, "", nil)
+			plain := body(resp)
+			if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("ETag") == "" ||
+				resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Encoding") != "" || plain == "" {
+				t.Fatalf("%s: %d %v", name, resp.StatusCode, resp.Header)
+			}
+			if r := f.do(t, "GET", "/static/"+name, "", nil, "If-None-Match", resp.Header.Get("ETag")); r.StatusCode != 304 {
+				t.Errorf("%s revalidated: %d", name, r.StatusCode)
+			}
+			resp = f.do(t, "GET", "/static/"+name, "", nil, "Accept-Encoding", "gzip, br")
+			if resp.Header.Get("Content-Encoding") != "gzip" || resp.Header.Get("Vary") != "Accept-Encoding" {
+				t.Fatalf("%s gzip: %v", name, resp.Header)
+			}
+			zr, err := gzip.NewReader(bytes.NewReader([]byte(body(resp))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b, _ := io.ReadAll(zr); string(b) != plain {
+				t.Errorf("%s gzip: another file", name)
+			}
+			if r := f.do(t, "GET", "/static/"+name, "", nil, "Accept-Encoding", "gzip", "If-None-Match", resp.Header.Get("ETag")); r.StatusCode != 304 {
+				t.Errorf("%s gzip revalidated: %d", name, r.StatusCode)
+			}
 		}
-	}
+		if resp := f.do(t, "GET", "/favicon.ico", "", nil); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "public, max-age=604800" {
+			t.Errorf("favicon: %d %v", resp.StatusCode, resp.Header)
+		}
+	})
 }

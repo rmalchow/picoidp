@@ -466,7 +466,7 @@ func (s *Service) issueCode(tx *gorm.DB, r *authRequest, sess *auth.Session) (st
 	g := grant{
 		ID: uuid.Must(uuid.NewV7()), ClientID: r.client.ID, UserID: sess.UserID, SessionID: sess.ID,
 		Scope: r.scope, Nonce: r.nonce, RedirectURI: r.redirectURI, CodeChallenge: r.challenge,
-		CodeHash: hash(code), AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
+		CodeHash: kek.Hash(code), AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
 		ExpiresAt: now.Add(codeTTL), MaxExpiresAt: now.Add(codeTTL), CreatedAt: now, UpdatedAt: now,
 	}
 	return code, tx.Create(&g).Error

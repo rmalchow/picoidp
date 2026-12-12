@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -532,18 +533,20 @@ func (h *handler) visibleEvents(ctx context.Context, a adm, object *uuid.UUID, e
 	if object == nil {
 		return evs, nil
 	}
-	paths := map[uuid.UUID]string{}
-	var list []string
+	var ids []uuid.UUID
 	for _, e := range evs {
-		if _, done := paths[e.Target()]; done || e.TargetID == nil {
-			continue
+		if e.TargetID != nil && !slices.Contains(ids, *e.TargetID) {
+			ids = append(ids, *e.TargetID)
 		}
-		paths[e.Target()] = ""
-		if o, err := h.dir.Locate(ctx, e.Target()); err == nil {
-			paths[e.Target()] = o.Path
-			list = append(list, o.Path)
-		} else if !errors.Is(err, directory.ErrNotFound) {
-			return nil, err
+	}
+	paths, err := h.dir.Paths(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]string, 0, len(paths))
+	for _, id := range ids {
+		if p, ok := paths[id]; ok {
+			list = append(list, p)
 		}
 	}
 	perms, err := h.access.Effective(ctx, a.id(), list)

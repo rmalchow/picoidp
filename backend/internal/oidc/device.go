@@ -157,13 +157,13 @@ func (s *Service) deviceAuthorize(ctx context.Context, c directory.Client, f url
 	}
 	deviceCode := kek.Token()
 	now := s.ts()
-	row := deviceAuthorization{ClientID: c.ID, DeviceCodeHash: hash(deviceCode), Scope: strings.Join(scopes, " "),
+	row := deviceAuthorization{ClientID: c.ID, DeviceCodeHash: kek.Hash(deviceCode), Scope: strings.Join(scopes, " "),
 		Status: devicePending, CreatedAt: now, ExpiresAt: now.Add(DeviceTTL)}
 	// A user code already held by a row (expired rows keep theirs until the purge) is drawn again.
 	var userCode string
 	for try := 0; ; try++ {
 		userCode = newUserCode()
-		row.ID, row.UserCodeHash = uuid.Must(uuid.NewV7()), hash(userCode)
+		row.ID, row.UserCodeHash = uuid.Must(uuid.NewV7()), kek.Hash(userCode)
 		err := s.db.WithContext(ctx).Create(&row).Error
 		if err == nil {
 			break
@@ -186,7 +186,7 @@ func (s *Service) deviceToken(ctx context.Context, c directory.Client, f url.Val
 	gdb := s.db.WithContext(ctx)
 	dc := f.Get("device_code")
 	var rows []deviceAuthorization
-	if err := gdb.Where("device_code_hash = ?", hash(dc)).Limit(1).Find(&rows).Error; err != nil {
+	if err := gdb.Where("device_code_hash = ?", kek.Hash(dc)).Limit(1).Find(&rows).Error; err != nil {
 		return tokenResponse{}, err
 	}
 	if dc == "" || len(rows) == 0 || rows[0].ClientID != c.ID {
@@ -233,7 +233,7 @@ func (s *Service) DeviceByUserCode(ctx context.Context, code, browserHash string
 	gdb := s.db.WithContext(ctx)
 	now := s.ts()
 	var rows []deviceAuthorization
-	if err := gdb.Where("user_code_hash = ? AND status = ? AND expires_at > ?", hash(code), devicePending, now).Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
+	if err := gdb.Where("user_code_hash = ? AND status = ? AND expires_at > ?", kek.Hash(code), devicePending, now).Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
 		return uuid.Nil, false, err
 	}
 	done, err := consume(gdb.Model(&deviceAuthorization{}).Where("id = ? AND status = ?", rows[0].ID, devicePending).

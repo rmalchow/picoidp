@@ -46,12 +46,17 @@ func (s *Service) CanUpdateUser(ctx context.Context, actor directory.Actor, user
 	if actor.ID == userID && selfFields(p) {
 		return true, nil
 	}
+	g, err := s.Grants(ctx, actor.ID)
+	if err != nil {
+		return false, err
+	}
+	tx := s.db.WithContext(ctx)
 	if p.Email != nil && actor.ID != userID {
-		if ok, err := s.Can(ctx, actor.ID, Credentials, userID); err != nil || !ok {
+		if ok, err := s.holds(tx, g.Condition(Credentials, false), userID); err != nil || !ok {
 			return false, err
 		}
 	}
-	return s.Can(ctx, actor.ID, Write, userID)
+	return s.holds(tx, g.Condition(Write, false), userID)
 }
 
 // CanChangeAvatar reports whether actor may set or remove the avatar of the user userID: always

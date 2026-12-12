@@ -13,6 +13,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
 )
 
@@ -206,7 +207,7 @@ func (s *Service) openSignUp(ctx context.Context, token string) (signupState, bo
 		return signupState{}, false, nil
 	}
 	var row pendingSignup
-	err := s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", tokenHash(token), s.ts()).Take(&row).Error
+	err := s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", kek.Hash(token), s.ts()).Take(&row).Error
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		return signupState{}, false, nil

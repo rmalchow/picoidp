@@ -40,6 +40,11 @@ func TestBrowse(t *testing.T) {
 		if _, err := s.Locate(ctx, AdminClientID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("Locate of the reserved client: %v", err)
 		}
+		// Paths in one read: the reserved client and unknown ids left out.
+		paths, err := s.Paths(ctx, []uuid.UUID{alice.ID, wiki.ID, AdminClientID, uuid.New()})
+		if err != nil || len(paths) != 2 || paths[alice.ID] != LeafPath(staff.Path, alice.ID) || paths[wiki.ID] != wiki.Path {
+			t.Errorf("Paths: %v %v", paths, err)
+		}
 
 		// Search: case-folded email fragment, wildcards literal, never the reserved row.
 		search := func(q string) []Item {

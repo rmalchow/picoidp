@@ -3,8 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -18,6 +16,7 @@ import (
 
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
+	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
@@ -258,11 +257,6 @@ func contrast(a, b colour) float64 {
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
 
-func digestOf(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(sum[:])
-}
-
 // page is what the templates show of m.
 func (m mergedTheme) page() pageTheme {
 	p := builtinTheme()
@@ -276,7 +270,7 @@ func (m mergedTheme) page() pageTheme {
 	p.Accent, p.Backdrop = m.accent != "", m.backgroundDigest != ""
 	p.FontPreload = fontPreload[m.font]
 	if p.Accent || p.Backdrop || m.font != "" {
-		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(digestOf(m.css()))
+		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(kek.Hash(m.css()))
 	}
 	return p
 }
@@ -475,7 +469,7 @@ func (h *handler) themeStylesheet(w http.ResponseWriter, r *http.Request) {
 	}
 	css := h.merge(r.Context(), def, own).css()
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	cacheFor(w, r, digestOf(css))
+	cacheFor(w, r, kek.Hash(css))
 	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(css))
 }
 

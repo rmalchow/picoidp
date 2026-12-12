@@ -7,8 +7,6 @@ package oidc
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -128,11 +126,6 @@ func (s *Service) Client(ctx context.Context, clientID string) (directory.Client
 }
 
 func (s *Service) ts() time.Time { return db.UTC(s.now()) }
-
-func hash(v string) string {
-	h := sha256.Sum256([]byte(v))
-	return hex.EncodeToString(h[:])
-}
 
 func ttl(v *int, def int) time.Duration {
 	if v != nil {
