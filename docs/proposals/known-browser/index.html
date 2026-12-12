@@ -163,8 +163,9 @@ Each costs one full sign-in and one mail, which is accepted.</p>
   <li><strong>What makes a network known:</strong> every completed sign-in that is not a resume (password, mail code,
     passkey, with whatever second factor the requirement asks) adds the network it came from, or refreshes it.
     A resume that passes refreshes the network it came from. A step-up refreshes nothing.</li>
-  <li><strong>What makes it unknown again:</strong> 30 days without use (the same span as a remembered sign-in, one
-    number instead of two; the owner floated 14); every credential change that ends the remembered sign-ins (a
+  <li><strong>What makes it unknown again:</strong> 14 days without use (owner: a mismatch only tightens, so
+    forgetting early can cost a sign-in but never lets anyone in; a network visited monthly costs a sign-in and a
+    mail per visit, accepted); every credential change that ends the remembered sign-ins (a
     thief who signed in with a stolen password from their network loses it with the password); a cap of 20 per
     user, the least recently used dropped first.</li>
   <li><strong>At a resume</strong>, after the signature and together with the device check: the device must match
@@ -173,13 +174,13 @@ Each costs one full sign-in and one mail, which is accepted.</p>
     <code>network</code> or both) and nothing else, the user is mailed, the browser gets the sign-in page. Signing in
     there makes the network known, and ticking "Remember me" again remembers the browser.</li>
   <li><strong>Data:</strong> a table <code>known_networks</code> (user, network hash, last used), unique per user and
-    hash, deleted with the user and by the periodic purge once 30 days unused.</li>
+    hash, deleted with the user and by the periodic purge once 14 days unused.</li>
   <li>Worked example: alice signs in at home on Monday (home known) and ticks "Remember me". On Tuesday her laptop
     resumes in the office: unknown network, so the remembered sign-in ends, she gets a mail, signs in once (office
     known) and ticks "Remember me". From then on home and office both resume silently; a café she visits once costs
     one sign-in and a mail. An infostealer's copy resuming from abroad fails on the network even if it fakes the
     device values.</li>
-  <li>Cost, accepted by the owner: the first visit to each network within 30 days costs a sign-in and a mail; a
+  <li>Cost, accepted by the owner: the first visit to each network within 14 days costs a sign-in and a mail; a
     mobile carrier that changes the /24 often (carrier-grade NAT) can cost more. A dual-stack network counts as two
     networks (its /24 and its /48), each learned on first use.</li>
 </ul>
@@ -266,7 +267,7 @@ Each costs one full sign-in and one mail, which is accepted.</p>
   <li><strong>The time zone is in.</strong> It breaks on every trip, but it is also the property an attacker's machine
     most often gets wrong.</li>
   <li><strong>The user is mailed on a mismatch</strong> (above), not only audited.</li>
-  <li><strong>Known networks are a mismatch signal too</strong>, kept per user (any known network passes), 30 days
+  <li><strong>Known networks are a mismatch signal too</strong>, kept per user (any known network passes), forgotten after 14 days
     without use (above), with their cost accepted.</li>
   <li><strong>Fewer mail codes on a known browser</strong> is not part of this: a separate proposal, once this one is
     in.</li>
