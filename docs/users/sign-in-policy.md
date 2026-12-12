@@ -253,10 +253,10 @@ the application are offered.
 
 ## What the application learns
 
-An application can also ask for a second factor in one request, by sending `acr_values=mfa`: on top
-of its own requirement, that request then needs a second factor. No other value is honoured. If
-nothing can satisfy it (no method, no passkey alone, no mail fallback), the application gets
-`error=access_denied` without the user seeing anything.
+An application can also ask for a second factor in one request, by sending `acr_values=mfa`. That
+is a preference: a user who holds a second factor of the methods that count there is asked for it,
+a user who holds none signs in without one. No other value is honoured. If nothing could satisfy it
+(no method, no passkey alone, no mail fallback), it is ignored.
 
 The ID token says what the sign-in was:
 
@@ -274,8 +274,8 @@ passkey alone accepted there; otherwise `pwd`. So one sign-in with password and 
 gives the wiki `acr` `mfa` and Harbor, which counts only passkeys, `acr` `pwd`. The mail code gives
 `mfa` only where the mail fallback applies. UserInfo is not judged again.
 
-> **Caveat:** Prefer the application's **Require** over `acr_values=mfa`: the request travels
-> through the browser, and a user can remove `acr_values=mfa` from it. An application relying on the
+> **Caveat:** Prefer the application's **Require** over `acr_values=mfa`: the parameter is only a
+> preference, the request travels through the browser, and a user can remove it. An application relying on the
 > parameter must check `acr` in the ID token itself. And where the mail fallback applies, `mfa` may
 > rest on a mailbox; an application that needs a device factor refuses the mail code, or checks `amr`
 > for `otp` or `hwk`. See [Applications](/docs/users/applications/#what-the-application-learns-about-a-user).

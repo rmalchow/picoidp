@@ -120,6 +120,7 @@ type (
 		GroupsFormat    *string       `json:"groups_format"`
 		AskEveryTime    *bool         `json:"ask_every_time"`
 		ImplicitConsent *bool         `json:"implicit_consent"`
+		RequirePKCE     *bool         `json:"require_pkce"`
 		Logo            *string       `json:"logo"`
 		AccessTokenTTL  optional[int] `json:"access_token_ttl"`
 		OnlineTTL       optional[int] `json:"online_ttl"`
@@ -210,7 +211,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 			Slug: in.ClientID, Confidential: in.Confidential, Name: in.DisplayName,
 			RedirectURIs: in.RedirectURIs, PostLogoutURIs: in.PostLogoutURIs, GrantTypes: in.GrantTypes,
 			LaunchURL: in.LaunchURL, SendGroups: in.SendGroups, GroupsFormat: in.GroupsFormat, Logo: in.Logo,
-			AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent,
+			AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent, RequirePKCE: in.RequirePKCE,
 			AccessTokenTTL: in.AccessTokenTTL.patch(), OnlineTTL: in.OnlineTTL.patch(),
 			OfflineIdleTTL: in.OfflineIdleTTL.patch(), OfflineMaxTTL: in.OfflineMaxTTL.patch(),
 			RequireSecondFactor: in.RequireSecondFactor, SecondFactorMethods: in.SecondFactorMethods,
@@ -308,7 +309,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 				Slug: val(in.ClientID), Name: val(in.DisplayName), Confidential: val(in.Confidential),
 				RedirectURIs: val(in.RedirectURIs), PostLogoutURIs: val(in.PostLogoutURIs),
 				GrantTypes: val(in.GrantTypes), LaunchURL: val(in.LaunchURL), SendGroups: in.SendGroups,
-				GroupsFormat: val(in.GroupsFormat), AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent, Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
+				GroupsFormat: val(in.GroupsFormat), AskEveryTime: in.AskEveryTime, ImplicitConsent: in.ImplicitConsent, RequirePKCE: in.RequirePKCE, Logo: val(in.Logo), AccessTokenTTL: in.AccessTokenTTL.value, OnlineTTL: in.OnlineTTL.value,
 				OfflineIdleTTL: in.OfflineIdleTTL.value, OfflineMaxTTL: in.OfflineMaxTTL.value,
 				RequireSecondFactor: val(in.RequireSecondFactor), SecondFactorMethods: val(in.SecondFactorMethods),
 				RequireUserVerification: val(in.RequireUserVerification), RefusePasskeyAlone: val(in.RefusePasskeyAlone),

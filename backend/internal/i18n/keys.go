@@ -32,6 +32,8 @@ const (
 	MsgBadAuthorize      Key = "msg.bad_authorize"
 	MsgReturnTooLong     Key = "msg.return_too_long"
 	MsgBadLogout         Key = "msg.bad_logout"
+	MsgSignOutAll        Key = "msg.sign_out_all"
+	MsgSignedOut         Key = "msg.signed_out"
 	MsgSignupClosed      Key = "msg.signup_closed"
 	MsgSignupNoLonger    Key = "msg.signup_no_longer"
 	MsgSignupExists      Key = "msg.signup_exists"

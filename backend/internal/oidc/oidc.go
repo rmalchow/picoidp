@@ -78,7 +78,7 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 	s.admin = &directory.Client{
 		ID: directory.AdminClientID, FolderID: directory.RootID, Slug: AdminClientSlug, Name: AdminClientName,
 		RedirectURIs: []string{AdminCallback(origin)}, PostLogoutURIs: []string{},
-		GrantTypes: directory.GrantAuthorizationCode, SendGroups: true, GroupsFormat: "name",
+		GrantTypes: directory.GrantAuthorizationCode, SendGroups: true, GroupsFormat: "name", RequirePKCE: true,
 	}
 	s.discovery = discoveryDocument(issuer)
 	dir.UserInactive = append(dir.UserInactive, func(tx *gorm.DB, userID uuid.UUID) error {

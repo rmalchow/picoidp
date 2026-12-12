@@ -125,6 +125,8 @@
   "msg.requires_passkey": "{app} erfordert einen Passkey.",
   "msg.requires_two_step": "{app} erfordert die Anmeldung in zwei Schritten.",
   "msg.return_too_long": "Dieser Anmeldelink ist zu lang. Kehren Sie zur Anwendung zurück und beginnen Sie erneut.",
+  "msg.sign_out_all": "Damit melden Sie sich in diesem Browser von allen Anwendungen ab.",
+  "msg.signed_out": "Sie wurden abgemeldet.",
   "msg.signup_closed": "Hier kann kein Konto erstellt werden.",
   "msg.signup_exists": "Ihr Konto wurde bereits erstellt.",
   "msg.signup_no_longer": "Hier kann kein Konto mehr erstellt werden. Es wurde nichts angelegt.",

@@ -237,6 +237,9 @@ type Requirement struct {
 	Disjoint     bool     // the application named methods, none of which the server offers
 	PasskeyAlone bool     // passkey_alone counts as both factors
 	MailFallback bool     // mail counts
+	// Preferred: SecondFactor comes only from acr_values=mfa, a preference (oidc-conformance
+	// design.md Decision 4): required of a user who holds a factor of Methods, of nobody else.
+	Preferred bool
 }
 
 // Floor is the server's setting itself: My profile's requirement and that of every target that
@@ -279,6 +282,26 @@ func (p SignInPolicy) Admin() Requirement {
 // WithMFA is r for a request with mfa in acr_values: a second factor required.
 func (r Requirement) WithMFA() Requirement {
 	r.SecondFactor = true
+	return r
+}
+
+// PreferMFA is r for an authorization request with mfa in acr_values (oidc-conformance design.md
+// Decision 4): a second factor preferred, unless r already requires one or requiring one would
+// make r unmeetable, when r is returned as it is.
+func (r Requirement) PreferMFA() Requirement {
+	if r.SecondFactor || r.WithMFA().Unmeetable() {
+		return r
+	}
+	r.SecondFactor, r.Preferred = true, true
+	return r
+}
+
+// WithoutPreference is r without a preferred second factor: what a user who holds no factor of
+// its methods must meet.
+func (r Requirement) WithoutPreference() Requirement {
+	if r.Preferred {
+		r.SecondFactor, r.Preferred = false, false
+	}
 	return r
 }
 

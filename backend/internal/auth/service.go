@@ -638,6 +638,29 @@ func (s *Service) BrowserHasSession(ctx context.Context, cookie string) (bool, e
 	return false, nil
 }
 
+// BrowserSessions lists the browser's valid sessions, for every application, without touching
+// one: RP-initiated logout naming no client ends them all (oidc-conformance design.md Decision 5).
+func (s *Service) BrowserSessions(ctx context.Context, cookie string) ([]Session, error) {
+	th := cookieHash(cookie)
+	if th == "" {
+		return nil, nil
+	}
+	var rows, out []Session
+	if err := s.db.WithContext(ctx).Where("token_hash = ?", th).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		ok, err := s.SessionValid(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 // SessionValid reports whether the session id exists and is valid by the rules of Session
 // (idle and absolute limits, user active), without touching it: a background check is not the
 // user being active.

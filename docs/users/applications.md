@@ -37,8 +37,10 @@ and **admits nobody**, so it cannot be used until you complete it.
 | Can use `client_credentials` | yes | no |
 | Can introspect tokens | yes | no |
 
-Both kinds must use **PKCE** (the `S256` method) on every sign-in; the idp refuses an authorization
-request without it. That makes public clients safe without a secret.
+Both kinds use **PKCE** (the `S256` method) on every sign-in by default; the idp refuses an
+authorization request without it. That makes public clients safe without a secret. A confidential
+client whose software cannot send PKCE can be let off it with **Require PKCE** (see
+[Protocol](#protocol)); a public client always requires it.
 
 Because the choice cannot be changed, getting it wrong means creating a new client with a new client
 id and moving the configuration over.
@@ -137,6 +139,24 @@ Leave it off where nobody switches accounts: there it only adds a click.
 Users see what they allowed, and take it back, in [My profile › Security › Allowed apps](/docs/users/signing-in/#allowed-apps).
 The built-in admin client never asks.
 
+**PKCE**: **Require PKCE** (on by default, and for every client that existed before this setting)
+makes every authorization request of the application carry a PKCE code challenge (`code_challenge`
+with `code_challenge_method=S256`); one without is answered `error=invalid_request`, "code_challenge
+required (PKCE, S256)". Most libraries send PKCE, some only when told to (Grafana: `use_pkce = true`;
+oauth2-proxy: `--code-challenge-method=S256`).
+
+- **Off** is possible only for a **confidential** client, for software that cannot send PKCE at all
+  (plain OpenID Connect relying parties, the OpenID certification suite). Its requests are then
+  accepted without a challenge, and its codes exchanged without `code_verifier`. A challenge it does
+  send is still checked: `S256` only, and the verifier must match.
+- For a **public** client the toggle is on and disabled: without PKCE, anyone who sees its code could
+  redeem it.
+- What switching it off loses is described under
+  [Security › Applications](/docs/admin/security/#applications-clients). Leave it on unless the
+  application cannot do PKCE.
+- Switching it back on takes effect at once, also for a code issued a moment before without a
+  challenge: its exchange is refused.
+
 ### What the application learns about a user
 
 The claims are fixed per scope; there is no per-client mapping.
@@ -157,13 +177,17 @@ alone this client accepts, otherwise `pwd`. `acr` is worked out again at every r
 sign-in can give the wiki `mfa` and a client that counts only passkeys `pwd`.
 
 An application can also ask for a second factor in a single request by sending `acr_values=mfa`
-(anywhere in the space-separated list); the idp then asks the user for a second factor they hold (or
-sends them to set one up), on top of what the client requires anyway. No other value is honoured. If
-nothing can satisfy it (no method, no passkey alone, no mail fallback), such a request is answered
-`error=access_denied` without the user seeing anything.
+(anywhere in the space-separated list). As OpenID Connect defines it, that is a **preference**, not
+a requirement: the idp asks a user who holds a second factor of the methods that count for it (at the
+sign-in, or by a step-up of an existing session), and signs a user who holds none in without one,
+neither sending them to set one up nor refusing. If nothing could satisfy it at all (no method, no
+passkey alone, no mail fallback), the preference is dropped. The ID token's `acr` then says what
+happened, `mfa` or `pwd`. No other value is honoured, and the `claims` request parameter (which could
+mark `acr` as essential) is not supported.
 
-> **Caveat:** The request travels through the user's browser, so a user can remove `acr_values`
-> from it. To insist on a second factor, switch on **Require** under
+> **Caveat:** `acr_values=mfa` never makes a second factor mandatory, and the request travels
+> through the user's browser, so a user can remove it anyway. To insist on a second factor, switch on
+> **Require** under
 > [Sign-in requirement](#sign-in-requirement): the idp then enforces it at every sign-in and refresh.
 > An application relying on `acr_values=mfa` instead **must check `acr` in the ID token** itself and
 > refuse anything but `mfa`. Note also that `mfa` may rest on a mailbox where the mail fallback
@@ -339,9 +363,17 @@ session for that application), otherwise by `client_id`. The idp asks **"Sign ou
 - **Cancel** ends nothing and goes back to the post-logout redirect URI (with `state`), or to My
   profile without one.
 
-A request naming no session the browser holds (signed out already, or a bare `/oauth2/logout` without
-hint or `client_id`) ends nothing and goes straight to the post-logout redirect URI, or to the
-sign-in page without one.
+A request naming no session the browser holds (signed out already) ends nothing and goes straight
+to the post-logout redirect URI, or to the signed-out page without one: the sign-in page saying
+"You have been signed out.".
+
+A request naming **no application** (a bare `/oauth2/logout`, perhaps with `state`, but without
+`id_token_hint` or `client_id`) asks **"Sign out of PicoIDP?"** (the theme's wordmark where one is
+set), saying that this signs out of every application in this browser. **Sign out** ends every
+session of the browser, each with the sign-ins made in it, and lands on the signed-out page; a
+browser without a session lands there at once. Such a request cannot name a post-logout redirect URI:
+without an application, the idp cannot check that it is registered, and shows "This sign-out link is
+invalid." instead.
 Refresh tokens with `offline_access` that the application holds from other sessions keep working,
 because offline sign-ins outlive their session by design.
 

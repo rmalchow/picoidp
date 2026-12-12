@@ -299,9 +299,10 @@ func TestOIDCGateAndLogout(t *testing.T) {
 			}
 		}
 		f.sessionFor(t, cookie, wikiApp)
-		// Naming nothing: nothing ends, no form.
-		if u := location(t, f.do(t, "GET", "/oauth2/logout", cookie, nil)); u.String() != "/login?noresume=1" || !f.holds(t, cookie, wikiApp) {
-			t.Errorf("nothing named: %s", u)
+		// Naming nothing: asked first, nothing ended yet (oidc-conformance design.md Decision 5).
+		if resp := f.do(t, "GET", "/oauth2/logout", cookie, nil); resp.StatusCode != 200 ||
+			!strings.Contains(body(resp), "Sign out of PicoIDP?") || !f.holds(t, cookie, wikiApp) {
+			t.Errorf("nothing named: %d", resp.StatusCode)
 		}
 		// A crafted link naming the client: the confirmation, nothing ended yet.
 		if resp := f.do(t, "GET", "/oauth2/logout?client_id=wiki", cookie, nil); resp.StatusCode != 200 ||

@@ -286,6 +286,11 @@ func Mount(d Deps) Mounts {
 		for pattern, fn := range routes {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
 		}
+		if h.oidc != nil {
+			// Cross-site by design (OIDC Core 3.1.2.1): outside CrossOriginProtection, it only
+			// redirects to the GET (oidc-conformance design.md Decision 3).
+			mux.Handle("POST /oauth2/authorize", h.page(h.authorizePost))
+		}
 		h.mountAPI(mux)
 		mux.Handle("GET /profile/{path...}", spa.Handler("profile", profile, h.gate))
 		// The documentation, public, on the base host only (docs-site design.md Decision 7).

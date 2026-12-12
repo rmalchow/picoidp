@@ -152,14 +152,14 @@ describe('AttrForm', () => {
     };
     const ask = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Ask every time"]')!;
     const cellOf = () => ask().closest('.adm-fields > div')!;
-    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     expect(cellOf().textContent).toContain('Ask every time');
     expect(cellOf().classList.contains('split')).toBe(true); // label beside the switch, as the rows above
     expect(ask().checked).toBe(false);
     const before = [...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf());
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
     fixture.detectChanges();
-    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
     expect(ask().disabled).toBe(false);
     ask().click();
@@ -186,14 +186,14 @@ describe('AttrForm', () => {
     };
     const implicit = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Implicit consent"]')!;
     const cellOf = () => implicit().closest('.adm-fields > div')!;
-    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     expect(cellOf().textContent).toContain('Implicit consent');
     expect(cellOf().classList.contains('split')).toBe(true);
     expect(implicit().checked).toBe(true);
     const before = [...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf());
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
     fixture.detectChanges();
-    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent']);
+    expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
     implicit().click();
     fixture.detectChanges();
@@ -204,6 +204,47 @@ describe('AttrForm', () => {
     fixture.detectChanges();
     expect(implicit().checked).toBe(false);
     expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+  });
+
+  it('holds PKCE as the fifth Protocol row, "Require PKCE" switched off and sent for a confidential client (PKCE switched off)', async () => {
+    const legacy = { id: 'l', client_id: 'legacy', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name', ask_every_time: false, implicit_consent: false, require_pkce: true };
+    const patch = vi.fn(async (_id: string, body: object) => ({ ...legacy, ...body }));
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+    const fixture = TestBed.createComponent(AttrForm);
+    fixture.componentRef.setInput('title', 'Client');
+    fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+    fixture.componentRef.setInput('obj', legacy);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const pkce = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Require PKCE"]')!;
+    expect(pkce().checked).toBe(true);
+    expect(pkce().closest('.adm-fields > div')!.textContent).toContain('cannot send PKCE');
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+    fixture.detectChanges();
+    pkce().click();
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(patch).toHaveBeenCalledWith('l', { require_pkce: false });
+  });
+
+  it('shows "Require PKCE" on and disabled for a public client (PKCE for a public client)', () => {
+    const spa = { id: 's', client_id: 'spa', confidential: false, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true, groups_format: 'name', ask_every_time: false, implicit_consent: false, require_pkce: true };
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null) } }] });
+    const fixture = TestBed.createComponent(AttrForm);
+    fixture.componentRef.setInput('title', 'Client');
+    fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+    fixture.componentRef.setInput('obj', spa);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+    fixture.detectChanges();
+    const pkce = el.querySelector<HTMLInputElement>('input[role=switch][aria-label^="Require PKCE"]')!;
+    expect(pkce.checked).toBe(true);
+    expect(pkce.disabled).toBe(true);
+    expect(pkce.getAttribute('aria-label')).toBe('Require PKCE: Always required for a public client');
   });
 
   describe('client sign-in requirement', () => {

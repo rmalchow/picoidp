@@ -45,9 +45,25 @@ All notable changes to PicoIDP are recorded here. The format follows
   or an existing server; secrets from an existing Secret or created from values (no defaults); hardened pod,
   probes on `/livez`/`/readyz`, optional Ingress, metrics and ServiceMonitor. Strategy `Recreate`; more than one
   replica is refused on SQLite. See `deployment/README.md`.
+- **PKCE per client: "Require PKCE".** A new client setting (`require_pkce` in the admin API, a toggle under
+  Protocol in the client editor), on for every new client and, by migration 00014, for every existing one, so
+  nothing changes on upgrade. It can be switched off only for a confidential client whose software cannot send
+  PKCE: its authorization requests are then accepted without `code_challenge` and its codes exchanged without
+  `code_verifier`. A challenge it does send is still held to `S256`; a `code_verifier` for a code issued without
+  a challenge is refused. Public clients and the admin app always require PKCE. Audited as `client.update`.
+- **`POST /oauth2/authorize`** (OpenID Connect Core 3.1.2.1): a form-encoded POST is answered with a 303 to the
+  same request as a GET, which then carries the browser's session cookie (not sent with the cross-site POST).
 
 ### Changed
 
+- **`acr_values=mfa` is a preference**, as OpenID Connect defines it: a user who holds a second factor is still
+  asked for it, but a user who holds none is signed in without one (`acr` `pwd`) instead of being sent to set one
+  up, and a request for a client where no second factor is possible gets a code instead of
+  `error=access_denied`. A client that must have a second factor switches on its own **Require**.
+- **RP-initiated logout naming no application** (`/oauth2/logout` without `id_token_hint` and `client_id`) now
+  asks "Sign out of PicoIDP?" and signs the browser out of every application; before, it ended nothing. Every
+  RP-initiated logout without a post-logout redirect URI lands on the sign-in page saying "You have been signed
+  out." (`/login?noresume=1&signedout=1`).
 - **`refresh_token` needs `authorization_code` or the device grant** (before: `authorization_code`).
 - **Compose deployments for each database.** `deployment/docker-compose.example.yml` is now
   `deployment/compose/sqlite/compose.yml`, beside `compose/postgres` and `compose/mariadb` (the idp with its

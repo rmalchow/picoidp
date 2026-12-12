@@ -38,6 +38,14 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, st *state) {
 	h.answerAuthorization(w, r, st, res)
 }
 
+// authorizePost is POST /oauth2/authorize (OIDC Core 3.1.2.1): a 303 to the GET carrying the
+// body's parameters, which decides as any GET (oidc-conformance design.md Decision 3). The POST
+// comes from the application's site: it is mounted outside CrossOriginProtection, and its
+// SameSite=Lax session cookie is not sent with it, but is with the GET the browser then makes.
+func (h *handler) authorizePost(w http.ResponseWriter, r *http.Request, _ *state) {
+	redirect(w, "/oauth2/authorize?"+r.PostForm.Encode())
+}
+
 // consent is POST /oauth2/consent, the consent page's form (client-consent design.md Decision 8):
 // oidc judges it, given whether its form token matches the browser token, and its answer is rendered
 // as the authorization endpoint renders one. Pages answering it belong to the sealed request's client:
@@ -152,9 +160,14 @@ func enrolLink(wish, ret string) string {
 	return "/login?enrol=" + wish + "&return=" + url.QueryEscape(ret)
 }
 
+// signedOut is the signed-out page: the sign-in page saying so, never resuming the remembered
+// sign-in (oidc-conformance design.md Decision 5).
+const signedOut = "/login?noresume=1&signedout=1"
+
 // rpLogout is GET and POST /oauth2/logout, RP-initiated logout (design.md Decision 14,
 // per-app-sign-ins design.md Decision 9): it names one session of the browser, by the hint's
 // audience and sid or else by client_id, and asks before it ends that session and its grants.
+// Naming neither, it names every session of the browser (oidc-conformance design.md Decision 5).
 func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	get := func(k string) string {
 		if r.Method == http.MethodPost {
@@ -186,7 +199,7 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	themed := &clientID // the verified audience, else the given client_id
 	// 2. Where to go after?
 	// The sign-in page after a sign-out offers the remembered account but never resumes it.
-	target, back := "/login?noresume=1", "/profile/"
+	target, back := signedOut, "/profile/"
 	if after != "" {
 		c, err := h.dir.ClientBySlug(r.Context(), clientID)
 		if errors.Is(err, directory.ErrNotFound) || (err == nil && !slices.Contains(c.PostLogoutURIs, after)) {
@@ -205,6 +218,10 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 			target += sep + url.Values{"state": {state}}.Encode()
 		}
 		back = target
+	}
+	if clientID == "" {
+		h.rpLogoutAll(w, r, st, target, back, state, get("ui_locales"))
+		return
 	}
 	// 3. The session named: the browser's session for the client, and with a hint only the one
 	// whose id is the hint's sid. Naming none the browser holds, nothing ends and nothing is asked.
@@ -268,6 +285,57 @@ func (h *handler) rpLogout(w http.ResponseWriter, r *http.Request, st *state) {
 	}
 	w.Header().Set("Location", target)
 	w.WriteHeader(http.StatusSeeOther)
+}
+
+// rpLogoutAll is RP-initiated logout naming no client: "Sign out of PicoIDP?" (the theme's
+// wordmark), then every session of the browser ends with its grants, as each would by itself; a
+// browser holding none goes to target at once (oidc-conformance design.md Decision 5).
+func (h *handler) rpLogoutAll(w http.ResponseWriter, r *http.Request, st *state, target, back, state, locales string) {
+	sessions, err := h.auth.BrowserSessions(r.Context(), st.cookie)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if len(sessions) == 0 {
+		redirect(w, target)
+		return
+	}
+	if r.Method != http.MethodPost {
+		hidden := map[string]string{}
+		if state != "" {
+			hidden["state"] = state
+		}
+		if l, ok := i18n.MatchEach(locales); ok {
+			hidden["ui_locales"] = l
+		}
+		// No Leaving: the heading names the theme's wordmark.
+		h.render(w, r, http.StatusOK, "logout", &view{st: st, Action: "/oauth2/logout", Hidden: hidden,
+			Notice: i18n.MsgSignOutAll, client: new(string)})
+		return
+	}
+	if r.PostFormValue("cancel") != "" {
+		redirect(w, back)
+		return
+	}
+	if !csrfOK(r, st.cookie) {
+		h.notice(w, r, st, http.StatusForbidden, i18n.MsgFormExpired)
+		return
+	}
+	holds, admin := true, false
+	for _, sess := range sessions {
+		if holds, err = h.signOut(r, sess.UserID, sess.ID, st.cookie); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		admin = admin || sess.App == directory.AdminClientID.String()
+	}
+	if !holds {
+		clearCookie(w)
+	}
+	if admin {
+		clearAdminCookie(w) // its admin session ended with the admin app's session (one host)
+	}
+	redirect(w, target)
 }
 
 // applications is GET /api/me/applications: the clients with a launch URL the gate admits the

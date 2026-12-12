@@ -114,6 +114,8 @@ export interface ClientObj extends Common {
   ask_every_time: boolean;
   /** Never asks for consent: the user is taken to have allowed every scope it requests. */
   implicit_consent: boolean;
+  /** Authorization requests must carry a PKCE code challenge; always true for a public client. */
+  require_pkce: boolean;
   access_token_ttl: number | null;
   online_ttl: number | null;
   offline_idle_ttl: number | null;

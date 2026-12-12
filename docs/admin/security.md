@@ -383,6 +383,18 @@ means anyone on the internet can create an account. Before you do:
 - Authorization code with PKCE `S256` is the browser flow, also for confidential clients; redirect
   URIs are matched exactly and must be `https` (or `http` on loopback). There is no implicit flow and no
   password grant. Devices without a browser use the device flow, below.
+- **Require PKCE** can be switched off for a confidential client that cannot send PKCE (never for a
+  public one). What that gives up: PKCE ties a code to the browser session that asked for it, which
+  stops *authorization code injection*: an attacker who got hold of someone else's code (a leaked
+  redirect URL, a proxy or browser log) pastes it into their own sign-in at the application, which
+  redeems it with its own valid secret and logs the attacker in as the victim. The client secret does
+  not help, because the application itself does the redeeming. Without PKCE, that defence rests on the
+  application checking the ID token's `nonce` against the one it sent, which OpenID Connect requires of
+  it but which the idp cannot see. Switch it off only for that application, check that it sends and
+  verifies `nonce`, and keep its redirect URIs on `https`. The switch is recorded in the audit trail
+  (`client.update`, `require_pkce`). A request that sends a challenge anyway is still held to `S256`,
+  and a code exchanged with a `code_verifier` it was not issued with is refused, so an attacker cannot
+  strip PKCE from a request of a client that does send it.
 - A new client admits nobody until principals are listed. Listing the root folder `/` admits every
   active user.
 - A new client asks each user for consent before it gets anything; clients that existed before the
@@ -394,7 +406,8 @@ means anyone on the internet can create an account. Before you do:
   requirement** (require a second factor, count only some methods, require user verification, refuse
   a passkey alone, refuse the mail code). The idp enforces that at the authorization and at every code
   exchange, refresh and introspection, so a client that needs a second factor should switch on
-  **Require** rather than rely on `acr_values=mfa`: that parameter travels through the browser and a
+  **Require** rather than rely on `acr_values=mfa`: that parameter is only a preference (asked of users
+  holding a second factor, OpenID Connect's voluntary `acr` request), travels through the browser and a
   user can strip it, so an application relying on it **must** check that the ID token's `acr` is
   `mfa`. `acr` is computed per client under its requirement. Where the mail fallback applies, `mfa`
   may rest on a mailbox (`amr` `["pwd","mail"]`); an application that needs a factor on a device

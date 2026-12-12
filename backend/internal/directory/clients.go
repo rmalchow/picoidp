@@ -62,14 +62,17 @@ type Client struct {
 	// ImplicitConsent: its users are never asked for consent (client-consent design.md Decision 4).
 	// The built-in admin client carries none: it never asks.
 	ImplicitConsent bool
-	AccessTokenTTL  *int
-	OnlineTTL       *int
-	OfflineIdleTTL  *int
-	OfflineMaxTTL   *int
-	Logo            string            // "", a built-in logo's name, or LogoUpload + digest
-	Req             ClientRequirement // its sign-in requirement; Methods nil for the server's
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// RequirePKCE: its authorization requests must carry a code challenge; false only for a
+	// confidential client (oidc-conformance design.md Decision 1).
+	RequirePKCE    bool
+	AccessTokenTTL *int
+	OnlineTTL      *int
+	OfflineIdleTTL *int
+	OfflineMaxTTL  *int
+	Logo           string            // "", a built-in logo's name, or LogoUpload + digest
+	Req            ClientRequirement // its sign-in requirement; Methods nil for the server's
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 func (Client) TableName() string { return "use directory loaders: Client" }
@@ -123,8 +126,8 @@ type ClientPrincipal struct {
 
 func (ClientPrincipal) TableName() string { return "client_principals" }
 
-// ClientInput are the settings of a new client. Nil SendGroups means true, nil AskEveryTime and
-// ImplicitConsent false,
+// ClientInput are the settings of a new client. Nil SendGroups and RequirePKCE mean true, nil
+// AskEveryTime and ImplicitConsent false,
 // empty GroupsFormat means "name"; nil lifetimes mean the defaults.
 type ClientInput struct {
 	Slug            string
@@ -138,6 +141,7 @@ type ClientInput struct {
 	GroupsFormat    string
 	AskEveryTime    *bool
 	ImplicitConsent *bool
+	RequirePKCE     *bool
 	Logo            string // "" or a built-in name; an upload is set after creation
 	AccessTokenTTL  *int
 	OnlineTTL       *int
@@ -163,6 +167,7 @@ type ClientPatch struct {
 	GroupsFormat    *string
 	AskEveryTime    *bool
 	ImplicitConsent *bool
+	RequirePKCE     *bool
 	Logo            *string // "", a built-in name, or LogoUploadMarker (keeps an upload)
 	AccessTokenTTL  Change[int]
 	OnlineTTL       Change[int]
@@ -281,6 +286,9 @@ func validateClient(c *Client) error {
 	case c.Allows(GrantClientCredentials) && !c.Confidential:
 		return invalid("grant_types", "client_credentials needs a confidential client")
 	}
+	if !c.RequirePKCE && !c.Confidential {
+		return invalid("require_pkce", "a public client always requires PKCE")
+	}
 	if c.GroupsFormat != "name" && c.GroupsFormat != "path" {
 		return invalid("groups_format", `must be "name" or "path"`)
 	}
@@ -306,7 +314,7 @@ func validateClient(c *Client) error {
 // clientSettingsCols are the client-row columns UpdateClient writes; the slug never changes.
 var clientSettingsCols = []string{
 	"redirect_uris", "post_logout_uris", "grant_types", "send_groups",
-	"groups_format", "ask_every_time", "implicit_consent", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
+	"groups_format", "ask_every_time", "implicit_consent", "require_pkce", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
 	"require_second_factor", "second_factor_methods", "require_user_verification", "refuse_passkey_alone",
 	"refuse_mail_fallback",
 }
@@ -339,7 +347,7 @@ func clientAttrs(c *Client) map[string]any {
 		"client_id": c.Slug, "name": c.Name, "confidential": c.Confidential,
 		"redirect_uris": c.RedirectURIs, "post_logout_uris": c.PostLogoutURIs, "grant_types": c.GrantTypes,
 		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
-		"ask_every_time": c.AskEveryTime, "implicit_consent": c.ImplicitConsent,
+		"ask_every_time": c.AskEveryTime, "implicit_consent": c.ImplicitConsent, "require_pkce": c.RequirePKCE,
 		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
 		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
 		"logo":                  c.LogoName(),
@@ -374,6 +382,7 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 		SendGroups: in.SendGroups == nil || *in.SendGroups, GroupsFormat: or(in.GroupsFormat, "name"),
 		AskEveryTime:    in.AskEveryTime != nil && *in.AskEveryTime,
 		ImplicitConsent: in.ImplicitConsent != nil && *in.ImplicitConsent,
+		RequirePKCE:     in.RequirePKCE == nil || *in.RequirePKCE,
 		AccessTokenTTL:  in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
 		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL, Logo: in.Logo,
 		Req: ClientRequirement{
@@ -476,6 +485,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		setChange(changes, "groups_format", &c.GroupsFormat, p.GroupsFormat)
 		setChange(changes, "ask_every_time", &c.AskEveryTime, p.AskEveryTime)
 		setChange(changes, "implicit_consent", &c.ImplicitConsent, p.ImplicitConsent)
+		setChange(changes, "require_pkce", &c.RequirePKCE, p.RequirePKCE)
 		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
 		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
 		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
@@ -514,7 +524,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		}
 		if err := tx.Model(&clientRow{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&clientRow{
 			RedirectURIs: c.RedirectURIs, PostLogoutURIs: c.PostLogoutURIs, GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
-			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
+			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, RequirePKCE: c.RequirePKCE, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
 			OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
 			RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
 			RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,

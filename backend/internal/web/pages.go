@@ -44,6 +44,10 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 	v := &view{st: st, Return: safeReturn(q.Get("return")), Forced: q.Get("prompt") == "login"}
 	v.Another = v.Forced && q.Get("another") == "1"
 	v.Other = q.Get("other") == "1"
+	if q.Get("signedout") == "1" {
+		// The signed-out page of RP-initiated logout (oidc-conformance design.md Decision 5).
+		v.Notice = i18n.MsgSignedOut
+	}
 	if wish := q.Get("enrol"); auth.EnrolWish(wish) {
 		v.EnrolWish = wish
 		if st.cur != nil {

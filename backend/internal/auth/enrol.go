@@ -134,6 +134,11 @@ func (s *Service) plan(ctx context.Context, u directory.User, st flowState) (enr
 	if err != nil {
 		return p, err
 	}
+	// A second factor only preferred (acr_values=mfa) is asked of a user who holds a factor of its
+	// methods, and of nobody else: no enrolment, no mail code (oidc-conformance design.md Decision 4).
+	if req.Preferred && !(totp > 0 && req.Has(directory.MethodTOTP)) && !(keys && req.Has(directory.MethodPasskey)) {
+		req = req.WithoutPreference()
+	}
 	// A passkey counts only as the requirement counts it: where it asks user verification, only a
 	// key that has answered with it (sign-in-requirement design.md Decision 8).
 	countingKeys := keys

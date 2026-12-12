@@ -103,7 +103,7 @@ the client's "Sign-in requirement"), and the admin app has its own section, Sett
 requiring a second factor whatever the floor says. Mail codes land in mailpit. Each sign-in stores
 the kinds of factor it proved on the session and its grants, judged against the target's requirement
 as it is now. A session that does not meet it (or has no second factor when the client sent
-`acr_values=mfa`) is sent to `/login/mfa?return=…` (the step-up) to prove a factor it holds, or,
+`acr_values=mfa` and the user holds one) is sent to `/login/mfa?return=…` (the step-up) to prove a factor it holds, or,
 holding none that counts, offered `/login?enrol=second-factor&return=…` to add one; My profile
 follows the floor. The tests use the
 software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` and the old

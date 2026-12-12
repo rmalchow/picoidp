@@ -125,6 +125,8 @@
   "msg.requires_passkey": "{app} requires a passkey.",
   "msg.requires_two_step": "{app} requires two-step sign-in.",
   "msg.return_too_long": "This sign-in link is too long. Go back to the application and start again.",
+  "msg.sign_out_all": "This signs you out of every application in this browser.",
+  "msg.signed_out": "You have been signed out.",
   "msg.signup_closed": "Creating an account is not offered here.",
   "msg.signup_exists": "Your account has been created already.",
   "msg.signup_no_longer": "Creating an account is no longer offered here. Nothing was created.",

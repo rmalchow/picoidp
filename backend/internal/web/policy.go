@@ -15,7 +15,8 @@ import (
 
 // requirementOf is the effective requirement of a return target (sign-in-requirement design.md
 // Decision 4): for an authorization request its client's, the admin app's for the built-in admin
-// client, with mfa when its acr_values names it; for a device confirmation its client's
+// client, with the second factor preferred when its acr_values names mfa (oidc-conformance design.md
+// Decision 4); for a device confirmation its client's
 // (device-code design.md Decision 6); for anything else, My profile included, the server's setting
 // itself. An unknown client gets the server's setting: the authorization
 // endpoint refuses it anyway. The admin app is entered by the built-in admin client's
@@ -36,7 +37,7 @@ func (h *handler) requirementOf(ctx context.Context, ret string) (directory.Requ
 		req = pol.Admin()
 	}
 	if slices.Contains(strings.Fields(q.Get("acr_values")), "mfa") {
-		req = req.WithMFA()
+		req = req.PreferMFA()
 	}
 	return req, nil
 }

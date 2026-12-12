@@ -126,6 +126,11 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
   },
   { key: 'ask_every_time', label: 'field.account_choice', type: 'toggle', toggleText: 'field.ask_every_time', toggleLabel: 'field.ask_every_time', beside: true },
   { key: 'implicit_consent', label: 'field.consent', type: 'toggle', toggleText: 'field.implicit_consent', toggleLabel: 'field.implicit_consent', beside: true },
+  {
+    key: 'require_pkce', label: 'field.pkce', type: 'toggle', toggleText: 'field.require', toggleLabel: 'field.require_pkce', hint: 'field.pkce_hint', beside: true,
+    // Only a confidential client may go without (oidc-conformance design.md Decision 1).
+    forced: (v) => (v['confidential'] === false ? { on: true, why: t('field.pkce_public') } : null),
+  },
   ...CLIENT_REQUIREMENT,
   { key: 'access_token_ttl', label: 'field.access_token_ttl', type: 'seconds', placeholder: 'field.default', group: 'field.lifetimes' },
   { key: 'online_ttl', label: 'field.online_ttl', type: 'seconds', placeholder: 'field.default' },

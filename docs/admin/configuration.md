@@ -133,8 +133,8 @@ sign-in that cannot meet its target and has nothing to offer ends on "Can't sign
 unmeetable: its authorizations are answered `error=access_denied` ("no second factor is enabled for
 this application").
 
-An application may also ask for a second factor in one request with `acr_values=mfa`; if nothing could
-satisfy it, the request is answered `error=access_denied`. The ID token's `acr` is computed per client,
+An application may also prefer a second factor in one request with `acr_values=mfa`: asked of users who
+hold one, ignored for users who hold none and where nothing could satisfy it. The ID token's `acr` is computed per client,
 under that client's requirement when the token is issued (refreshes included): `mfa` when the sign-in
 used a second factor that counts there, or a passkey alone accepted there, else `pwd`. The mail code
 gives `mfa` only where the mail fallback applies, so an application that needs a device factor refuses

@@ -1,6 +1,6 @@
 {{define "title"}}{{t "common.sign_out"}} · {{.Theme.Wordmark}}{{end}}
 {{define "content"}}
-<h1>{{t "logout.heading" "app" (text .Leaving)}}</h1>
+<h1>{{t "logout.heading" "app" (or (text .Leaving) .Theme.Wordmark)}}</h1>
 {{template "messages" .}}<form method="post" action="{{if .Action}}{{.Action}}{{else}}/logout{{end}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{range $name, $value := .Hidden}}<input type="hidden" name="{{$name}}" value="{{$value}}">

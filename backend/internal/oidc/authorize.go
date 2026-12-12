@@ -126,6 +126,17 @@ func validChallenge(v string) bool {
 	return err == nil
 }
 
+// pkceOK reports whether the request's PKCE parameters are acceptable for client c: a valid S256
+// challenge, or none at all from a client that does not require PKCE (oidc-conformance design.md
+// Decision 1). A challenge or a method given is always held to S256, so switching PKCE off never
+// lets a client weaken the PKCE it does send.
+func pkceOK(c directory.Client, q url.Values) bool {
+	if !q.Has("code_challenge") && !q.Has("code_challenge_method") {
+		return !c.RequirePKCE
+	}
+	return validChallenge(q.Get("code_challenge")) && q.Get("code_challenge_method") == "S256"
+}
+
 // repeated reports a parameter given more than once (RFC 6749 section 3.1).
 func repeated(q url.Values) bool {
 	for _, v := range q {
@@ -204,7 +215,7 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 		return r.fail(s.issuer, "unauthorized_client", ""), nil
 	case !slices.Contains(scopes, "openid"):
 		return r.fail(s.issuer, "invalid_scope", "scope must include openid"), nil
-	case !validChallenge(q.Get("code_challenge")) || q.Get("code_challenge_method") != "S256":
+	case !pkceOK(c, q):
 		return r.fail(s.issuer, "invalid_request", "code_challenge required (PKCE, S256)"), nil
 	case q.Has("request"):
 		return r.fail(s.issuer, "request_not_supported", ""), nil
@@ -222,16 +233,17 @@ func (s *Service) authorize(ctx context.Context, q url.Values, sessionFor func(a
 		}
 		r.maxAge = n
 	}
-	// The client's effective requirement, with mfa from acr_values; one that nothing could meet
-	// is refused without asking the user (sign-in-requirement design.md Decision 4), before any
-	// other check, the lengths below included.
+	// The client's effective requirement, with the second factor mfa in acr_values prefers
+	// (oidc-conformance design.md Decision 4); one that nothing could meet is refused without asking
+	// the user (sign-in-requirement design.md Decision 4), before any other check, the lengths below
+	// included.
 	pol, err := s.dir.Policy(ctx)
 	if err != nil {
 		return Result{}, err
 	}
 	req := requirementFor(pol, c)
 	if r.mfa {
-		req = req.WithMFA()
+		req = req.PreferMFA()
 	}
 	if req.Unmeetable() {
 		return r.fail(s.issuer, "access_denied", "no second factor is enabled for this application"), nil
@@ -396,7 +408,9 @@ func (s *Service) signInStep(ctx context.Context, c directory.Client, sess *auth
 		if err != nil {
 			return nil, u, err
 		}
-		stepUp, needFactor = ok, !ok
+		// A second factor only preferred (acr_values=mfa) is not asked of a user who holds none:
+		// the session goes on as it is (oidc-conformance design.md Decision 4).
+		stepUp, needFactor = ok, !ok && !(req.Preferred && req.WithoutPreference().Meets(sess.Factors))
 	}
 	switch {
 	case forced:

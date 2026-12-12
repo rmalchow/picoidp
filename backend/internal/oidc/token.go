@@ -132,12 +132,25 @@ func (s *Service) exchangeCode(ctx context.Context, c directory.Client, form url
 	}
 	g := gs[0]
 	now := s.ts()
-	if g.CodeUsedAt != nil || !now.Before(g.ExpiresAt) || g.ClientID != c.ID || g.RedirectURI != form.Get("redirect_uri") ||
-		subtle.ConstantTimeCompare([]byte(s256(form.Get("code_verifier"))), []byte(g.CodeChallenge)) != 1 {
+	// A device grant (no redirect URI) is never an authorization code: without PKCE nothing else
+	// would tell its device code from one.
+	if g.CodeUsedAt != nil || !now.Before(g.ExpiresAt) || g.ClientID != c.ID || g.RedirectURI == "" ||
+		g.RedirectURI != form.Get("redirect_uri") || !verifierOK(c, g, form) {
 		// A code seen twice, late or with the wrong binding: someone else may have it.
 		return tokenResponse{}, s.revoke(ctx, c, g, invalidGrant("the code is invalid, expired or already used"))
 	}
 	return s.redeem(ctx, c, g, now)
+}
+
+// verifierOK checks the code exchange's PKCE binding (oidc-conformance design.md Decision 2): a
+// code_verifier hashing to the grant's challenge; for a code issued without one, no code_verifier
+// (RFC 9700 section 2.1.1: a verifier there means the challenge was stripped) and a client that does
+// not require PKCE now.
+func verifierOK(c directory.Client, g grant, form url.Values) bool {
+	if g.CodeChallenge == "" {
+		return !form.Has("code_verifier") && !c.RequirePKCE
+	}
+	return subtle.ConstantTimeCompare([]byte(s256(form.Get("code_verifier"))), []byte(g.CodeChallenge)) == 1
 }
 
 // redeem issues the first tokens of grant g, whose code client c presented with its binding
