@@ -76,13 +76,15 @@ type Entry = MyGroup | AvailableGroup;
               @if (g.description) { <span class="chip-l3">{{ g.description }}</span> } @else { <span class="chip-l3 none">no description</span> }
             </span>
           </span>
-          <span class="acts">
+          <span class="row-actions acts">
             @if (g.request) {
-              <button type="button" class="icon-btn labeled" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /> Withdraw</button>
+              <button type="button" class="icon-btn danger" aria-label="Withdraw" title="Withdraw request" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
             } @else if (which() === 'available' || expires(g)) {
-              <button type="button" class="icon-btn labeled" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)">
-                @if (which() === 'available') { <idp-icon name="plus" /> Apply } @else { <idp-icon name="refresh" /> Request extension }
-              </button>
+              @if (which() === 'available') {
+                <button type="button" class="icon-btn go" aria-label="Apply" title="Apply" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="plus" /></button>
+              } @else {
+                <button type="button" class="icon-btn go" aria-label="Request extension" title="Request extension" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="refresh" /></button>
+              }
             }
           </span>
         </li>
@@ -127,7 +129,7 @@ type Entry = MyGroup | AvailableGroup;
     .toolbar .search-field { flex-basis: 20rem; }
     .msg { margin: var(--space-4) var(--space-5) 0; }
     .row > .chip { flex: 1 1 0; }
-    .acts { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; margin-left: auto; }
+    .acts { margin-left: auto; }
     .ask { padding: 0 var(--space-5) var(--space-4) calc(var(--space-5) + 2rem + var(--space-3)); }
     .ask form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
     .reason { flex: 1 1 16rem; min-width: 0; }

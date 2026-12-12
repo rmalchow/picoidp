@@ -37,7 +37,7 @@ async function shown(which: 'mine' | 'available', q?: string) {
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const rows = () => [...el.querySelectorAll<HTMLElement>('.rows > li.row')];
-  const button = (row: HTMLElement, text: string) => [...row.querySelectorAll('button')].find((b) => b.textContent!.includes(text));
+  const button = (row: HTMLElement, text: string) => [...row.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent!).includes(text));
   return { fixture, http, el, rows, button };
 }
 

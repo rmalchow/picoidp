@@ -54,6 +54,17 @@
   &:hover { color: var(--color-text); background: var(--color-surface-hover); }
   &.danger:hover { color: var(--color-danger); background: var(--color-danger-subtle); }
 }
+// A row's yes/no actions (approve, apply; reject, withdraw): round, in their colour on a tinted bubble once
+// the row is hovered or focused (or always, on a touch screen), filled under the pointer.
+.icon-btn:is(.go, .danger) { border-radius: 50%; }
+.row:is(:hover, :focus-within) .icon-btn.go, .icon-btn.go:hover { color: var(--tone-ok); background: var(--tone-ok-bg); }
+.row:is(:hover, :focus-within) .icon-btn.danger { color: var(--color-danger); background: var(--color-danger-subtle); }
+.icon-btn.go:hover:not(:disabled) { color: var(--color-text-inverse); background: var(--tone-ok); }
+.icon-btn.danger:hover:not(:disabled) { color: var(--color-text-inverse); background: var(--color-danger); }
+@media (hover: none) {
+  .icon-btn.go { color: var(--tone-ok); background: var(--tone-ok-bg); }
+  .icon-btn.danger { color: var(--color-danger); background: var(--color-danger-subtle); }
+}
 a.icon-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .link-btn {
   min-height: auto; padding: 0; border: 0; background: transparent; color: var(--color-link); font-weight: 500;
@@ -119,7 +130,8 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
 }
 .row-meta { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2);
   color: var(--color-text-muted); font-size: var(--font-size-s); text-align: right; }
-.row-actions { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; opacity: 0; transition: opacity var(--transition-fast); }
+// Row actions are faint suggestions until the row is hovered or focused, then in full colour.
+.row-actions { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; opacity: 0.3; transition: opacity var(--transition-fast); }
 .row:hover .row-actions, .row:focus-within .row-actions, .row-actions:has(.asking) { opacity: 1; }
 // While a row asks, its other actions step aside.
 .row-actions:has(.asking) > :not(.asking) { display: none; }
@@ -185,9 +197,3 @@ a.chip-name:hover { color: var(--color-link); text-decoration: underline; }
   .row-meta { order: 3; flex-basis: 100%; justify-content: flex-start; text-align: left; padding-left: 2.5rem; }
 }
 
-// ---- row actions with a label (My profile's Groups): the icon button's quiet look, its words beside it.
-.icon-btn.labeled {
-  display: inline-flex; align-items: center; gap: var(--space-1); width: auto; padding: 0 var(--space-2);
-  font-size: var(--font-size-s); font-weight: 500; white-space: nowrap;
-  idp-icon { width: 1rem; height: 1rem; }
-}

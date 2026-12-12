@@ -48,7 +48,7 @@ async function shown(signups = [user('nina', ['read', 'write', 'delete']), user(
   await settle();
   const el = fixture.nativeElement as HTMLElement;
   const rows = (card: string) => [...el.querySelectorAll<HTMLElement>(`.${card} .rows > .row`)];
-  const button = (row: HTMLElement, text: string) => [...row.querySelectorAll('button')].find((b) => b.textContent!.trim() === text);
+  const button = (row: HTMLElement, text: string) => [...row.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === text);
   return { fixture, el, api, rows, button, settle };
 }
 
@@ -76,7 +76,7 @@ describe('Approvals', () => {
     const [nina, otto] = rows('signups');
     expect(nina.querySelector('idp-confirm')).not.toBeNull();
     expect(otto.querySelector('idp-confirm')).toBeNull();
-    expect(otto.textContent).toContain('Approve');
+    expect(otto.querySelector('button[aria-label="Approve"]')).not.toBeNull();
   });
 
   it('approves a sign-up and reloads the numbers', async () => {

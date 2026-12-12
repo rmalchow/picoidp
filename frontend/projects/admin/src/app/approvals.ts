@@ -41,9 +41,9 @@ interface Form {
                 <idp-chip [obj]="u" />
                 <span class="row-meta when">signed up {{ day(u.created_at) }}</span>
                 <span class="row-actions">
-                  <button type="button" class="primary" [disabled]="busy()" (click)="approveUser(u)"><idp-icon name="check" /> Approve</button>
+                  <button type="button" class="icon-btn go" aria-label="Approve" title="Approve" [disabled]="busy()" (click)="approveUser(u)"><idp-icon name="check" /></button>
                   @if (can(u, 'delete')) {
-                    <idp-confirm label="Reject" confirmLabel="Reject" icon="x" [busy]="busy()" [question]="'Reject ' + name(u) + '? Their account is deleted.'" (confirmed)="reject(u)" />
+                    <idp-confirm label="Reject" confirmLabel="Reject" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'Reject ' + name(u) + '? Their account is deleted.'" (confirmed)="reject(u)" />
                   }
                 </span>
               </li>
@@ -72,8 +72,8 @@ interface Form {
                 @if (r.reason) { <p class="reason">“{{ r.reason }}”</p> }
               </div>
               <span class="row-actions">
-                <button type="button" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><idp-icon name="check" /> Approve…</button>
-                <idp-confirm label="Decline" confirmLabel="Decline" icon="x" [busy]="busy()" [question]="'Decline ' + label(r) + '?'" (confirmed)="decline(r)" />
+                <button type="button" class="icon-btn go" aria-label="Approve…" title="Approve…" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><idp-icon name="check" /></button>
+                <idp-confirm label="Decline" confirmLabel="Decline" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'Decline ' + label(r) + '?'" (confirmed)="decline(r)" />
               </span>
             </li>
             @if (form()?.id === r.id) {
@@ -117,10 +117,9 @@ interface Form {
       font-size: var(--font-size-s); font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .loading { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); color: var(--color-text-muted); }
-    /* Narrow: the decision buttons on a line of their own below, always shown (no hover on a phone). */
+    /* Narrow: one column. */
     @media (max-width: 48rem) {
       .row > .request, .row > idp-chip { flex: 1 1 100%; }
-      .row > .row-actions { order: 4; flex-basis: 100%; padding-left: 2.25rem; opacity: 1; }
       .request { grid-template-columns: minmax(0, 1fr); }
       .request > .when { padding-left: 2.25rem; }
     }

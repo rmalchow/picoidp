@@ -647,7 +647,7 @@ and the total, and an empty state that offers to clear a search. Each group SHAL
 chip of a group: its icon, its name, the folders above it as plain text, and its description or a "no
 description" placeholder. "Your groups" SHALL mark a membership's expiry and offer "Request extension" for a
 membership with an expiry; "Available groups" SHALL offer "Apply" on each. These actions and "Withdraw" SHALL
-be quiet row actions, not bordered buttons. Both SHALL take an optional reason in a row below the group
+be icons, named by their tooltip, faint until the row is hovered or focused. Both SHALL take an optional reason in a row below the group
 before sending, and a group with an open request SHALL show that it was requested and offer to withdraw it
 instead.
 
