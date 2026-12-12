@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Known browser: OpenSpec changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Known browser</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Known browser</a> · 2026-12-12</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The split of the proposal into OpenSpec changes. It is one change: the 30 days are only acceptable together
+    with the device check, so neither is archived without the other.</li>
+  <li>External prerequisites: none. It builds on the archived <code>remember-me</code> change (browser key,
+    remembered sign-in, resume).</li>
+</ul>
+
+<h2>Recommended order</h2>
+<table>
+  <tr><th>Wave</th><th>Changes</th><th>Notes</th></tr>
+  <tr><td>1</td><td>A1</td><td>Full lane: security behaviour, data and a mail. Propose, adversarial review, implement, verify, archive.</td></tr>
+</table>
+
+<div class="chg">
+<h3>A1 · <code>known-browser</code></h3>
+<dl>
+  <dt>Why</dt><dd>A copied browser profile carries the "Remember me" key and resumes on any machine; and 7 days
+    unused is short enough that users are asked often. A keyed hash of a few machine properties ends a copy's resume,
+    which makes 30 days acceptable.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>remember.js</code> reads cores, platform, the normalised graphics card and the time zone (Brave: platform
+      and time zone only), and posts only the SHA-256 of their fixed-order join as <code>device</code>, when a sign-in
+      with "Remember me" is made (with a fresh key pair each time) and at every resume. It stores neither.</li>
+    <li><code>remembered_sign_ins.device_hash</code> (not null): <code>HMAC-SHA-256</code> of row id ‖ <code>device</code>
+      under the key encryption key's new purpose <code>idp/remember-device</code>. The migration deletes every
+      remembered sign-in first, in all three dialects.</li>
+    <li>Making without a well-formed <code>device</code>: nothing is remembered. Resume, in order: signature, then
+      device; a missing, malformed or different <code>device</code> ends the remembered sign-in,
+      <code>remember.mismatch</code> is audited (no values, no hashes), the user is mailed (<code>remember-ended</code>),
+      and the browser gets the sign-in page with the name filled in. <code>device</code> is never logged.</li>
+    <li><code>RememberTTL</code> 7 → 30 days; everything else about ending a remembered sign-in unchanged.</li>
+    <li>User docs (<code>signing-in.md</code>, <code>caveats-and-faq.md</code>), <code>docs/admin/audit-log.md</code>,
+      a privacy-notice line for deployers, changelog.</li>
+    <li>First task: read the properties in real browsers (Chrome, Firefox with and without
+      <code>resistFingerprinting</code>, Safari, Brave, mobile) across a restart and an update.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code>: Remember me, Browser key (a fresh key per making),
+    Remembered sign-in (30 days, the hash), Resuming a remembered sign-in (the check, its order, the mail),
+    Remembered sign-ins audited (<code>remember.mismatch</code>) · MODIFIED <code>statistics</code>: Sign-in events
+    counted per hour (a resume outcome for a mismatch). There is no general list of values never logged in the specs: "never logged" for
+    <code>device</code> goes into Resuming a remembered sign-in, as the mail code's does into Mail code.</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>Everything: Goal; New entities (column, field, audit action, key purpose, mail); Integration
+    tasks; Proposed solution (properties, two-layer hash, flow, one direction only, mail, 30 days, legal note); the
+    Decided list; the Rejected list goes into its <code>design.md</code>.</dd>
+  <dt>Settles</dt><dd>Nothing open. Its design records the four decisions of 2026-12-12.</dd>
+</dl>
+</div>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal (30 days, stolen profile, hashes only)</td><td>A1</td></tr>
+  <tr><td>Affected services: <code>internal/auth</code>, <code>internal/web</code>, <code>remember.js</code>, <code>internal/kek</code></td><td>A1</td></tr>
+  <tr><td>New entities: <code>device_hash</code>, <code>device</code> field, <code>remember.mismatch</code>, <code>idp/remember-device</code>, <code>remember-ended</code></td><td>A1</td></tr>
+  <tr><td>Additional deployments</td><td>none</td></tr>
+  <tr><td>Integration tasks: migration, user and admin docs, privacy-notice line, changelog</td><td>A1</td></tr>
+  <tr><td>Review findings H1–L13 and the browser check</td><td>A1</td></tr>
+  <tr><td>Proposed solution: properties, hashes, flow, one direction only, mail, 30 days, legal note</td><td>A1</td></tr>
+  <tr><td>Rejected alternatives</td><td>A1's <code>design.md</code></td></tr>
+  <tr><td>Fewer mail codes on a known browser</td><td>none: a later proposal (decided out of scope)</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question</th><th>Settled by</th></tr>
+  <tr><td>None (all four decided 2026-12-12)</td><td></td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>

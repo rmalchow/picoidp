@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Known browser</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Known browser</h1>
+<p class="status">Shaping · started 2026-12-12 · open points decided 2026-12-12 · split written (<a href="changes.html"><code>changes.html</code></a>: one change, <code>known-browser</code>)</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li><strong>Ask less often</strong> on a browser we know: a remembered sign-in lasts 30 days unused instead of 7.</li>
+  <li><strong>Make that safe against a stolen browser profile.</strong> Infostealer malware copies the profile
+    (cookies and the IndexedDB that holds the "Remember me" browser key) and replays it on another machine. A few
+    properties of the <em>machine</em> (cores, graphics card, platform, time zone) are not in the profile:
+    when they differ at a resume, the resume is refused and the user signs in fully.</li>
+  <li><strong>Only the resume is guarded.</strong> The copied profile also holds the idp's session cookies and the
+    applications' own sessions; those stay usable until they idle out or reach their maximum age
+    (<code>IDP_SESSION_IDLE_TIMEOUT</code>, <code>IDP_SESSION_MAX_AGE</code>, each application's own rules). This
+    proposal closes the long-lived path, not the short ones.</li>
+  <li><strong>Store hashes only.</strong> The machine's properties never leave the browser as values; the server stores
+    a keyed hash of a hash, which a database dump cannot be turned back into values.</li>
+  <li>Not a goal: a risk score, or letting a matching fingerprint <em>skip</em> anything by itself (see Rejected).</li>
+</ul>
+
+<h2>Affected services</h2>
+<ul>
+  <li><strong>Components:</strong> the backend's sign-in flow (<code>internal/auth/remember.go</code>,
+    <code>internal/web</code> resume and sign-in handlers), the page script <code>static/remember.js</code>,
+    the key encryption key's purposes (<code>internal/kek</code>). The apps are not affected.</li>
+  <li><strong>Outside this repo:</strong> none.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li>One column, <code>remembered_sign_ins.device_hash</code> (text, <strong>not null</strong>). Existing remembered
+    sign-ins are deleted by the migration: each user signs in once more, the accepted kind of cost, and no row ever
+    lacks a hash (review H1).</li>
+  <li>One hidden form field, <code>device</code>, beside the existing public key (on making) and signature (on resuming).
+    No new endpoint, no new page.</li>
+  <li>One audit action, <code>remember.mismatch</code>, carrying no property values or hashes.</li>
+  <li>One mail template, <code>remember-ended</code>: the user's remembered sign-in on a device ended because the device
+    looked different.</li>
+  <li>One key encryption key purpose, <code>idp/remember-device</code>, for the keyed hash.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>None.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>Migration in all three dialects: delete every remembered sign-in, then add the column not null.</li>
+  <li>User docs: <code>docs/users/signing-in.md</code> and <code>docs/users/caveats-and-faq.md</code> ("Remember me" lasts
+    30 days; a changed machine asks again), <code>docs/admin/audit-log.md</code> (<code>remember.mismatch</code>), and a
+    line for deployers' privacy notices.</li>
+  <li>Changelog.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>What exists today</h3>
+<ul>
+  <li><strong>"Remember me"</strong> makes an ECDSA P-256 key pair in the browser (WebCrypto, private key not
+    extractable by a page) and keeps it in IndexedDB. The server stores the public key with the remembered sign-in.
+    To resume, the page signs <code>challenge:id</code> with the private key; the cookie alone signs nobody in.</li>
+  <li>A remembered sign-in ends <strong>7 days</strong> after it was made or last resumed, with no maximum age.</li>
+  <li>The gap: "not extractable" only stops a <em>page</em> from exporting the key. On disk, the browser keeps it in the
+    profile's IndexedDB files, unencrypted. Copying the profile directory copies the key, and the copy resumes as
+    the user anywhere.</li>
+</ul>
+
+<h3>The device properties</h3>
+<p>Four properties of the machine, read by <code>remember.js</code> only when "Remember me" is ticked and at a resume.
+Chosen for being stable for months and outside the profile; the screen size, the browser version and the memory class
+are left out because they change by themselves (a docked laptop, an update every four weeks, Chrome re-bucketing
+<code>deviceMemory</code> in an update).</p>
+<table>
+  <tr><th>Property</th><th>Read from</th><th>Example</th><th>Changes when</th></tr>
+  <tr><td>Logical cores</td><td><code>navigator.hardwareConcurrency</code></td><td><code>8</code></td><td>New machine</td></tr>
+  <tr><td>Platform</td><td><code>navigator.userAgentData.platform</code>, else <code>navigator.platform</code></td><td><code>Linux</code></td><td>New OS</td></tr>
+  <tr><td>Graphics card</td><td>WebGL <code>UNMASKED_RENDERER_WEBGL</code> (Firefox: <code>gl.RENDERER</code>), <strong>normalised to
+    vendor and model</strong>: versions, driver, kernel and backend (<code>ANGLE (…, Direct3D11 …)</code>,
+    <code>Mesa 24.2.3</code>, <code>LLVM</code>, <code>DRM</code>) removed; <code>-</code> where WebGL fails or the string
+    is a software renderer (SwiftShader, llvmpipe)</td><td><code>AMD Radeon 780M</code></td><td>New machine; a dual-GPU laptop switching card</td></tr>
+  <tr><td>Time zone</td><td><code>Intl.DateTimeFormat().resolvedOptions().timeZone</code></td><td><code>Europe/Berlin</code></td><td>Travel, a changed setting</td></tr>
+</table>
+<p>The graphics card carries most of the distinction; cores and platform alone describe half of an office. Unnormalised,
+it would change with every Mesa or kernel update on Linux and with ANGLE backend switches on Windows (review H2).
+Firefox with <code>resistFingerprinting</code> and Safari report generic values: stable, just not distinctive. They
+still work, with less protection. <strong>Brave</strong> randomises cores and the WebGL strings per session; where
+<code>navigator.brave</code> exists both are <code>-</code>, leaving platform and time zone (review H3). Time-zone names
+are occasionally re-canonicalised by tzdata updates (<code>Europe/Kiev</code> → <code>Europe/Kyiv</code>): the accepted
+kind of natural break.</p>
+<p><strong>To verify in real browsers</strong> before the change's design fixes the list: Chrome, Firefox (with and
+without <code>resistFingerprinting</code>), Safari, Brave, and Chrome on Android and iOS; each read twice across a
+browser restart and once after an update.</p>
+
+<h3>Hashes only: two layers</h3>
+<ol>
+  <li><strong>In the browser:</strong> <code>remember.js</code> joins the values in a fixed order
+    (<code>8|Linux|AMD Radeon 780M|Europe/Berlin</code>) and posts only <code>SHA-256</code> of that, base64url
+    (43 characters), as <code>device</code>. The values never leave the browser, and the script never stores them
+    or the hash.</li>
+  <li><strong>On the server:</strong> stored as <code>HMAC-SHA-256(key for idp/remember-device, row id ‖ device)</code>,
+    compared in constant time (<code>hmac.Equal</code>). The key matters because the values have little entropy: 64
+    core counts × 5 platforms × a few thousand graphics models × 400 time zones is well under a billion combinations,
+    which one graphics card tries in seconds, so a plain SHA-256 could be reversed from a database dump. The row id
+    matters because otherwise two accounts on the same (or an identical) machine would carry equal hashes, which links
+    them (review M6).</li>
+</ol>
+<p><code>device</code> itself is reversible by the same brute force, so it counts as a security-relevant value: never
+logged, never in an audit event, never in a mail (review M7).</p>
+
+<h3>The flow</h3>
+<pre><code>making (sign-in with "Remember me" ticked)
+  remember.js ─ a NEW key pair's public key + device ─▶ server
+      device missing or not 43 base64url characters ... the sign-in completes, nothing is remembered
+      otherwise ........................................ store public key and HMAC(row id ‖ device)
+
+resuming (authorization request in a remembered browser), checked in this order
+  remember.js ─ signature over challenge:id + device ─▶ server
+      1. signature fails ............................... remembered sign-in ends (as today), no mail
+      2. device missing, malformed, or
+         HMAC(row id ‖ device) ≠ device_hash ............ remembered sign-in ends,
+                                                        audit remember.mismatch,
+                                                        mail the user (remember-ended),
+                                                        sign-in page with the name filled in
+      3. otherwise ...................................... resume, slide 30 days</code></pre>
+<p>The order matters: only a holder of the browser key reaches the device check, so a stolen cookie alone cannot make
+the mail fire (review M9).</p>
+<p>Worked example: alice ticks "Remember me" on her laptop on 1 December. On 20 December her laptop resumes for
+wiki: same cores, card and zone, so she is in without a prompt, and the 30 days start again. On 22 December an
+infostealer's copy of her profile tries to resume from a machine with 16 cores and an NVIDIA card: the signature is
+valid (the key was copied), but the device hash differs, so the remembered sign-in ends, a
+<code>remember.mismatch</code> event is recorded, alice is mailed that her remembered sign-in on Linux ended, and
+the copy gets the sign-in page and has to know her password and her second factor. Her laptop's next request also gets the sign-in page; she signs in once and ticks
+"Remember me" again.</p>
+<p>Natural changes break it too: a trip to New York (time zone), a new laptop, a dual-GPU laptop on the other card.
+Each costs one full sign-in and one mail, which is accepted.</p>
+
+<h3>A new browser key at every "Remember me"</h3>
+<ul>
+  <li>Today the browser makes its key pair once and reuses it for every later remembered sign-in. A thief who copied
+    the key once could then use any later remembered sign-in of that browser with a stolen cookie alone.</li>
+  <li>So <code>remember.js</code> makes a fresh key pair each time a sign-in with "Remember me" is made, replacing
+    the stored one (review M5). This changes the "Browser key" requirement's "one key per browser".</li>
+</ul>
+
+<h3>One direction only</h3>
+<ul>
+  <li>A <strong>mismatch</strong> is good evidence that something changed, and only tightens: it ends the remembered
+    sign-in.</li>
+  <li>A <strong>match</strong> is weak evidence: the values come from the browser, and an attacker running on the
+    victim's machine reads them as easily as we do (some infostealer kits already ship them to "anti-detect"
+    browsers). A match therefore grants nothing by itself; what makes a browser known stays the browser key.</li>
+  <li>The cost of 30 days, said plainly: a thief whose stealer log carries the victim's cores, graphics card and time
+    zone (they routinely do) and who spoofs them in an "anti-detect" browser keeps a copied profile usable four times
+    longer than today. The check stops naive replays, not a careful attacker.</li>
+</ul>
+
+<h3>The mail on a mismatch</h3>
+<ul>
+  <li>Sent once, when the mismatch ends the remembered sign-in (an ended one cannot mismatch again), so it cannot
+    be used to flood the user.</li>
+  <li>Names what the user can recognise and nothing about the machine: the browser and platform of the remembered
+    sign-in's <em>last good use</em> (from its stored user agent, "Firefox on Linux"), when it was made, and the time
+    of the attempt. No property values, no hashes, no address of the attempt (it may be the attacker's).</li>
+  <li>Says what to do: "If you changed this computer or are travelling, just sign in again. If not, someone may have
+    a copy of your browser: change your password, or ask your administrator to end your sign-ins." A password change
+    ends every session and remembered sign-in; a passkey-only user has no password, hence the administrator.</li>
+  <li>A driver update or a trip therefore costs one mail besides the one sign-in. Accepted: the mail is what
+    tells a user that someone holds a copy of their browser.</li>
+</ul>
+
+<h3>Longer "Remember me"</h3>
+<ul>
+  <li><code>RememberTTL</code> goes from 7 to <strong>30 days</strong>, still sliding, still without a maximum age,
+    still ending on every credential change and on a failed signature as today.</li>
+  <li>A fixed value, not a setting (simple over configurable). The device check is what makes 30 days acceptable;
+    without it, a stolen profile would stay usable four times longer.</li>
+</ul>
+
+<h3>Legal note</h3>
+<ul>
+  <li>Reading device properties falls under the EU ePrivacy rule on accessing a device (Art. 5(3)). Used only to
+    secure a sign-in the user asked for, read only after ticking "Remember me" and at a resume, it is plausibly
+    "strictly necessary" and needs no consent banner. It must not be used for anything else (no statistics, no
+    tracking).</li>
+  <li>The keyed hash is still personal data: deployers should mention it in their privacy notice. Whether consent is
+    needed is the deployer's call; this note is not legal advice.</li>
+</ul>
+
+<h3>Rejected</h3>
+<ul>
+  <li class="rejected">Rejected: a <strong>risk score</strong> (0.0–1.0) combining network, device and history. Nobody
+    can say why 0.62 asked and 0.71 did not; separate rules can be explained and tested.</li>
+  <li class="rejected">Rejected: a fingerprint as a <strong>positive</strong> signal ("matches, so skip the second
+    factor"). It can be faked by exactly the attacker it is meant to stop.</li>
+  <li class="rejected">Rejected: a fingerprinting <strong>library</strong> (FingerprintJS and the like). A dependency
+    for some thirty lines of script; its canvas and audio fingerprints change with browser updates, which would end
+    remembered sign-ins every few weeks.</li>
+  <li class="rejected">Rejected: storing the <strong>values</strong>, or a <strong>plain hash</strong> of them. The first
+    is what was asked against; the second can be reversed by trying all combinations (above).</li>
+  <li class="rejected">Rejected: <strong>signing the device value</strong> with the browser key
+    (<code>challenge:id:device</code>). The thief holds the key and picks the value; TLS already protects it in
+    transit. It added nothing (review L10).</li>
+  <li class="rejected">Rejected: <strong>trusting the first device value</strong> of a remembered sign-in made before
+    this change. A thief resuming first would pin their own machine, and the victim would get the mail. Deleting those
+    rows costs one sign-in each.</li>
+  <li class="rejected">Rejected for now: <strong>known networks</strong> as a hint. Shared NAT, VPNs and café Wi-Fi
+    make "same network" say little about "same person"; the device check covers the stolen profile better.</li>
+</ul>
+
+<h3>Decided (2026-12-12)</h3>
+<ul>
+  <li><strong>One hash</strong> over all properties, not one per property. Per-property hashes would allow "one
+    property may change" and an audit line naming what changed, at five times the storage and with a tolerance rule
+    to define. Revisit only if natural breaks turn out too frequent.</li>
+  <li><strong>The time zone is in.</strong> It breaks on every trip, but it is also the property an attacker's machine
+    most often gets wrong.</li>
+  <li><strong>The user is mailed on a mismatch</strong> (above), not only audited.</li>
+  <li><strong>Fewer mail codes on a known browser</strong> is not part of this: a separate proposal, once this one is
+    in.</li>
+</ul>
+
+<h3>Review (Fable, 2026-12-12)</h3>
+<ul>
+  <li>Adopted: no trust-on-first-use, rows deleted and the column not null (H1); the graphics card normalised (H2);
+    Brave's randomised values left out (H3); the goal narrowed to the resume (M4); a fresh key per "Remember me" and
+    the mail's advice for passkey-only users (M5); the row id in the HMAC and a constant-time compare (M6);
+    <code>device</code> never logged (M7); the memory class dropped (M8); the split's missing specs and docs (M9); the
+    check order; the signed device value dropped (L10); tzdata renames (L11); the legal note (L12); the 30 days' cost
+    (L13).</li>
+  <li>Kept, as found sound: a mismatch only tightens; one attempt ends the row, so the mail cannot be flooded; the mail
+    carries no values, hashes or address; SHA-256 then a keyed HMAC; a key-encryption-key change is harmless (the
+    cookie no longer opens, so old hashes are never compared); no path resumes without the device check.</li>
+  <li>The browser behaviour behind H2 and H3 was from memory: the property list is verified in real browsers first.</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<ul>
+  <li>None. The split is in <a href="changes.html"><code>changes.html</code></a>.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>
