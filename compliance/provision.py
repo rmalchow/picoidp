@@ -183,7 +183,9 @@ def main():
             "confidential": True, "grant_types": ["authorization_code", "refresh_token"],
             "redirect_uris": [f"{base}/callback"],
             "post_logout_redirect_uris": [f"{base}/post_logout_redirect"],
-            "implicit_consent": True})
+            "implicit_consent": True,
+            # OpenID Connect Core knows no PKCE and the plans never send it (oidc-conformance).
+            "require_pkce": False})
         admin.api("POST", f"/api/clients/{c['id']}/principals", {"principal_id": ROOT})
         clients[key] = {"id": f"conformance-{key}", "secret": c["secret"]}
 
