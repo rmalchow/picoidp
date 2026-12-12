@@ -262,3 +262,9 @@ The top bar shows your picture and name. Its menu offers **My profile**, a light
 carries over to My profile), and **Sign out**. Sign out ends the administration only and shows the
 sign-in page; My profile and your other applications stay signed in. Entering the admin app again is
 a new sign-in.
+
+Beside it, the language menu shows the app's language in its own name (**English**, **Deutsch**).
+The admin app starts in the language the sign-in pages would use for you; choosing another switches it
+at once and makes it your language, which My profile and your emails then use too. Protocol terms
+(client, scope, claim, redirect URI) and the permission names (`read`, `write`, …) stay English in
+German; the audit log's details show field names and values as recorded.

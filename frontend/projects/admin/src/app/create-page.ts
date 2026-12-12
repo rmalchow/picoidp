@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type Created, type Kind, type ListObj } from './admin-api';
 import { Chip } from './chip';
+import { type Key, T, t } from './i18n';
 import { Notices } from './notices';
 import { Picker } from './picker';
 import { KIND_ICON, PLURAL, TITLE, can, displayName } from './rules';
@@ -13,11 +14,12 @@ import { TreeStore } from './tree-store';
 /** One field of the create form: text, an email, or a toggle. */
 export interface CreateField {
   key: string;
-  label: string;
+  /** A catalog key, as every text of the field. */
+  label: Key;
   type?: 'email' | 'toggle';
   required?: boolean;
   /** A toggle's text, beside the switch; its label stays above, as for every field. */
-  hint?: string;
+  hint?: Key;
 }
 
 /**
@@ -26,21 +28,21 @@ export interface CreateField {
  */
 export const CREATE_FIELDS: Record<Kind, readonly CreateField[]> = {
   user: [
-    { key: 'email', label: 'Email', type: 'email', required: true },
-    { key: 'username', label: 'Username', required: true },
-    { key: 'display_name', label: 'Display name' },
-    { key: 'given_name', label: 'Given name' },
-    { key: 'family_name', label: 'Family name' },
+    { key: 'email', label: 'field.email', type: 'email', required: true },
+    { key: 'username', label: 'field.username', required: true },
+    { key: 'display_name', label: 'field.display_name' },
+    { key: 'given_name', label: 'field.given_name' },
+    { key: 'family_name', label: 'field.family_name' },
   ],
   group: [
-    { key: 'name', label: 'Name', required: true },
-    { key: 'description', label: 'Description' },
+    { key: 'name', label: 'common.name', required: true },
+    { key: 'description', label: 'common.description' },
   ],
-  folder: [{ key: 'name', label: 'Name', required: true }],
+  folder: [{ key: 'name', label: 'common.name', required: true }],
   client: [
-    { key: 'client_id', label: 'Client id', required: true },
-    { key: 'display_name', label: 'Display name' },
-    { key: 'confidential', label: 'Confidential', type: 'toggle', hint: 'Has a secret. Cannot be changed later.' },
+    { key: 'client_id', label: 'field.client_id', required: true },
+    { key: 'display_name', label: 'field.display_name' },
+    { key: 'confidential', label: 'field.confidential', type: 'toggle', hint: 'create.confidential_hint' },
   ],
 };
 
@@ -67,9 +69,9 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
     const x = v[f.key];
     if (f.type === 'toggle') body[f.key] = !!x;
     else {
-      const t = String(x ?? '').trim();
-      if (f.required && !t) return { missing: f };
-      body[f.key] = t;
+      const s = String(x ?? '').trim();
+      if (f.required && !s) return { missing: f };
+      body[f.key] = s;
     }
   }
   return { body };
@@ -83,36 +85,36 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
  */
 @Component({
   selector: 'idp-create-page',
-  imports: [Chip, Icon, PageHead, Picker, RouterLink, SecretBox, Toggle],
+  imports: [Chip, Icon, PageHead, Picker, RouterLink, SecretBox, T, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <nav class="adm-crumbs" aria-label="Location">
-        <span>Directory</span><idp-icon class="sep" name="chevron-right" />
+      <nav class="adm-crumbs" [attr.aria-label]="'create.location' | t">
+        <span>{{ 'common.directory' | t }}</span><idp-icon class="sep" name="chevron-right" />
         <a [routerLink]="['/', plural()]">{{ title() }}</a><idp-icon class="sep" name="chevron-right" />
-        <span aria-current="page">New</span>
+        <span aria-current="page">{{ 'create.new' | t }}</span>
       </nav>
-      <div class="page-title"><span class="big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>New {{ kind() }}</h1></div>
+      <div class="page-title"><span class="big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>{{ heading() | t }}</h1></div>
     </idp-page-head>
     <div class="kit-stack">
       @if (secret(); as s) {
         <section class="kit-section">
-          <h2>Client {{ s.obj.name }} created</h2>
-          <idp-secret-box [secret]="s.secret" doneLabel="Continue" (done)="open(s.obj)" />
+          <h2>{{ 'create.client_created' | t: { name: s.obj.name } }}</h2>
+          <idp-secret-box [secret]="s.secret" [doneLabel]="'create.continue' | t" (done)="open(s.obj)" />
         </section>
       } @else {
         <section class="card flush" [class.off]="!folder()">
           <div class="folder">
-            <span class="col-label" id="create-folder">Folder<span class="req" aria-hidden="true">*</span></span>
+            <span class="col-label" id="create-folder">{{ 'kind.folder' | t }}<span class="req" aria-hidden="true">*</span></span>
             <div class="folder-pick" aria-labelledby="create-folder">
               @if (folder(); as f) {
                 <div class="picked">
                   <idp-chip [obj]="f" size="inline" [link]="false" />
-                  <button type="button" class="icon-btn" aria-label="Select another folder" title="Select another folder" (click)="folder.set(null)"><idp-icon name="x" /></button>
+                  <button type="button" class="icon-btn" [attr.aria-label]="'create.select_other' | t" [title]="'create.select_other' | t" (click)="folder.set(null)"><idp-icon name="x" /></button>
                 </div>
               } @else {
-                <idp-picker label="Select folder" placeholder="Select folder…" [kinds]="['folder']" need="create"
-                  refusal="You may not create objects here" emptyText="There is no folder you may create in." (picked)="folder.set($event)" />
+                <idp-picker [label]="'create.select_folder' | t" [placeholder]="'create.select_folder_ph' | t" [kinds]="['folder']" need="create"
+                  [refusal]="'create.refusal' | t" [emptyText]="'create.no_folder' | t" (picked)="folder.set($event)" />
               }
               @if (folderError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
             </div>
@@ -121,26 +123,26 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
             @for (f of fields(); track f.key) {
               <div class="field" [class.row-start]="f.key === 'given_name'">
                 @if (f.type === 'toggle') {
-                  <span class="col-label" [id]="'new-' + f.key">{{ f.label }}</span>
-                  <div class="toggle-line"><idp-toggle [checked]="!!v()[f.key]" [disabled]="!folder()" [label]="f.label" (changed)="set(f.key, $event)">{{ f.hint }}</idp-toggle></div>
+                  <span class="col-label" [id]="'new-' + f.key">{{ f.label | t }}</span>
+                  <div class="toggle-line"><idp-toggle [checked]="!!v()[f.key]" [disabled]="!folder()" [label]="f.label | t" (changed)="set(f.key, $event)">{{ f.hint ? (f.hint | t) : '' }}</idp-toggle></div>
                 } @else {
-                  <label class="col-label" [for]="'new-' + f.key">{{ f.label }}@if (f.required) {<span class="req" aria-hidden="true">*</span>}</label>
+                  <label class="col-label" [for]="'new-' + f.key">{{ f.label | t }}@if (f.required) {<span class="req" aria-hidden="true">*</span>}</label>
                   <input [id]="'new-' + f.key" [type]="f.type === 'email' ? 'email' : 'text'" [disabled]="!folder()" [value]="v()[f.key] ?? ''"
                     [attr.aria-invalid]="field() === f.key ? true : null" (input)="set(f.key, value($event))" />
                 }
               </div>
             }
-            <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Create</button>
+            <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">{{ 'common.create' | t }}</button>
           </form>
           <div class="foot">
             @if (kind() === 'user') {
-              <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">Email the new user where to sign in</idp-toggle>
+              <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">{{ 'create.send_link' | t }}</idp-toggle>
             }
             <span class="grow"></span>
             <div class="form-foot">
               @if (error(); as e) { <p class="kit-field-error" role="alert">{{ e }}</p> }
-              <button type="button" class="ghost" (click)="leave()">Cancel</button>
-              <button type="button" class="primary" [disabled]="busy() || !ready()" (click)="create()"><idp-icon name="plus" /> Create</button>
+              <button type="button" class="ghost" (click)="leave()">{{ 'common.cancel' | t }}</button>
+              <button type="button" class="primary" [disabled]="busy() || !ready()" (click)="create()"><idp-icon name="plus" /> {{ 'common.create' | t }}</button>
             </div>
           </div>
         </section>
@@ -187,6 +189,7 @@ export class CreatePage {
   protected readonly fields = computed(() => CREATE_FIELDS[this.kind()]);
   protected readonly plural = computed(() => PLURAL[this.kind()]);
   protected readonly title = computed(() => TITLE[this.kind()]);
+  protected readonly heading = computed(() => `create.title_${this.kind()}` as Key);
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);
   /** Fields typed into: an email no longer overwrites them with its guess. */
   private readonly touched = new Set<string>();
@@ -208,7 +211,7 @@ export class CreatePage {
         this.api.object(id).then(
           (f) => {
             if (f.kind === 'folder' && can(f, 'create')) this.folder.set(f);
-            else this.folderError.set(`You may not create objects in ${displayName(f)}.`);
+            else this.folderError.set(t('create.not_in', { name: displayName(f) }));
           },
           (err) => this.folderError.set(apiError(err).message),
         );
@@ -241,7 +244,7 @@ export class CreatePage {
     if (!f || this.busy() || !this.ready()) return;
     const b = bodyOf(this.kind(), this.v());
     if ('missing' in b) {
-      this.error.set(`${b.missing.label} is required.`);
+      this.error.set(t('attr.required', { label: t(b.missing.label) }));
       this.field.set(b.missing.key);
       return;
     }
@@ -271,7 +274,7 @@ export class CreatePage {
     if (can(obj, 'read')) {
       void this.router.navigate(['/objects', obj.id, 'attributes']);
     } else {
-      this.notices.carry(`Created ${obj.name}. You cannot see it: ask an administrator of ${displayName(this.folder()!)} for access.`);
+      this.notices.carry(t('create.created_unseen', { name: obj.name, folder: displayName(this.folder()!) }));
       void this.router.navigate(['/', this.plural()]);
     }
   }
@@ -279,12 +282,12 @@ export class CreatePage {
   /** The sign-in mail for a new user ("Send sign-in"), when the caller may send it; what to tell about it. */
   private async link(c: Created): Promise<string> {
     if (c.kind !== 'user') return '';
-    if (!can(c, 'credentials')) return `Ask an administrator with credentials on ${c.name} to send the sign-in mail.`;
+    if (!can(c, 'credentials')) return t('create.ask_credentials', { name: c.name });
     try {
       await this.api.sendSignIn(c.id);
       return '';
     } catch (err) {
-      return `The sign-in mail to ${c.email} could not be sent: ${apiError(err).message}`;
+      return t('create.mail_failed', { email: c.email, error: apiError(err).message });
     }
   }
 

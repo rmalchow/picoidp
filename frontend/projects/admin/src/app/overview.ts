@@ -6,21 +6,23 @@ import { AdminApi, type Kind } from './admin-api';
 import { AuditList } from './audit-list';
 import { Chip } from './chip';
 import { StatsCard } from './stats-card';
+import { type Key, T } from './i18n';
 import { administers, holdsWholeDirectory, rootFolder, scopeSentence } from './rules';
 
 interface Tile {
   kind: Kind;
-  label: string;
+  one: Key;
+  many: Key;
   icon: IconName;
   link: string;
   params: Record<string, string>;
 }
 
 const TILES: readonly Tile[] = [
-  { kind: 'user', label: 'Users', icon: 'user', link: '/users', params: {} },
-  { kind: 'group', label: 'Groups', icon: 'users', link: '/groups', params: {} },
-  { kind: 'client', label: 'Clients', icon: 'app', link: '/clients', params: {} },
-  { kind: 'folder', label: 'Folders', icon: 'folder', link: '/folders', params: {} },
+  { kind: 'user', one: 'kind.user', many: 'title.user', icon: 'user', link: '/users', params: {} },
+  { kind: 'group', one: 'kind.group', many: 'title.group', icon: 'users', link: '/groups', params: {} },
+  { kind: 'client', one: 'kind.client', many: 'title.client', icon: 'app', link: '/clients', params: {} },
+  { kind: 'folder', one: 'kind.folder', many: 'title.folder', icon: 'folder', link: '/folders', params: {} },
 ];
 
 /**
@@ -30,18 +32,18 @@ const TILES: readonly Tile[] = [
  */
 @Component({
   selector: 'idp-overview',
-  imports: [AppTiles, AuditList, Chip, Icon, PageHead, RouterLink, StatsCard],
+  imports: [AppTiles, AuditList, Chip, Icon, PageHead, RouterLink, StatsCard, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="layout" /></span><h1>Overview</h1></div>
+      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="layout" /></span><h1>{{ 'nav.overview' | t }}</h1></div>
       @if (api.session(); as s) {
         <p class="page-sub">
-          Signed in as <strong>{{ s.user.username }}</strong>
-          @if (s.roots.length === 0) { — there is nothing this account may administer. }
-          @else if (full()) { — you administer the whole directory. }
-          @else if (!admin()) { — you may look at {{ seesAll() ? 'the whole directory' : 'part of the directory' }}, without changing anything. }
-          @else { — you administer part of the directory. }
+          {{ 'overview.signed_in_as' | t }} <strong>{{ s.user.username }}</strong>
+          @if (s.roots.length === 0) { {{ 'overview.sub_nothing' | t }} }
+          @else if (full()) { {{ 'overview.sub_full' | t }} }
+          @else if (!admin()) { {{ (seesAll() ? 'overview.sub_look_whole' : 'overview.sub_look_part') | t }} }
+          @else { {{ 'overview.sub_part' | t }} }
         </p>
       }
     </idp-page-head>
@@ -49,20 +51,20 @@ const TILES: readonly Tile[] = [
       @if (s.roots.length === 0) {
         <div class="card empty">
           <span class="big-ico k-folder"><idp-icon name="lock" /></span>
-          <p>There is nothing this account may administer. Ask an administrator for access to a folder, group or user.</p>
-          <a class="button" [href]="s.profile_url"><idp-icon name="user" /> My profile</a>
+          <p>{{ 'overview.nothing' | t }}</p>
+          <a class="button" [href]="s.profile_url"><idp-icon name="user" /> {{ 'overview.my_profile' | t }}</a>
         </div>
       } @else {
         <div class="kit-stack">
           @if (waiting(); as n) {
             <section class="card pending">
               <span class="big-ico plain" aria-hidden="true"><idp-icon name="inbox" /></span>
-              <h2>{{ n }} pending {{ n === 1 ? 'approval' : 'approvals' }}</h2>
-              <a routerLink="/approvals" class="button">Review <idp-icon name="arrow-right" /></a>
+              <h2>{{ 'overview.pending' | t: { n: n } }}</h2>
+              <a routerLink="/approvals" class="button">{{ 'overview.review' | t }} <idp-icon name="arrow-right" /></a>
             </section>
           }
           <section class="card flush">
-            <div class="kit-section-head"><h2>Your scope</h2></div>
+            <div class="kit-section-head"><h2>{{ 'overview.scope' | t }}</h2></div>
             <ul class="rows scope">
               @for (r of s.roots; track r.id) {
                 <li class="row">
@@ -82,7 +84,7 @@ const TILES: readonly Tile[] = [
               <a class="tile" [class]="'tile k-' + t.kind" [routerLink]="t.link" [queryParams]="t.params">
                 <span class="big-ico"><idp-icon [name]="t.icon" /></span>
                 <span class="n">{{ counts()[t.kind] ?? '–' }}</span>
-                <span class="l">{{ counts()[t.kind] === 1 ? t.label.slice(0, -1) : t.label }}</span>
+                <span class="l">{{ (counts()[t.kind] === 1 ? t.one : t.many) | t }}</span>
               </a>
             }
           </div>
@@ -90,8 +92,8 @@ const TILES: readonly Tile[] = [
             <idp-stats-card />
             <section class="card flush">
               <div class="kit-section-head">
-                <h2>Recent activity</h2>
-                <a routerLink="/audit" class="button ghost">Open audit log <idp-icon name="arrow-right" /></a>
+                <h2>{{ 'overview.recent' | t }}</h2>
+                <a routerLink="/audit" class="button ghost">{{ 'overview.open_audit' | t }} <idp-icon name="arrow-right" /></a>
               </div>
               <idp-audit-list [limit]="8" [paged]="false" />
             </section>
@@ -100,7 +102,7 @@ const TILES: readonly Tile[] = [
       }
     }
     @if (apps().length) {
-      <idp-app-tiles class="apps-card" heading="My applications" [apps]="apps()" />
+      <idp-app-tiles class="apps-card" [heading]="'overview.apps' | t" [apps]="apps()" />
     }
   `,
   styles: `

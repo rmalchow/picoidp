@@ -66,6 +66,20 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 	})
 }
 
+// patchAdminSession is PATCH /api/session: the caller's language chosen in the admin app, {"locale":
+// "de"}, stored as the user's and as this host's pick (i18n-admin design.md Decision 2); 204.
+func (h *handler) patchAdminSession(w http.ResponseWriter, r *http.Request, a adm) {
+	var in struct {
+		Locale string `json:"locale"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if h.setLocale(w, r, a.id(), in.Locale) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (h *handler) getObject(w http.ResponseWriter, r *http.Request, a adm) {
 	obj, _, ok := h.target(w, r, a, "id")
 	if !ok {

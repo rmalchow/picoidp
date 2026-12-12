@@ -68,7 +68,9 @@ admin session and the admin app's session at once by posting to `/admin/logout` 
 origin, in both layouts, and land on the sign-in page. Until the
 user picks a theme the app SHALL follow the system's; a link to the profile app SHALL carry the picked
 theme, and a theme carried by a link from the profile app SHALL be adopted and kept. The menu SHALL be
-operable by keyboard and SHALL close on Escape and on a click outside it.
+operable by keyboard and SHALL close on Escape and on a click outside it. Before that button the top bar SHALL show the
+language menu (platform, App languages), storing a choice through `PATCH /api/session` on the app's own
+origin.
 
 #### Scenario: Session ended elsewhere
 - **WHEN** alice ends her session for the admin app in My profile while the admin app is open on `/admin/objects/{id}/access`, and then reloads that view
@@ -101,6 +103,10 @@ operable by keyboard and SHALL close on Escape and on a click outside it.
 #### Scenario: Entry without a session
 - **WHEN** the admin app is sent to `/admin/login`, comes back, and its next read is again answered with 401 within 15 seconds
 - **THEN** the browser stays on the page, which says that the administration could not be entered
+
+#### Scenario: Language chosen in the admin app
+- **WHEN** alice chooses "Deutsch" in the admin app's language menu on the admin host
+- **THEN** the app turns German without a reload and `PATCH /api/session` on the admin host carries `{"locale":"de"}`
 
 ### Requirement: Directory browser
 The app SHALL offer a sidebar with Overview, Approvals (the Pending approvals page) only when offered, Users, Groups, Clients and Folders and, under the heading

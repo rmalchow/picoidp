@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { AppLogo, BrandLockup, BrandMark } from '@idp/kit';
+import { T, t } from './i18n';
 import { type AppliedTheme, fontStack, isHex } from './login-theme';
 
 /** The client band of a client's preview: the client's stored display name and logo URL. */
@@ -22,10 +23,10 @@ export interface PreviewBand {
 @Component({
   selector: 'idp-theme-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppLogo, BrandLockup, BrandMark],
+  imports: [AppLogo, BrandLockup, BrandMark, T],
   template: `
     <figure>
-      <div class="frame" role="img" aria-label="Preview of the sign-in page" [style.font-family]="font()" [style.--accent]="theme().accent"
+      <div class="frame" role="img" [attr.aria-label]="'preview.aria' | t" [style.font-family]="font()" [style.--accent]="theme().accent"
         [style.--accent-on]="shades()?.on" [style.--accent-text]="shades()?.text">
         <div class="tab"><span class="dot" aria-hidden="true"></span><span class="title">{{ title() }}</span></div>
         <div class="page" [class.backdrop]="!!theme().background" [style.background-image]="bg()">
@@ -46,11 +47,11 @@ export interface PreviewBand {
             <p class="heading">{{ theme().heading }}</p>
             @if (theme().message) { <p class="message">{{ theme().message }}</p> }
             <span class="field" aria-hidden="true"></span>
-            <span class="button">Sign in</span>
+            <span class="button">{{ 'preview.sign_in' | t }}</span>
           </div>
         </div>
       </div>
-      <figcaption class="muted">Light colour scheme. In dark mode the background is darkened.</figcaption>
+      <figcaption class="muted">{{ 'preview.caption' | t }}</figcaption>
     </figure>
   `,
   styles: `
@@ -98,8 +99,8 @@ export class ThemePreview {
   protected readonly shades = computed(() => accentShades(this.theme().accent));
   /** The page's font stack, the theme's font at its head, as /static/fonts/fonts.css gives the sign-in page (theme-fonts). */
   protected readonly font = computed(() => fontStack(this.theme().font));
-  /** The tab title /login has: "Sign in · <wordmark>". */
-  protected readonly title = computed(() => `Sign in · ${this.theme().wordmark}`);
+  /** The tab title /login has: "Sign in · <wordmark>", in the current language. */
+  protected readonly title = computed(() => t('preview.title', { wordmark: this.theme().wordmark }));
   protected readonly bg = computed(() => {
     const b = this.theme().background;
     return b ? `url("${b.url}")` : null;

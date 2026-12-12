@@ -4,20 +4,21 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { Brand, Icon, type IconName } from '@idp/kit';
 import { filter, map } from 'rxjs';
 import { AdminApi, type Kind } from './admin-api';
-import { KIND_ICON, PLURAL, TITLE } from './rules';
+import { type Key, T } from './i18n';
+import { KIND_ICON, PLURAL } from './rules';
 
 type Section = 'overview' | 'approvals' | 'users' | 'groups' | 'clients' | 'folders' | 'audit' | 'settings';
 
 interface Item {
   id: Section;
-  label: string;
+  label: Key;
   icon: IconName;
   link: string;
   kind?: Kind;
 }
 
 const DIRECTORY: readonly Item[] = (['user', 'group', 'client', 'folder'] as const).map((kind) => ({
-  id: PLURAL[kind] as Section, label: TITLE[kind], icon: KIND_ICON[kind], link: '/' + PLURAL[kind], kind,
+  id: PLURAL[kind] as Section, label: `title.${kind}` as const, icon: KIND_ICON[kind], link: '/' + PLURAL[kind], kind,
 }));
 
 /** The section a URL belongs to: by its first segment, an object page by the object's kind. */
@@ -44,40 +45,40 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
 /** The sidebar (design Decision 1): Overview, Pending approvals for an approver, the directory's sections, and the audit log and Settings when offered. */
 @Component({
   selector: 'idp-sidebar',
-  imports: [Brand, Icon, RouterLink],
+  imports: [Brand, Icon, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="drawer-head">
       <span class="brand" role="img" [attr.aria-label]="api.session()?.brand?.wordmark || 'PicoIDP'"><idp-brand [brand]="api.session()?.brand ?? null" /></span>
-      <button type="button" class="icon-btn" aria-label="Close sections" title="Close" (click)="close.emit()"><idp-icon name="x" /></button>
+      <button type="button" class="icon-btn" [attr.aria-label]="'nav.close_sections' | t" [title]="'common.close' | t" (click)="close.emit()"><idp-icon name="x" /></button>
     </div>
-    <nav aria-label="Sections">
+    <nav [attr.aria-label]="'shell.sections' | t">
       <a routerLink="/" [class.on]="active() === 'overview'" [attr.aria-current]="active() === 'overview' ? 'page' : null">
-        <idp-icon name="layout" /> Overview
+        <idp-icon name="layout" /> {{ 'nav.overview' | t }}
       </a>
       @if (api.pending()?.approver) {
         <a routerLink="/approvals" [class.on]="active() === 'approvals'" [attr.aria-current]="active() === 'approvals' ? 'page' : null">
-          <idp-icon name="inbox" /> Approvals
-          @if (waiting(); as n) { <span class="count" [attr.aria-label]="n + ' waiting'">{{ n }}</span> }
+          <idp-icon name="inbox" /> {{ 'nav.approvals' | t }}
+          @if (waiting(); as n) { <span class="count" [attr.aria-label]="'nav.waiting' | t: { n: n }">{{ n }}</span> }
         </a>
       }
-      <p class="label">Directory</p>
+      <p class="label">{{ 'common.directory' | t }}</p>
       @for (i of directory; track i.id) {
         <a [routerLink]="i.link" [class]="'k-' + i.kind" [class.on]="active() === i.id" [attr.aria-current]="active() === i.id ? 'page' : null">
-          <idp-icon [name]="i.icon" /> {{ i.label }}
+          <idp-icon [name]="i.icon" /> {{ i.label | t }}
         </a>
       }
       @if (audit() || settings()) {
-        <p class="label">Administration</p>
+        <p class="label">{{ 'shell.administration' | t }}</p>
       }
       @if (audit()) {
         <a routerLink="/audit" [class.on]="active() === 'audit'" [attr.aria-current]="active() === 'audit' ? 'page' : null">
-          <idp-icon name="history" /> Audit log
+          <idp-icon name="history" /> {{ 'nav.audit' | t }}
         </a>
       }
       @if (settings()) {
         <a routerLink="/settings" [class.on]="active() === 'settings'" [attr.aria-current]="active() === 'settings' ? 'page' : null">
-          <idp-icon name="cog" /> Settings
+          <idp-icon name="cog" /> {{ 'nav.settings' | t }}
         </a>
       }
     </nav>

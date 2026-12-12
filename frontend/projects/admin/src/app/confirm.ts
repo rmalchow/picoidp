@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, inject, input, output, signal } from '@angular/core';
 import { Icon, type IconName } from '@idp/kit';
+import { T } from './i18n';
 
 /**
  * A destructive action asking inline (design Decision 2): the button turns into the question with
@@ -8,15 +9,15 @@ import { Icon, type IconName } from '@idp/kit';
  */
 @Component({
   selector: 'idp-confirm',
-  imports: [Icon],
+  imports: [Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.asking]': 'asking()' },
   template: `
     @if (asking()) {
       <span class="ask" role="group" [attr.aria-label]="question()" (keydown.escape)="cancel()">
         <span class="q">{{ question() }}</span>
-        <button type="button" class="danger" [disabled]="busy()" (click)="asking.set(false); confirmed.emit()">{{ confirmLabel() }}</button>
-        <button type="button" class="ghost cancel" [disabled]="busy()" (click)="cancel()">Cancel</button>
+        <button type="button" class="danger" [disabled]="busy()" (click)="asking.set(false); confirmed.emit()">{{ confirmLabel() || ('confirm.confirm' | t) }}</button>
+        <button type="button" class="ghost cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | t }}</button>
       </span>
     } @else if (iconOnly()) {
       <button type="button" class="icon-btn" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="label()" [title]="label()" (click)="ask()">
@@ -42,7 +43,8 @@ export class Confirm {
   readonly danger = input(true);
   readonly busy = input(false);
   readonly iconOnly = input(false);
-  readonly confirmLabel = input('Confirm');
+  /** The confirming button's text; "Confirm" when unset. */
+  readonly confirmLabel = input('');
   /** The trigger's accessible name when its label alone does not say what it acts on ("Remove logo"). */
   readonly name = input('');
   readonly confirmed = output<void>();

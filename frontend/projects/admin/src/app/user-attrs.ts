@@ -4,7 +4,9 @@ import { Avatar, Icon } from '@idp/kit';
 import { AdminApi, type DirObject, type UserObj } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Confirm } from './confirm';
+import type { Field } from './attr-form';
 import { USER_FIELDS } from './fields';
+import { T, t } from './i18n';
 import { Action, Notices } from './notices';
 import { Relations } from './relations';
 import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
@@ -12,69 +14,69 @@ import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
 /** A user's Attributes (design Decision 8): identity and account fields (Approve… in their header while awaiting approval), the Sign-in section (email state, password, second factors, Send sign-in; admin-credential-actions), memberships. */
 @Component({
   selector: 'idp-user-attrs',
-  imports: [AttrForm, Avatar, Confirm, DatePipe, Icon, Relations],
+  imports: [AttrForm, Avatar, Confirm, DatePipe, Icon, Relations, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
     <section class="kit-section">
-      <idp-attr-form #form title="User" [obj]="obj()" [fields]="fields()" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)">
+      <idp-attr-form #form [title]="'kind.user' | t" [obj]="obj()" [fields]="fields()" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)">
         @if (obj().approved_at === null) {
-          <button type="button" class="primary" (click)="approve.emit()"><idp-icon name="check" /> Approve…</button>
+          <button type="button" class="primary" (click)="approve.emit()"><idp-icon name="check" /> {{ 'user.approve' | t }}</button>
         }
         <div lead class="picture">
-          <idp-avatar class="avatar" [name]="obj().display_name || obj().name" [src]="obj().avatar_url" [alt]="'Picture of ' + obj().name" />
+          <idp-avatar class="avatar" [name]="obj().display_name || obj().name" [src]="obj().avatar_url" [alt]="'user.picture_of' | t: { name: obj().name }" />
           @if (obj().avatar_url && form.editing()) {
-            <idp-confirm label="Remove picture" icon="delete" [busy]="busy()" [question]="'Remove the picture of ' + obj().name + '?'" (confirmed)="removeAvatar()" />
+            <idp-confirm [label]="'user.remove_picture' | t" icon="delete" [busy]="busy()" [question]="'user.remove_picture_q' | t: { name: obj().name }" (confirmed)="removeAvatar()" />
           }
         </div>
       </idp-attr-form>
     </section>
     <section class="kit-section">
-      <div class="kit-section-head"><h2>Sign-in</h2></div>
+      <div class="kit-section-head"><h2>{{ 'user.signin' | t }}</h2></div>
       @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
       <ul class="signin">
         <li>
-          <span class="what">Last sign-in</span>
-          <span class="state">@if (obj().last_sign_in_at; as t) { <time [attr.datetime]="t">{{ localTime(t) }}</time> } @else { <em class="muted">never</em> }</span>
+          <span class="what">{{ 'user.last_signin' | t }}</span>
+          <span class="state">@if (obj().last_sign_in_at; as t) { <time [attr.datetime]="t">{{ localTime(t) }}</time> } @else { <em class="muted">{{ 'user.never' | t }}</em> }</span>
         </li>
         <li>
-          <span class="what">Email</span>
+          <span class="what">{{ 'field.email' | t }}</span>
           <span class="state">
             {{ obj().email }}
             @if (!obj().email_verified) {
               <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span>
-              @if (window(); as w) { <span class="muted">codes until {{ w | date: 'MM-dd' }}</span> }
+              @if (window(); as w) { <span class="muted">{{ 'user.codes_until' | t: { date: (w | date: 'MM-dd') ?? '' } }}</span> }
             }
           </span>
         </li>
         @if (obj().has_password !== undefined) {
           <li>
-            <span class="what">Password</span>
-            <span class="state">@if (obj().has_password) { <span class="pill ok">set</span> } @else { <em class="muted">none</em> }</span>
+            <span class="what">{{ 'user.password' | t }}</span>
+            <span class="state">@if (obj().has_password) { <span class="pill ok">{{ 'user.password_set' | t }}</span> } @else { <em class="muted">{{ 'user.no_password' | t }}</em> }</span>
             @if (obj().has_password && can(obj(), 'credentials') && !self()) {
-              <idp-confirm label="Delete password…" icon="delete" confirmLabel="Delete" [busy]="busy()" [question]="'Delete the password of ' + obj().name + '? Their sessions end and they are told by mail.'" (confirmed)="deletePassword()" />
+              <idp-confirm [label]="'user.delete_password' | t" icon="delete" [confirmLabel]="'common.delete' | t" [busy]="busy()" [question]="'user.delete_password_q' | t: { name: obj().name }" (confirmed)="deletePassword()" />
             }
           </li>
         }
         <li>
-          <span class="what">Second factors</span>
+          <span class="what">{{ 'user.second_factors' | t }}</span>
           <span class="state">
             @if (obj().second_factor) {
               @for (p of factorPills(obj()); track p) { <span class="pill ok">{{ p }}</span> }
               {{ factorWords(obj()) }}
             } @else {
-              <em class="muted">none</em>
+              <em class="muted">{{ 'user.no_factors' | t }}</em>
             }
           </span>
           @if (can(obj(), 'credentials') && obj().second_factor) {
-            <idp-confirm label="Remove…" icon="shield" confirmLabel="Remove" [busy]="busy()" [question]="'Remove all second factors of ' + obj().name + '? Their sessions end and they are told by mail.'" (confirmed)="removeMfa()" />
+            <idp-confirm [label]="'user.remove_mfa' | t" icon="shield" [confirmLabel]="'common.remove' | t" [busy]="busy()" [question]="'user.remove_mfa_q' | t: { name: obj().name }" (confirmed)="removeMfa()" />
           }
         </li>
         @if (can(obj(), 'credentials') && obj().has_password === false) {
           <li>
-            <span class="what">Send sign-in</span>
-            <span class="state muted">"Sign in at …", no code; reopens the 7-day window.</span>
-            <button type="button" [disabled]="busy()" (click)="sendSignIn()"><idp-icon name="key" /> Send</button>
+            <span class="what">{{ 'user.send_signin' | t }}</span>
+            <span class="state muted">{{ 'user.send_signin_hint' | t }}</span>
+            <button type="button" [disabled]="busy()" (click)="sendSignIn()"><idp-icon name="key" /> {{ 'user.send' | t }}</button>
           </li>
         }
       </ul>
@@ -109,7 +111,7 @@ export class UserAttrs {
   protected readonly fields = computed(() =>
     can(this.obj(), 'credentials') || this.api.session()?.user.id === this.obj().id
       ? USER_FIELDS
-      : USER_FIELDS.map((f) => (f.key === 'email' ? { ...f, readonly: true, hint: 'Changing the email needs credentials on the user.' } : f)),
+      : USER_FIELDS.map((f): Field => (f.key === 'email' ? { ...f, readonly: true, hint: 'user.email_needs_credentials' } : f)),
   );
   protected readonly can = can;
   protected readonly factorPills = factorPills;
@@ -129,19 +131,19 @@ export class UserAttrs {
   });
 
   protected sendSignIn(): Promise<void> {
-    return this.run(() => this.api.sendSignIn(this.obj().id), `A sign-in mail was sent to ${this.obj().email}.`);
+    return this.run(() => this.api.sendSignIn(this.obj().id), t('user.mail_sent', { email: this.obj().email }));
   }
 
   protected removeMfa(): Promise<void> {
-    return this.run(() => this.api.removeMfa(this.obj().id), `Removed the second factors of ${this.obj().name}.`);
+    return this.run(() => this.api.removeMfa(this.obj().id), t('user.mfa_removed', { name: this.obj().name }));
   }
 
   protected deletePassword(): Promise<void> {
-    return this.run(() => this.api.deletePassword(this.obj().id), `Deleted the password of ${this.obj().name}.`);
+    return this.run(() => this.api.deletePassword(this.obj().id), t('user.password_deleted', { name: this.obj().name }));
   }
 
   protected removeAvatar(): Promise<void> {
-    return this.run(() => this.api.removeAvatar(this.obj().id), `Removed the picture of ${this.obj().name}.`);
+    return this.run(() => this.api.removeAvatar(this.obj().id), t('user.picture_removed', { name: this.obj().name }));
   }
 
   private async run(fn: () => Promise<void>, done: string): Promise<void> {

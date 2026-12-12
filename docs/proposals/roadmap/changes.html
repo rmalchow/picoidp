@@ -131,8 +131,9 @@ i18n-sign-in ──▶ i18n-apps ──▶ i18n-languages
     <li>A <code>t</code> pipe and catalog loader in <code>kit</code>, with the language switched at runtime. My profile (6 components) first, then the admin app (35).</li>
     <li>A language choice in My profile, stored as <code>users.locale</code> through <code>PATCH /api/me</code>. The frontend CI check covers keys.</li>
   </ul></dd>
-  <dt>Specs</dt><dd>MODIFIED <code>profile</code>, <code>admin-ui</code></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>profile</code>, <code>admin-ui</code>, <code>admin-api</code> (<code>PATCH /api/session</code>), <code>authentication</code> (language of a user) · ADDED <code>platform</code> (App languages)</dd>
   <dt>Depends on</dt><dd>D1 (catalog format, <code>users.locale</code>)</dd>
+  <dt>Written</dt><dd>Done, as three changes: <code>language-menu</code> (the sign-in pages' row of language links became one <code>&lt;details&gt;</code> menu in the top bar, naming the current language in itself, so that eight languages fit and the apps can show the same control), <code>i18n-profile</code> (the kit's runtime catalog, the starting language written into <code>index.html</code> by the server, <code>PATCH /api/me</code> <code>locale</code>), <code>i18n-admin</code> (the admin app; a choice stored with <code>PATCH /api/session</code>, which the separate admin host serves); all in <code>openspec/changes/archive/2026-12-12-*</code></dd>
   <dt>Carries</dt><dd>Goal D (apps half); § D Angular; integration task D (frontend)</dd>
   <dt>Settles</dt><dd>none</dd>
 </dl>

@@ -7,6 +7,7 @@ import { AdminApi } from './admin-api';
 import { LiveSearch } from './live-search';
 import { Notices } from './notices';
 import { Reentry } from './reentry';
+import { T } from './i18n';
 import { holdsWholeDirectory, writesRootFolder } from './rules';
 import { Sidebar } from './sidebar';
 
@@ -14,12 +15,12 @@ import { Sidebar } from './sidebar';
 @Component({
   selector: 'idp-root',
   host: { '(document:click)': 'acted($event)' },
-  imports: [Footer, Icon, LiveSearch, RouterOutlet, Sidebar, TopBar],
+  imports: [Footer, Icon, LiveSearch, RouterOutlet, Sidebar, T, TopBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (ready() || reentry.failed()) {
-    <idp-top-bar href="/admin/" sub="Administration" [brand]="api.session()?.brand ?? null" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout">
-      <button leading type="button" class="icon-btn menu-btn" aria-label="Sections" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
+    <idp-top-bar href="/admin/" [sub]="'shell.administration' | t" [brand]="api.session()?.brand ?? null" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout" languageSave="/api/session">
+      <button leading type="button" class="icon-btn menu-btn" [attr.aria-label]="'shell.sections' | t" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
         <idp-icon name="menu" />
       </button>
       <idp-live-search role="search" />
@@ -27,14 +28,14 @@ import { Sidebar } from './sidebar';
     @if (reentry.failed()) {
       <p class="reentry" role="alert">
         <idp-icon name="lock" />
-        <span>The administration could not be entered: the sign-in came back without an administration session.
-          <a [href]="reentry.href">Try again</a>, or reload the page later.</span>
+        <span>{{ 'shell.reentry_failed' | t }}
+          <a [href]="reentry.href">{{ 'common.try_again' | t }}</a>{{ 'shell.reentry_failed_after' | t }}</span>
       </p>
     } @else if (reentry.needed()) {
       <p class="reentry" role="alert">
         <idp-icon name="lock" />
-        <span>Your administration session has ended. What you entered is still here:
-          <a [href]="reentry.href" target="_blank" rel="noopener">enter the administration again</a> in a new tab, then come back and save again.</span>
+        <span>{{ 'shell.reentry_needed' | t }}
+          <a [href]="reentry.href" target="_blank" rel="noopener">{{ 'shell.reentry_link' | t }}</a>{{ 'shell.reentry_needed_after' | t }}</span>
       </p>
     }
     <div class="shell" [class.drawer-open]="drawer()">
@@ -50,7 +51,7 @@ import { Sidebar } from './sidebar';
         <div class="toast">
           <idp-icon name="check" />
           <span>{{ n }}</span>
-          <button type="button" class="icon-btn" aria-label="Dismiss" title="Dismiss" (click)="notices.clear()"><idp-icon name="x" /></button>
+          <button type="button" class="icon-btn" [attr.aria-label]="'common.dismiss' | t" [title]="'common.dismiss' | t" (click)="notices.clear()"><idp-icon name="x" /></button>
         </div>
       }
     </div>

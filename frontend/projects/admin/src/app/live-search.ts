@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { Dismiss, Icon, SearchKey, apiError, debounced } from '@idp/kit';
 import { Chip } from './chip';
 import { AdminApi, type ListObj } from './admin-api';
+import { T } from './i18n';
 
 function narrowQuery() {
   if (typeof matchMedia !== 'function') return of(false);
@@ -22,19 +23,19 @@ export const SHOWN = 8;
  */
 @Component({
   selector: 'idp-live-search',
-  imports: [Chip, Icon, SearchKey],
+  imports: [Chip, Icon, SearchKey, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-search' },
   hostDirectives: [Dismiss],
   template: `
-    <label for="top-search" class="visually-hidden">Search</label>
+    <label for="top-search" class="visually-hidden">{{ 'common.search' | t }}</label>
     <idp-icon name="search" />
     <input
       idpSearchKey
       id="top-search"
       type="search"
       maxlength="100"
-      [placeholder]="narrow() ? 'Search…' : 'Search users, groups, clients…'"
+      [placeholder]="(narrow() ? 'search.placeholder_short' : 'search.placeholder') | t"
       autocomplete="off"
       role="combobox"
       aria-autocomplete="list"
@@ -48,7 +49,7 @@ export const SHOWN = 8;
     />
     <kbd class="kit-key" aria-hidden="true">/</kbd>
     @if (open()) {
-      <ul id="top-search-list" role="listbox" aria-label="Search results">
+      <ul id="top-search-list" role="listbox" [attr.aria-label]="'search.results' | t">
         @if (error(); as e) {
           <li class="note bad" role="alert">{{ e }}</li>
         }
@@ -65,7 +66,7 @@ export const SHOWN = 8;
             <idp-chip [obj]="o" [link]="false" />
           </li>
         } @empty {
-          @if (!searching() && !error()) { <li class="note muted">Nothing found.</li> }
+          @if (!searching() && !error()) { <li class="note muted">{{ 'search.nothing_found' | t }}</li> }
         }
         <li
           [id]="'top-search-opt-' + shown().length"
@@ -77,7 +78,7 @@ export const SHOWN = 8;
           (click)="all()"
           (mouseenter)="active.set(shown().length)"
         >
-          All results for “{{ q().trim() }}”
+          {{ 'search.all' | t: { q: q().trim() } }}
         </li>
       </ul>
     }

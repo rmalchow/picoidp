@@ -67,8 +67,8 @@ func (h *handler) plain(fn http.HandlerFunc) http.Handler {
 	})
 }
 
-// adminGate lets a request with an admin session through to the admin app and starts the entry
-// for any other. The admin cookie is SameSite=Strict, so a navigation that arrives from another
+// adminGate lets a request with an admin session through to the admin app, in the language appLang
+// decides for its user, and starts the entry for any other. The admin cookie is SameSite=Strict, so a navigation that arrives from another
 // site (a link in a mail, the base host of the separate layout after the callback) does not carry
 // it: such a request is answered by a page that loads the same address again from this origin,
 // which does (admin-session design.md Decision 3).
@@ -79,7 +79,8 @@ func (h *handler) adminGate(w http.ResponseWriter, r *http.Request) (string, str
 		return "", "", false
 	}
 	if u != nil {
-		return "", "", true
+		lang := h.appLang(w, r, u.user.Locale)
+		return lang, i18n.Dir(lang), true
 	}
 	if _, err := r.Cookie(adminCookie); err != nil && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		w.Header().Set("Cache-Control", "no-store")

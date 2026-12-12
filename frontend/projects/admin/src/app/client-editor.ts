@@ -6,6 +6,7 @@ import { Chip } from './chip';
 import { ClientLogo } from './client-logo';
 import { Confirm } from './confirm';
 import { CLIENT_FIELDS } from './fields';
+import { type Key, T, t } from './i18n';
 import { Action, Notices } from './notices';
 import { Picker } from './picker';
 import { can, displayName } from './rules';
@@ -22,26 +23,26 @@ import { SecretBox } from './secret-box';
  */
 @Component({
   selector: 'idp-client-editor',
-  imports: [AttrForm, Chip, ClientLogo, Confirm, Icon, Pager, Picker, SecretBox],
+  imports: [AttrForm, Chip, ClientLogo, Confirm, Icon, Pager, Picker, SecretBox, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
     <section class="kit-section">
-      <idp-attr-form title="Identity and protocol" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
+      <idp-attr-form [title]="'client.identity_protocol' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
     </section>
     <idp-client-logo [obj]="obj()" (changed)="changed.emit($event)" />
     <section class="card flush">
       <div class="kit-section-head">
-        <h2>Who may sign in</h2>
+        <h2>{{ 'client.who' | t }}</h2>
       </div>
       <div class="toolbar">
         <div class="kit-search search-field">
           <idp-icon name="search" />
-          <input type="search" maxlength="100" autocomplete="off" aria-label="Filter who may sign in" placeholder="Filter…" [value]="q()" (input)="type($event)" />
+          <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'client.filter_who' | t" [placeholder]="'client.filter' | t" [value]="q()" (input)="type($event)" />
         </div>
-        <select aria-label="Kind" (change)="setKind($event)">
-          <option value="" [selected]="!kind()">All kinds</option>
-          @for (k of kinds; track k) { <option [value]="k" [selected]="kind() === k">{{ kindLabel[k] }}</option> }
+        <select [attr.aria-label]="'client.kind' | t" (change)="setKind($event)">
+          <option value="" [selected]="!kind()">{{ 'client.all_kinds' | t }}</option>
+          @for (k of kinds; track k) { <option [value]="k" [selected]="kind() === k">{{ kindLabel[k] | t }}</option> }
         </select>
         <idp-pager [paging]="paging" />
       </div>
@@ -50,10 +51,10 @@ import { SecretBox } from './secret-box';
         @for (p of paging.items(); track p.row.principal_id) {
           <li class="row">
             <idp-chip [obj]="p.other" />
-            @if (p.row.principal_kind === 'folder') { <span class="below-tag" title="Users in this folder and below"><idp-icon name="corner-down-right" /> below</span> }
+            @if (p.row.principal_kind === 'folder') { <span class="below-tag" [title]="'client.below_title' | t"><idp-icon name="corner-down-right" /> {{ 'client.below' | t }}</span> }
             @if (can(obj(), 'write')) {
               <span class="row-actions">
-                <idp-confirm [iconOnly]="true" icon="x" label="Remove" confirmLabel="Remove" [busy]="busy()" [question]="question(p)" (confirmed)="remove(p)" />
+                <idp-confirm [iconOnly]="true" icon="x" [label]="'common.remove' | t" [confirmLabel]="'common.remove' | t" [busy]="busy()" [question]="question(p)" (confirmed)="remove(p)" />
               </span>
             }
           </li>
@@ -62,10 +63,10 @@ import { SecretBox } from './secret-box';
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
         <div class="empty small">
           @if (filtered()) {
-            <p>Nothing matches.</p>
+            <p>{{ 'client.nothing' | t }}</p>
           } @else {
             <span class="big-ico k-client"><idp-icon name="lock" /></span>
-            <p>Nobody may sign in to {{ obj().name }} yet.</p>
+            <p>{{ 'client.nobody' | t: { name: obj().name } }}</p>
           }
         </div>
       }
@@ -74,32 +75,32 @@ import { SecretBox } from './secret-box';
           @if (adding(); as p) {
             <div class="form-row"><idp-chip [obj]="p" [link]="false" /></div>
             <div class="form-foot">
-              <button type="button" class="ghost" (click)="adding.set(null)">Cancel</button>
-              <button type="button" class="primary" [disabled]="busy()" (click)="add(p)"><idp-icon name="check" /> Add</button>
+              <button type="button" class="ghost" (click)="adding.set(null)">{{ 'common.cancel' | t }}</button>
+              <button type="button" class="primary" [disabled]="busy()" (click)="add(p)"><idp-icon name="check" /> {{ 'common.add' | t }}</button>
             </div>
           } @else {
-            <idp-picker label="Add who may sign in: users, groups, folders" placeholder="Add…" [kinds]="['user', 'group', 'folder']" [listedIn]="{ principal_of: obj().id }" (picked)="adding.set($event)" />
+            <idp-picker [label]="'client.add_who' | t" [placeholder]="'attr.add_placeholder' | t" [kinds]="['user', 'group', 'folder']" [listedIn]="{ principal_of: obj().id }" (picked)="adding.set($event)" />
           }
         </div>
       }
       @if (paging.items().length) {
-        <div class="list-foot"><span>{{ paging.from() }}–{{ paging.to() }} of {{ paging.total() }}</span></div>
+        <div class="list-foot"><span>{{ 'common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
       }
-      <p class="muted foot">Members of these groups, users listed here, and users in listed folders (and below) may sign in. An empty list admits nobody.</p>
+      <p class="muted foot">{{ 'client.foot' | t }}</p>
     </section>
     @if (obj().confidential && can(obj(), 'credentials')) {
       <section class="kit-section">
         <div class="kit-section-head">
-          <h2>Secret</h2>
+          <h2>{{ 'client.secret' | t }}</h2>
           @if (!secret()) {
-            <idp-confirm label="Rotate secret" icon="refresh" [danger]="false" confirmLabel="Rotate" [busy]="busy()" question="Rotate the secret? The current secret stops working at once." (confirmed)="rotate()" />
+            <idp-confirm [label]="'client.rotate_secret' | t" icon="refresh" [danger]="false" [confirmLabel]="'client.rotate' | t" [busy]="busy()" [question]="'client.rotate_q' | t" (confirmed)="rotate()" />
           }
         </div>
         @if (secretError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
         @if (secret(); as s) {
-          <idp-secret-box [secret]="s" doneLabel="Close" (done)="secret.set(null)" />
+          <idp-secret-box [secret]="s" [doneLabel]="'common.close' | t" (done)="secret.set(null)" />
         } @else {
-          <p class="muted">Rotating replaces the secret at once and shows the new one a single time.</p>
+          <p class="muted">{{ 'client.rotate_hint' | t }}</p>
         }
       </section>
     }
@@ -127,7 +128,7 @@ export class ClientEditor {
   protected readonly q = signal('');
   protected readonly kind = signal<'' | PrincipalKind>('');
   protected readonly kinds: PrincipalKind[] = ['user', 'group', 'folder'];
-  protected readonly kindLabel: Record<PrincipalKind, string> = { user: 'Users', group: 'Groups', folder: 'Folders' };
+  protected readonly kindLabel: Record<PrincipalKind, Key> = { user: 'client.users', group: 'client.groups', folder: 'client.folders' };
   protected readonly filtered = computed(() => !!this.q().trim() || !!this.kind());
   private readonly id = computed(() => this.obj().id);
 
@@ -164,18 +165,18 @@ export class ClientEditor {
   }
 
   protected question(p: Resolved<ClientPrincipal>): string {
-    const q = `Remove ${p.row.principal_kind} ${displayName(p.other)}?`;
-    return !this.filtered() && this.paging.total() === 1 ? `${q} Nobody will be able to sign in to ${this.obj().name}.` : q;
+    const q = t(`client.remove_${p.row.principal_kind}` as Key, { name: displayName(p.other) });
+    return !this.filtered() && this.paging.total() === 1 ? t('client.remove_last', { question: q, client: this.obj().name }) : q;
   }
 
   protected add(p: ListObj): Promise<void> {
-    return this.change(() => this.api.addClientPrincipal(this.obj().id, p.id), `${displayName(p)} may now sign in to ${this.obj().name}.`, true);
+    return this.change(() => this.api.addClientPrincipal(this.obj().id, p.id), t('client.added', { name: displayName(p), client: this.obj().name }), true);
   }
 
   protected remove(p: Resolved<ClientPrincipal>): Promise<void> {
     return this.change(
       () => this.api.removeClientPrincipal(this.obj().id, p.row.principal_id),
-      `Removed ${displayName(p.other)} from who may sign in to ${this.obj().name}.`,
+      t('client.removed', { name: displayName(p.other), client: this.obj().name }),
       false,
     );
   }
@@ -194,7 +195,7 @@ export class ClientEditor {
     this.secretError.set(null);
     await this.action.run(async () => {
       this.secret.set(await this.api.rotateSecret(this.obj().id));
-      this.notices.say('Rotated the secret. Copy it now.');
+      this.notices.say(t('client.rotated'));
     }, (m) => this.secretError.set(m));
   }
 }

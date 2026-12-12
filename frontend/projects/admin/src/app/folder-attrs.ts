@@ -5,6 +5,7 @@ import { AdminApi, type DirObject, type FolderObj, type Kind, type ListObj } fro
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
 import { FOLDER_FIELDS } from './fields';
+import { type Key, T } from './i18n';
 import { KINDS, KIND_ICON, PLURAL, can } from './rules';
 
 /**
@@ -13,15 +14,15 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
  */
 @Component({
   selector: 'idp-folder-attrs',
-  imports: [AttrForm, Chip, Icon, Pager, RouterLink],
+  imports: [AttrForm, Chip, Icon, Pager, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'menu.set(false)' },
   template: `
     <section class="kit-section">
-      <idp-attr-form title="Folder" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
+      <idp-attr-form [title]="'kind.folder' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
     </section>
     <section class="card flush">
-      <div class="kit-section-head"><h2>Children</h2></div>
+      <div class="kit-section-head"><h2>{{ 'folder.children' | t }}</h2></div>
       <div class="toolbar"><idp-pager [paging]="paging" /></div>
       @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
       <ul class="rows">
@@ -32,19 +33,19 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
         <div class="empty small">
           <span class="big-ico k-folder"><idp-icon name="folder-open" /></span>
-          <p>This folder is empty.</p>
+          <p>{{ 'folder.empty' | t }}</p>
         </div>
       }
       @if (can(obj(), 'create')) {
         <div class="add-row new">
           <span class="pop">
             <button type="button" aria-haspopup="menu" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())">
-              <idp-icon name="plus" /> New <idp-icon class="caret" name="chevron-down" />
+              <idp-icon name="plus" /> {{ 'folder.new' | t }} <idp-icon class="caret" name="chevron-down" />
             </button>
             @if (menu()) {
-              <div class="pop-menu" role="menu" aria-label="New object in this folder">
+              <div class="pop-menu" role="menu" [attr.aria-label]="'folder.new_menu' | t">
                 @for (k of kinds; track k) {
-                  <a role="menuitem" [class]="'k-' + k" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }" (click)="menu.set(false)"><idp-icon [name]="icon[k]" /> {{ title[k] }}</a>
+                  <a role="menuitem" [class]="'k-' + k" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }" (click)="menu.set(false)"><idp-icon [name]="icon[k]" /> {{ title[k] | t }}</a>
                 }
               </div>
             }
@@ -52,7 +53,7 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
         </div>
       }
       @if (paging.items().length) {
-        <div class="list-foot"><span>{{ paging.from() }}–{{ paging.to() }} of {{ paging.total() }}</span></div>
+        <div class="list-foot"><span>{{ 'common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
       }
     </section>
   `,
@@ -72,7 +73,7 @@ export class FolderAttrs {
   protected readonly kinds = KINDS;
   protected readonly paging = new Paging<ListObj>();
   protected readonly plural = PLURAL;
-  protected readonly title: Record<Kind, string> = { folder: 'Folder', user: 'User', group: 'Group', client: 'Client' };
+  protected readonly title: Record<Kind, Key> = { folder: 'kind.folder', user: 'kind.user', group: 'kind.group', client: 'kind.client' };
   protected readonly icon = KIND_ICON;
   /** The "New ▾" menu: one entry per kind, each to its create page with this folder preselected. */
   protected readonly menu = signal(false);

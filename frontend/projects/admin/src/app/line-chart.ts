@@ -1,5 +1,5 @@
-import { formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { language } from '@idp/kit';
 
 /** One line of the chart: its values, one per bucket, and its colour (a CSS colour or variable). */
 export interface ChartLine {
@@ -28,16 +28,19 @@ export function points(values: readonly number[], max: number, h: number): strin
 
 /**
  * At most `count` evenly spread bucket indices with their labels: hours as local HH:mm (or the local day
- * over more than two days), days as UTC days (admin-ui "Dates in the browser's time zone").
+ * over more than two days), days as UTC days (admin-ui "Dates in the browser's time zone"), written the
+ * current language's way ("Dec 1", "08:30", "Dec 2026"; "1. Dez.", "08:30", "Dez. 2026").
  */
 export function ticks(from: string, n: number, bucket: 'hour' | 'day', count = 5): { at: number; text: string }[] {
   if (n < 1) return [];
   const start = new Date(from).getTime();
   const size = bucket === 'hour' ? 3600_000 : 86400_000;
-  const fmt =
-    bucket === 'hour' ? (n <= 48 ? (d: number) => formatDate(d, 'HH:mm', 'en-US') : (d: number) => formatDate(d, 'MMM d', 'en-US'))
-    : n > 62 ? (d: number) => formatDate(d, 'MMM yyyy', 'en-US', 'UTC')
-    : (d: number) => formatDate(d, 'MMM d', 'en-US', 'UTC');
+  const opts: Intl.DateTimeFormatOptions =
+    bucket === 'hour' ? (n <= 48 ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : { month: 'short', day: 'numeric' })
+    : n > 62 ? { month: 'short', year: 'numeric', timeZone: 'UTC' }
+    : { month: 'short', day: 'numeric', timeZone: 'UTC' };
+  const f = new Intl.DateTimeFormat(language(), opts);
+  const fmt = (d: number) => f.format(d);
   const k = Math.min(count, n);
   const out: { at: number; text: string }[] = [];
   for (let j = 0; j < k; j++) {

@@ -86,6 +86,7 @@ func (h *handler) adminAPI(fn func(http.ResponseWriter, *http.Request, adm)) htt
 func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, adm){
 		"GET /api/session":                                h.adminSession,
+		"PATCH /api/session":                              h.patchAdminSession,
 		"GET /api/objects/{id}":                           h.getObject,
 		"PATCH /api/objects/{id}":                         h.patchObject,
 		"DELETE /api/objects/{id}":                        h.deleteObject,

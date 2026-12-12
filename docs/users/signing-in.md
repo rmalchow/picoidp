@@ -60,10 +60,11 @@ if you are signed in, then your browser's language settings, then the idp's defa
 application names and your administrators' own texts (the heading and message of a theme) are shown
 as they were written. Codes look the same in every language.
 
-My profile speaks the same languages and starts in the same one: your pick in this browser, else your
-language, else your browser's settings, else the default. Its top bar has the same language menu;
-choosing there switches My profile at once and makes the choice your language and this browser's pick,
-so the sign-in pages and your emails follow it. The admin app is in English.
+My profile and the admin app speak the same languages and start in the same one: your pick in this
+browser, else your language, else your browser's settings, else the default. Their top bars have the
+same language menu; choosing there switches the app at once and makes the choice your language and
+this browser's pick, so the sign-in pages and your emails follow it. (With the admin app on its own
+host, the pick there is that host's; the sign-in pages keep the pick made on them.)
 
 ### Codes by email
 

@@ -9,6 +9,7 @@ import { Notices } from './notices';
 import { ObjectActions } from './object-actions';
 import { ObjectPane } from './object-pane';
 import { PageHead } from './page-head';
+import { T } from './i18n';
 import { UserAttrs } from './user-attrs';
 
 const NINA = {
@@ -44,9 +45,9 @@ const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLBu
 async function pane(obj: DirObject, withUser = false) {
   const api = mockApi(obj);
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: api }] });
-  const imports = [Avatar, Icon, ObjectActions, PageHead, RouterLink, ...(withUser ? [UserAttrs] : [])];
+  const imports = [Avatar, Icon, ObjectActions, PageHead, RouterLink, T, ...(withUser ? [UserAttrs] : [])];
   TestBed.overrideComponent(ObjectPane, { set: { imports, schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
-  if (withUser) TestBed.overrideComponent(UserAttrs, { set: { imports: [AttrForm, Icon], schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
+  if (withUser) TestBed.overrideComponent(UserAttrs, { set: { imports: [AttrForm, Icon, T], schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
   const fixture = TestBed.createComponent(ObjectPane);
   fixture.componentRef.setInput('id', obj.id);
   await settle(fixture);

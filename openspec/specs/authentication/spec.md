@@ -2447,8 +2447,8 @@ A user SHALL have an optional language, none unless set as stated here. A comple
 of a remembered sign-in included and a step-up not, in a browser whose language cookie names an offered
 language other than the user's SHALL record that language as the user's, in the transaction that makes
 the session, leaving the user's update time unchanged and recording no audit event. Neither
-`ui_locales` nor `Accept-Language` SHALL set a user's language. A language the user chooses in My profile SHALL be
-recorded as the user's the same way, update time unchanged and no audit event.
+`ui_locales` nor `Accept-Language` SHALL set a user's language. A language the user chooses in My profile or in the
+admin app SHALL be recorded as the user's the same way, update time unchanged and no audit event.
 
 #### Scenario: Pick remembered at sign-in
 - **WHEN** alice, with no language, picks Deutsch on `/login` and completes her sign-in

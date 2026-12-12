@@ -1,5 +1,6 @@
 import type { IconName } from '@idp/kit';
 import type { AclEntry, DirObject, Factors, Kind, Permission, Ref } from './admin-api';
+import { type Key, t } from './i18n';
 
 /** Whether the server lists permission p on obj. The app never derives a permission itself (design Decision 6). */
 export function can(obj: { permissions?: Permission[] } | null | undefined, p: Permission): boolean {
@@ -10,16 +11,27 @@ export function can(obj: { permissions?: Permission[] } | null | undefined, p: P
  * The eight permissions in the API's order, with what each allows and includes: display text for the
  * grant form and the Overview, copied from access-control "Permissions" (it decides nothing).
  */
-export const PERMISSIONS: readonly { p: Permission; meaning: string; includes: string }[] = [
-  { p: 'read', meaning: 'see it (and, on a folder, what is in it)', includes: '' },
-  { p: 'write', meaning: 'change attributes', includes: 'includes read' },
-  { p: 'members', meaning: 'add and remove group members', includes: 'includes read' },
-  { p: 'create', meaning: 'create objects in a folder', includes: 'includes read' },
-  { p: 'delete', meaning: 'delete it', includes: 'includes write and read' },
-  { p: 'credentials', meaning: 'send sign-in mails, remove second factors, rotate client secrets', includes: 'includes read' },
-  { p: 'acl', meaning: 'grant and revoke access, only permissions you hold yourself', includes: 'includes read' },
-  { p: 'admin', meaning: 'everything above, and move objects', includes: '' },
-];
+export const PERMISSIONS: readonly { p: Permission; meaning: string; includes: string }[] = (
+  [
+    ['read', null],
+    ['write', 'perm.includes_read'],
+    ['members', 'perm.includes_read'],
+    ['create', 'perm.includes_read'],
+    ['delete', 'perm.includes_write_read'],
+    ['credentials', 'perm.includes_read'],
+    ['acl', 'perm.includes_read'],
+    ['admin', null],
+  ] as const
+).map(([p, includes]) => ({
+  p,
+  // Getters: read where shown, so in the current language.
+  get meaning() {
+    return t(`perm.${p}`);
+  },
+  get includes() {
+    return includes ? t(includes) : '';
+  },
+}));
 
 const ORDER = PERMISSIONS.map((x) => x.p);
 
@@ -109,22 +121,26 @@ export function tabsOf(obj: DirObject, aclAnywhere: boolean | null = false): Tab
 
 export const KIND_ICON: Record<Kind, IconName> = { folder: 'folder', user: 'user', group: 'users', client: 'app' };
 /** The sign-in steps (the statistics' metrics, the sign-in events' detail `step`) in words. */
-export const STEPS: Record<string, string> = {
-  signin: 'Sign-in (session)', password: 'Password', passkey: 'Passkey', second_factor: 'Second factor', code: 'Mail code',
-  password_reset: 'Password reset', signup: 'Sign-up', resume: 'Resumed',
-};
+export const STEPS: Record<string, string> = words_of(['signin', 'password', 'passkey', 'second_factor', 'code', 'password_reset', 'signup', 'resume'], 'step');
+
+/** An object whose property k reads t(prefix.k) when read: a table of words in the current language. */
+function words_of<K extends string>(keys: readonly K[], prefix: string): Record<K, string> {
+  const o = {} as Record<K, string>;
+  for (const k of keys) Object.defineProperty(o, k, { enumerable: true, get: () => t(`${prefix}.${k}` as Key) });
+  return o;
+}
 /** The kinds, in the order the app lists them. */
 export const KINDS: readonly Kind[] = ['folder', 'user', 'group', 'client'];
 /** Each kind's plural: its list's path and the API's collection. */
 export const PLURAL: Record<Kind, string> = { folder: 'folders', user: 'users', group: 'groups', client: 'clients' };
 /** Each kind's list title. */
-export const TITLE: Record<Kind, string> = { folder: 'Folders', user: 'Users', group: 'Groups', client: 'Clients' };
+export const TITLE: Record<Kind, string> = words_of(KINDS, 'title');
 
 /** An object's name for people: the root folder (the only folder named `/`) is "Directory". */
 export function displayName(o: { id?: string | null; name?: string; kind?: Kind }): string {
   // A reference without a name (a mapping row's unreadable side): its kind and a shortened id.
   if (o.name === undefined && o.id) return `${o.kind ?? 'object'} ${o.id.slice(0, 8)}`;
-  return o.name === '/' && (o.kind === 'folder' || o.kind === undefined) ? 'Directory' : (o.name ?? '');
+  return o.name === '/' && (o.kind === 'folder' || o.kind === undefined) ? t('common.directory') : (o.name ?? '');
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -155,7 +171,15 @@ export function factorPills(o: object): string[] {
 }
 
 /** The "Unverified" pill of a user whose email is not verified; none for a verified one or an unreadable reference. */
-export const UNVERIFIED = { text: 'Unverified', tone: 'warn', why: 'The address has not been confirmed since it was last set' } as const;
+export const UNVERIFIED = {
+  get text() {
+    return t('rules.unverified');
+  },
+  tone: 'warn' as const,
+  get why() {
+    return t('rules.unverified_why');
+  },
+};
 
 /** Whether a user's email is known not to be verified (an unreadable reference says nothing). */
 export function unverified(o: object): boolean {
@@ -169,10 +193,10 @@ export function unverified(o: object): boolean {
 export function factorWords(o: object): string {
   const f = (o as { factors?: Factors }).factors;
   if (!f) return '';
-  const parts = f.totp ? ['Authenticator app (TOTP)' + (f.totp_used_at ? `, used ${day(f.totp_used_at)},` : '')] : [];
+  const parts = f.totp ? [f.totp_used_at ? t('rules.totp_used', { date: day(f.totp_used_at) }) : t('rules.totp')] : [];
   if (f.passkeys) {
-    const used = f.passkeys_used_at ? `, ${f.passkeys === 1 ? '' : 'last '}used ${day(f.passkeys_used_at)}` : '';
-    parts.push((f.passkeys === 1 ? '1 passkey' : `${f.passkeys} passkeys`) + used);
+    const used = f.passkeys_used_at ? t(f.passkeys === 1 ? 'rules.passkey_used' : 'rules.passkeys_used', { date: day(f.passkeys_used_at) }) : '';
+    parts.push(t('rules.passkeys', { n: f.passkeys }) + used);
   }
   return parts.length ? words(parts).replace(/,$/, '') + '.' : '';
 }
@@ -183,8 +207,8 @@ export function lastSignIn(o: object): string | null {
 }
 
 /** A list as words: "a", "a and b", "a, b and c" (or "or"). */
-export function words(list: readonly string[], last = 'and'): string {
-  return list.length < 2 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} ${last} ${list.at(-1)}`;
+export function words(list: readonly string[], last: 'and' | 'or' = 'and'): string {
+  return list.length < 2 ? (list[0] ?? '') : t(last === 'and' ? 'list.and' : 'list.or', { rest: list.slice(0, -1).join(', '), last: list.at(-1)! });
 }
 
 /**
@@ -193,26 +217,26 @@ export function words(list: readonly string[], last = 'and'): string {
  */
 export function scopeSentence(root: Pick<DirObject, 'kind' | 'permissions' | 'folder_id'>): string {
   const has = (p: Permission) => can(root, p);
-  const where = root.kind === 'folder' ? (root.folder_id === null ? 'the whole directory' : 'this folder') : `this ${root.kind}`;
-  if (has('admin')) return `You can do everything in ${where}.`;
-  const look = [has('read') && 'see', has('write') && 'change', has('delete') && 'delete'].filter((x): x is string => !!x);
+  const where = root.kind === 'folder' ? (root.folder_id === null ? 'dir' : 'folder') : root.kind;
+  if (has('admin')) return t(`scope.admin_${where}` as Key);
+  const look = [has('read') && t('scope.see'), has('write') && t('scope.change'), has('delete') && t('scope.delete')].filter((x): x is string => !!x);
   const yes = [
-    look.length ? `${words(look)} ${root.kind === 'folder' ? `everything in ${where}` : where}` : '',
-    has('create') ? 'create objects' : '',
-    has('members') ? 'add and remove group members' : '',
-    has('credentials') ? 'send sign-in mails and remove second factors' : '',
-    has('acl') ? 'grant and revoke access' : '',
+    look.length ? t(`scope.look_${where}` as Key, { verbs: words(look) }) : '',
+    has('create') ? t('scope.create_objects') : '',
+    has('members') ? t('scope.members') : '',
+    has('credentials') ? t('scope.credentials') : '',
+    has('acl') ? t('scope.acl') : '',
   ].filter(Boolean);
-  const objects = [!has('create') && 'create', !has('delete') && 'delete', 'move'].filter((x): x is string => !!x);
+  const objects = [!has('create') && t('scope.create'), !has('delete') && t('scope.delete'), t('scope.move')].filter((x): x is string => !!x);
   const no = [
-    !has('write') ? 'change attributes' : '',
-    `${words(objects, 'or')} objects`,
-    !has('members') ? 'manage group members' : '',
-    !has('credentials') ? 'reset credentials' : '',
-    !has('acl') ? 'grant access' : '',
+    !has('write') ? t('scope.no_write') : '',
+    t('scope.no_objects', { verbs: words(objects, 'or') }),
+    !has('members') ? t('scope.no_members') : '',
+    !has('credentials') ? t('scope.no_credentials') : '',
+    !has('acl') ? t('scope.no_acl') : '',
   ].filter(Boolean);
-  const can_ = yes.length > 1 ? `${yes.slice(0, -1).join(', ')}, and ${yes.at(-1)}` : yes[0];
-  return `You can ${can_}. You cannot ${words(no, 'or')}.`;
+  const can_ = yes.length > 1 ? t('list.serial_and', { rest: yes.slice(0, -1).join(', '), last: yes.at(-1)! }) : yes[0];
+  return t('scope.sentence', { yes: can_, no: words(no, 'or') });
 }
 
 /** The fields of current whose value differs from loaded: what a PATCH sends (design Decision 7). */

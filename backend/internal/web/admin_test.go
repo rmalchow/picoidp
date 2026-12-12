@@ -634,6 +634,27 @@ func TestAdminHost(t *testing.T) {
 			t.Errorf("admin app: %d", resp.StatusCode)
 		}
 
+		// Her language on the admin host: the browser's, then the one she chooses there, stored as hers
+		// and as this host's pick; the update time stays, an unoffered tag is refused (i18n-admin).
+		lang := func(resp *http.Response) string { return body(resp) }
+		if b := lang(f.req("GET", adminHost, "/admin/folders", nil, admins[0])); b != `<html lang="en" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("start language: %s", b)
+		}
+		prior, _ := f.dir.User(context.Background(), f.alice.ID)
+		resp = f.req("PATCH", adminHost, "/api/session", map[string]string{"locale": "de"}, admins[0])
+		if c := cookieOf(resp, langCookie); resp.StatusCode != 204 || c == nil || c.Value != "de" {
+			t.Errorf("locale: %d %+v", resp.StatusCode, c)
+		}
+		if u, _ := f.dir.User(context.Background(), f.alice.ID); u.Locale != "de" || !u.UpdatedAt.Equal(prior.UpdatedAt) {
+			t.Errorf("stored: %q", u.Locale)
+		}
+		if b := lang(f.req("GET", adminHost, "/admin/", nil, admins[0])); b != `<html lang="de" dir="ltr"><app-root></app-root></html>` {
+			t.Errorf("stored language: %s", b)
+		}
+		if resp := f.req("PATCH", adminHost, "/api/session", map[string]string{"locale": "de-AT"}, admins[0]); resp.StatusCode != 422 {
+			t.Errorf("unoffered: %d", resp.StatusCode)
+		}
+
 		// Admin sign-out ends the admin session and the admin app's session, and lands on the admin
 		// entry, which leads to the sign-in page; My profile's session stays (per-app-sign-ins
 		// design.md Decision 8).
