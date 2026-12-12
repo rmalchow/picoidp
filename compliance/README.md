@@ -26,7 +26,7 @@ secrets and test password: they are only valid for that throwaway instance.
 | `provision.py` | Through PicoIDP's own admin API, as an operator would: the bootstrap admin (`IDP_BOOTSTRAP_ADMIN_*`) signs in with the code mailed to mailpit and sets a password; creates user `tester` and two confidential clients `conformance-client`, `conformance-client2` (redirect URI `<suite>/test/a/picoidp/callback`, post-logout URI `…/post_logout_redirect`, implicit consent, **Require PKCE** off, admitting the root folder); `tester` signs in once by mailed code and sets a password. The instance is configured with no second factor (`IDP_SETTING_SECOND_FACTOR_REQUIRED=false`, methods `none`, and the admin app's break-glass `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`). Secrets: pepper and key encryption key generated per run into `out/idp.env`; client secrets and the password only in `out/run/plans/`. |
 | `plans/picoidp.json` | The plan configuration template (one for all plans): discovery URL, `client`/`client2`, `login_hint`, and the `browser` script: on `/login` type the username and press Continue, on `/login/password` type the password and press Sign in, then wait for the suite's callback page; on `/oauth2/logout` press Sign out if asked, then expect the post-logout redirect. Steps are optional where PicoIDP may skip the page (an existing session, `prompt=none`). `x-snapshots` lists the modules where PicoIDP rightly shows a page of its own (an invalid redirect or sign-out link, the sign-in page again for `prompt=login` and `max_age`, the page after a sign-out without redirect): `provision.py` turns it into per-module `override` browser scripts that hand that page to the suite as the requested screenshot (`update-image-placeholder-optional`, as upstream's own CI does). Such modules end in REVIEW: a human still judges the page. Also a third client for the `client_secret_post` module. |
 | `run.sh` | Clean start (`down -v`), export, build, up, provision, `run-test-plan.py` per plan (alias `picoidp`, so modules run one after another) with a minute's pause between plans, `summary.py`, tear down unless `KEEP=1`. The pause: PicoIDP takes at most 30 sign-in starts per minute from one client address (`NameRate` in `backend/internal/auth/signin.go`), and every module signs in from the suite's one address; back to back, the logout plan ran into "Too many attempts". |
-| `pkce_shim.py` | Only with `PKCE_SHIM=1`: a pass-through proxy between Caddy and the idp that adds a fixed PKCE challenge to authorization requests without one and the matching verifier to code exchanges. PicoIDP requires PKCE on every authorization request; the OpenID Connect plans never send it, so without the shim nearly every module stops at the authorization endpoint. A shim run shows what fails beyond that. It is never a basis for certification. |
+| `pkce_shim.py` | Only with `PKCE_SHIM=1`: a pass-through proxy between Caddy and the idp that adds a fixed PKCE challenge to authorization requests without one and the matching verifier to code exchanges. Before `oidc-conformance` PicoIDP required PKCE of every client and the OpenID Connect plans never send it; now the conformance clients are provisioned with **Require PKCE** off, so the shim is only of use to test a client that keeps PKCE required. It is never a basis for certification. |
 
 Plans run: `oidcc-basic-certification-test-plan` (static client, discovery, client_secret_basic,
 code), `oidcc-config-certification-test-plan`, and `oidcc-rp-initiated-logout-certification-test-plan`
@@ -56,27 +56,26 @@ front- and back-channel logout (not supported).
   suite's redirect URIs (`https://www.certification.openid.net/test/a/<alias>/callback`, and
   `…/post_logout_redirect`). The same `plans/picoidp.json` browser script works there.
 
-## Known gaps (dry run of 2026-12-12)
+## Results (run of 2026-12-12, after `oidc-conformance`)
 
-Genuine findings, from the plain run and a `PKCE_SHIM=1` run; `summary.txt` of the latest runs has
-the details.
+The plain run (no shim), with the conformance clients set to not require PKCE, has **no FAILED
+module**: Basic OP 21 PASSED, 6 WARNING, 4 REVIEW, 4 SKIPPED (the `address`, `phone` and "all" scope
+modules, scopes PicoIDP does not offer, and the unsigned request object module, request objects not
+being supported); Config OP PASSED; RP-Initiated
+Logout OP 3 PASSED, 8 REVIEW. The four earlier failures were fixed by the `oidc-conformance` change:
+PKCE per client ("Require PKCE", off only for confidential clients), `POST /oauth2/authorize`,
+`acr_values` as a preference, and a confirmed sign-out for a logout request naming no client.
 
-- **PKCE is mandatory**: every authorization request without `code_challenge` is refused with
-  `invalid_request`. The Basic OP and RP-Initiated Logout plans never send PKCE, so nearly every
-  module fails. OpenID Connect Core does not require PKCE; certification needs confidential
-  clients to be allowed without it (at least as a per-client option).
-- **No POST to the authorization endpoint** (`POST /oauth2/authorize` answers 405):
-  `oidcc-ensure-post-request-succeeds` fails. Core 3.1.2.1 requires GET and POST.
-- **`acr_values` treated as essential**: `acr_values=pwd mfa` (the advertised values) is refused
-  with `access_denied` when no second factor can be met. Core makes `acr_values` a voluntary
-  request; the expected answer is a sign-in with `acr=pwd`.
-- **Sign-out without `id_token_hint` or `client_id`** (`oidcc-rp-initiated-logout-only-state`)
-  ends nothing and lands on the sign-in page; the module asks for a screenshot of a successful
-  logout, which a reviewer would refuse.
-- Warnings (acceptable for certification, worth a look): access token not revoked when a code is
-  reused (`oidcc-codereuse-30seconds`), `email` in the ID token for `scope=email`, `name` missing
-  from userinfo when requested through `claims`, access token in the userinfo POST body not
-  accepted, `request_parameter_supported` false (discovery warning).
+- **REVIEW** (a screenshot a human judges, by design): the error pages for a missing response type,
+  an unregistered redirect URI (twice), an unregistered or altered post-logout URI, an invalid or
+  missing ID token hint; the second sign-in page for `prompt=login` and `max_age=1`; the signed-out
+  page ("You have been signed out.") for logout without parameters, without post-logout URI and with
+  only `state`.
+- **Warnings** (acceptable for certification, worth a look): access token not revoked when a code is
+  reused (`oidcc-codereuse-30seconds`), `email` in the ID token for `scope=email` (twice), `name`
+  missing from userinfo when requested through `claims` (the parameter is not supported), the access
+  token in the userinfo POST body not accepted, userinfo without every claim of the scopes asked
+  (`oidcc-scope-profile`).
 - Throttle: 30 sign-in starts per minute per client address can also slow a run on the hosted suite.
 - Setup limits: results come from a commit (`REF`), not uncommitted work; consent pages are skipped
   through implicit consent; the instance runs without any second factor.
