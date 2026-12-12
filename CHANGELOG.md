@@ -6,6 +6,8 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12
+
 ### Added
 
 - **Last sign-in and last use.** The admin app's Users list has a "Last sign-in" column, and a user's Sign-in
@@ -24,19 +26,14 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Changed
 
+- **An authenticator code is entered in six boxes**, one digit each, on the sign-in pages and in My profile, so it
+  looks different from the mail code's two boxes of four. Typing moves on to the next box, Backspace goes back,
+  and a pasted or autofilled code fills all six. Without JavaScript the sign-in pages keep the single field.
 - **"Remember me" lasts 30 days** after the last use instead of 7, still without a maximum age and still ending at
   every credential change, now guarded by the known-browser checks (above).
 - **The logo is wider**: the lanyard card is now 3:2 with a slightly wider slot, in the sign-in pages' and the
   apps' top bars and in the documentation. The browser tab icon stays square. `docs/brand/` gains usage guidelines
   (`README.md`, `guidelines.html`) and a big "hello!" card for welcome screens and slides.
-
-## [0.5.3] - 2026-12-12
-
-### Changed
-
-- **An authenticator code is entered in six boxes**, one digit each, on the sign-in pages and in My profile, so it
-  looks different from the mail code's two boxes of four. Typing moves on to the next box, Backspace goes back,
-  and a pasted or autofilled code fills all six. Without JavaScript the sign-in pages keep the single field.
 
 ## [0.5.2] - 2026-12-11
 
