@@ -172,4 +172,7 @@ PKCE.
   and these two values holds everything.
 - A restore needs the values that were current when the backup was taken. After a pepper rotation,
   keep the old pepper as long as you keep backups made before it.
+- On Kubernetes the two values sit in a Secret (`secret.existingSecret` of the Helm chart). A cluster
+  backup that holds the Secret does not count: losing the cluster would lose both. Keep the values
+  outside the cluster as well.
 - See [Operations](/docs/admin/operations/#backups) for the database side.
