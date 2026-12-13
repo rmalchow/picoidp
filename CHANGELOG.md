@@ -43,6 +43,13 @@ All notable changes to PicoIDP are recorded here. The format follows
   settings without the replacement spelled out (the table is in `deployment/README.md`); a start with
   only `IDP_PUBLIC_URL` stops for the missing `IDP_BASE_URL`.
 
+### Security
+
+- **Access tokens end with their session.** Userinfo and introspection refuse an access token whose
+  session has ended, by idle or maximum age as well as by sign-out, unless it was signed in with
+  `offline_access`; a new password, or a factor added or removed, also ends the sign-ins made in the
+  other sessions it ends, at once instead of at the next hourly purge.
+
 ## [0.7.1] - 2026-12-13
 
 ### Added

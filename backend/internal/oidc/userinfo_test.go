@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
@@ -105,6 +106,33 @@ func TestRevokedGrantEndsAccessTokens(t *testing.T) {
 		}
 		if info, active := live(tr.AccessToken); info || active {
 			t.Errorf("after sign-out: userinfo %v, introspection %v", info, active)
+		}
+
+		// An online grant ends with its session however the session ends (X-02): deleted without a
+		// sign-out (idle or expired, purged), or ended with the other sessions by a password change.
+		_, gone := f.login("")
+		tg := f.tokens(f.wiki, gone, "openid")
+		if err := gdb.Where("id = ?", gone.ID).Delete(&auth.Session{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if info, active := live(tg.AccessToken); info || active {
+			t.Errorf("session gone: userinfo %v, introspection %v", info, active)
+		}
+		_, kept := f.login("")
+		_, ended := f.login("")
+		tk, te := f.tokens(f.wiki, kept, "openid"), f.tokens(f.wiki, ended, "openid")
+		if err := f.a.CredentialChanged(gdb, f.alice.ID, &kept.ID); err != nil {
+			t.Fatal(err)
+		}
+		var n int64
+		if err := gdb.Model(&grant{}).Where("session_id = ?", ended.ID).Count(&n).Error; err != nil || n != 0 {
+			t.Errorf("grants of an ended session after a password change: %d %v", n, err)
+		}
+		if info, active := live(te.AccessToken); info || active {
+			t.Errorf("after a password change: userinfo %v, introspection %v", info, active)
+		}
+		if info, active := live(tk.AccessToken); !info || !active {
+			t.Errorf("the changing session's token: userinfo %v, introspection %v", info, active)
 		}
 
 		// A machine token has no grant: introspection keeps reporting it active.

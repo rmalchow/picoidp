@@ -96,11 +96,12 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 			}
 			var ids []uuid.UUID
 			for _, g := range gs {
-				// Offline sign-ins all go; admin sessions too, but those made in the session that
-				// makes the change and stays: only an admin-app session makes admin sessions
-				// (per-app-sign-ins design.md Decision 11), so a change in My profile keeps none.
-				admin := g.ClientID == directory.AdminClientID && (keep == nil || g.SessionID != *keep)
-				if g.offline() || admin {
+				// Offline sign-ins all go; online ones and admin sessions too, but those made in the
+				// session that makes the change and stays (the other sessions are ended with the
+				// change). Only an admin-app session makes admin sessions (per-app-sign-ins design.md
+				// Decision 11), so a change in My profile keeps none.
+				other := keep == nil || g.SessionID != *keep
+				if g.offline() || other {
 					ids = append(ids, g.ID)
 				}
 			}

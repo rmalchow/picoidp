@@ -47,8 +47,9 @@ func (s *Service) grantRef(id uuid.UUID) string {
 
 // grantExists reports whether the grant of verified user access token cl, of client c, still
 // exists: a revoked grant (code reuse, revocation, sign-out, consent withdrawn) ends its access
-// tokens at once. The candidates are the grants of the token's session and client (one indexed
-// lookup), matched by reference. A token without a reference was issued before references
+// tokens at once, and so does the end of an online grant's session (deleted, idle or expired), as
+// refresh already judges it. The candidates are the grants of the token's session and client (one
+// indexed lookup), matched by reference. A token without a reference was issued before references
 // existed and is judged as before (userinfo-hardening design.md Decision 3).
 func (s *Service) grantExists(ctx context.Context, cl claims, c directory.Client) (bool, error) {
 	if cl.GrantRef == "" {
@@ -58,13 +59,16 @@ func (s *Service) grantExists(ctx context.Context, cl claims, c directory.Client
 	if err != nil {
 		return false, nil
 	}
-	var ids []uuid.UUID
-	if err := s.db.WithContext(ctx).Model(&grant{}).Where("session_id = ? AND client_id = ?", sid, c.ID).Pluck("id", &ids).Error; err != nil {
+	var gs []grant
+	if err := s.db.WithContext(ctx).Select("id", "scope").Where("session_id = ? AND client_id = ?", sid, c.ID).Find(&gs).Error; err != nil {
 		return false, err
 	}
-	for _, id := range ids {
-		if subtle.ConstantTimeCompare([]byte(s.grantRef(id)), []byte(cl.GrantRef)) == 1 {
-			return true, nil
+	for _, g := range gs {
+		if subtle.ConstantTimeCompare([]byte(s.grantRef(g.ID)), []byte(cl.GrantRef)) == 1 {
+			if g.offline() {
+				return true, nil
+			}
+			return s.auth.SessionValid(ctx, sid)
 		}
 	}
 	return false, nil
