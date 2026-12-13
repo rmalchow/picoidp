@@ -325,6 +325,13 @@ Fedora's among them, move elsewhere, and then fails saying so) and commit `go-mo
 
 Adding a logo to the admin app's catalogue: see `frontend/projects/admin/src/app/app-logos/NOTICE.md`.
 
+## Releasing a minor version
+
+A minor release N.M.0 starts its migrations from one baseline per dialect: the migrations up to the
+last (N.M-1).x are folded into it, and upgrading to N.M requires (N.M-1).x. Fold them before tagging,
+as `backend/migrations/README.md` ("Folding the migrations at a minor release") describes, and verify
+the fold with `TestBaselineFold` on all three databases.
+
 ## The frontend
 
 `frontend/` is one Angular workspace (`angular.json`) with the apps `profile` and `admin` and a kit in

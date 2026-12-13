@@ -230,7 +230,7 @@ const DATA = {
       desc: "run(): config.Load → slog → db.Open → db.Migrate → directory.New → access.New (installs the ACL hooks) → mail.New → kek.New → auth.New → stats.New → oidc.New → provider.Maintain (signing keys; failure refuses the start) → dir.Bootstrap → dir.Configure (settings) → CheckMeetable → EndPasswordlessIfOff → background purges (directory 24 h, auth 1 h, oidc keys 1 h, stats flush 1 min) → bind both listeners → web.Mount → server.New → serve until SIGINT/SIGTERM. Wires the callbacks no import carries: authn.Stats, authn.Approvers (access.Holders with write), authn.RequestDeciders, provider.ClientAddr." },
     { id: "in_migrations", layer: "io", hue: "io", x: 20, y: 792, w: 190, label: "Migrations", sub: "migrations/<dialect>/*.sql",
       desc: "Goose SQL files, embedded, one directory per dialect (sqlite, postgres, mysql), kept in step: 13 so far. Applied at every start before any service exists; a failure refuses the start.",
-      files: ["migrations/migrations.go", "migrations/sqlite/00001_baseline.sql … 00013_device_code.sql", "internal/db/migrate.go"] },
+      files: ["migrations/migrations.go", "migrations/sqlite/00015_baseline.sql … 00016_client_lifetimes.sql", "internal/db/migrate.go"] },
 
     // ================================================================ HANDLER
     // ---- Protocol

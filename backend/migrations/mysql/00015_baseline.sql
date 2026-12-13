@@ -1,6 +1,6 @@
--- The baseline of the 0.3.0 series: the whole schema in one file (object-query design.md
--- Decision 8). Databases of the old series (0.2.x) are refused before goose runs
--- (internal/db.Migrate); directory_objects is the marker of this series. See ../README.md.
+-- The baseline of the 0.8 series: the whole schema as of the last 0.7.x (migrations 00001-00015
+-- of 0.3-0.7 folded into one file), carrying version 15 so that a database already at 15 skips it.
+-- A database not at 15 is refused before goose runs (internal/db.Migrate); see ../README.md.
 --
 -- MariaDB commits every DDL statement at once, so this file is re-runnable instead of
 -- transactional: every table IF NOT EXISTS with its indexes inline, the one key added later
@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS users (
   family_name        VARCHAR(128)  NOT NULL,
   password_hash      VARCHAR(255),                  -- PHC string; NULL: no password set
   code_window_until  DATETIME(6),
+  last_sign_in_at   DATETIME(6),  -- the last completed sign-in; NULL: never
+  locale            VARCHAR(35),  -- an offered language tag such as de; NULL: none
   CONSTRAINT users_id_fk FOREIGN KEY (id) REFERENCES directory_objects (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 
@@ -95,7 +97,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
 
 CREATE TABLE IF NOT EXISTS sessions (
   id            CHAR(36)     NOT NULL PRIMARY KEY,
-  token_hash    CHAR(64)     NOT NULL UNIQUE,       -- hex SHA-256 of the cookie value
+  token_hash    CHAR(64)     NOT NULL,              -- hex SHA-256 of the browser token (the cookie value)
   user_id       CHAR(36)     NOT NULL,
   auth_time     DATETIME(6)  NOT NULL,
   amr           VARCHAR(64)  NOT NULL,
@@ -105,6 +107,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_agent    VARCHAR(255) NOT NULL,
   proved_at     DATETIME(6),
   factors       VARCHAR(64)  NOT NULL CHECK (factors <> ''),
+  app           VARCHAR(36)  NOT NULL DEFAULT 'profile', -- 'profile' or the client's object id
+  UNIQUE KEY sessions_browser_app (token_hash, app),
   KEY sessions_user (user_id),
   KEY sessions_expiry (expires_at),
   CONSTRAINT sessions_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
@@ -174,13 +178,21 @@ CREATE TABLE IF NOT EXISTS clients (
   secret_hash       CHAR(64),                       -- hex SHA-256; NULL for public clients
   redirect_uris     TEXT        NOT NULL,           -- JSON array
   post_logout_uris  TEXT        NOT NULL,           -- JSON array
-  grant_types       VARCHAR(64) NOT NULL,           -- space-separated
+  grant_types       VARCHAR(128) NOT NULL,           -- space-separated
   send_groups       BOOLEAN     NOT NULL DEFAULT true,
   groups_format     VARCHAR(16) NOT NULL,           -- 'name' | 'path'
   access_token_ttl  INT,                            -- seconds; NULL: default
   online_ttl        INT,
   offline_idle_ttl  INT,
   offline_max_ttl   INT,
+  require_second_factor BOOLEAN     NOT NULL DEFAULT FALSE,
+  second_factor_methods VARCHAR(32) NOT NULL DEFAULT '',  -- '' or a list of totp, passkey
+  require_user_verification BOOLEAN     NOT NULL DEFAULT FALSE,
+  refuse_passkey_alone BOOLEAN     NOT NULL DEFAULT FALSE,
+  refuse_mail_fallback BOOLEAN     NOT NULL DEFAULT FALSE,
+  ask_every_time    BOOLEAN     NOT NULL DEFAULT FALSE,
+  implicit_consent  BOOLEAN     NOT NULL DEFAULT FALSE,
+  require_pkce      BOOLEAN     NOT NULL DEFAULT TRUE,
   CONSTRAINT clients_id_fk FOREIGN KEY (id) REFERENCES directory_objects (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 
@@ -258,8 +270,19 @@ CREATE TABLE IF NOT EXISTS settings (
   require_approval   BOOLEAN,
   signup_folder_id   CHAR(36),                      -- no foreign key: a deleted folder closes sign-up
   theme_locked       VARCHAR(80)  NOT NULL DEFAULT '',
-  passkey_sign_in    BOOLEAN,
-  second_factors     VARCHAR(32)
+  font              VARCHAR(16) NOT NULL DEFAULT '',  -- '' = inherit, else roboto-condensed | noto-sans
+  passkey_first_factor BOOLEAN,
+  second_factor_required BOOLEAN,
+  second_factor_methods VARCHAR(32),
+  second_factor_user_verification BOOLEAN,
+  mail_fallback     BOOLEAN,
+  admin_second_factor_methods VARCHAR(32),
+  admin_require_user_verification BOOLEAN,
+  admin_refuse_passkey_alone BOOLEAN,
+  admin_refuse_mail_fallback BOOLEAN,
+  background_preset VARCHAR(16) NOT NULL DEFAULT '',  -- '' = inherit
+  corners           VARCHAR(16) NOT NULL DEFAULT '',  -- '' = inherit
+  shadow            VARCHAR(16) NOT NULL DEFAULT ''  -- '' = inherit
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 
 CREATE TABLE IF NOT EXISTS pending_signups (
@@ -295,6 +318,91 @@ CREATE TABLE IF NOT EXISTS mail_codes (
   CONSTRAINT mail_codes_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 
+-- remember-me: the browser's remembered sign-in (Remember me) and the challenges of its resume.
+CREATE TABLE IF NOT EXISTS remembered_sign_ins (
+  id            CHAR(36)     NOT NULL PRIMARY KEY,
+  user_id       CHAR(36)     NOT NULL,
+  amr           VARCHAR(64)  NOT NULL,              -- methods of the sign-in that made it, never mail
+  factors       VARCHAR(64)  NOT NULL CHECK (factors <> ''),
+  auth_time     DATETIME(6)  NOT NULL,
+  proved_at     DATETIME(6),
+  public_key    BLOB         NOT NULL,              -- SPKI of the browser key, P-256
+  created_at    DATETIME(6)  NOT NULL,
+  last_used_at  DATETIME(6)  NOT NULL,
+  expires_at    DATETIME(6)  NOT NULL,              -- made or last resumed + 7 days
+  ip            VARCHAR(45)  NOT NULL,
+  user_agent    VARCHAR(255) NOT NULL,
+  device_hash   CHAR(64)     NOT NULL,              -- hex HMAC of id ‖ device
+  KEY remembered_sign_ins_user (user_id, last_used_at),
+  KEY remembered_sign_ins_expiry (expires_at),
+  CONSTRAINT remembered_sign_ins_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
+
+CREATE TABLE IF NOT EXISTS remember_challenges (
+  challenge_hash  CHAR(64)     NOT NULL PRIMARY KEY, -- hex SHA-256 of the 32 random bytes
+  remembered_id   CHAR(36)     NOT NULL,
+  return_hash     CHAR(64)     NOT NULL,             -- hex SHA-256 of the accepted return target
+  created_at      DATETIME(6)  NOT NULL,
+  expires_at      DATETIME(6)  NOT NULL,
+  KEY remember_challenges_remembered (remembered_id, created_at),
+  KEY remember_challenges_expiry (expires_at),
+  CONSTRAINT remember_challenges_remembered_id_fk FOREIGN KEY (remembered_id) REFERENCES remembered_sign_ins (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
+
+-- One row per user and client: the effective scopes allowed so far (space-separated, sorted) and
+-- when that set last grew.
+CREATE TABLE IF NOT EXISTS consents (
+  user_id     CHAR(36)     NOT NULL,
+  client_id   CHAR(36)     NOT NULL,
+  scope       VARCHAR(255) NOT NULL,
+  granted_at  DATETIME(6)  NOT NULL,
+  PRIMARY KEY (user_id, client_id),
+  KEY consents_client (client_id),
+  CONSTRAINT consents_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT consents_client_id_fk FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
+
+-- known-browser: a user's known networks, as keyed hashes of their /24 or /48, never an address.
+CREATE TABLE IF NOT EXISTS known_networks (
+  user_id       CHAR(36)     NOT NULL,
+  network_hash  CHAR(64)     NOT NULL,              -- hex HMAC of user id ‖ "net" ‖ prefix
+  last_used_at  DATETIME(6)  NOT NULL,
+  PRIMARY KEY (user_id, network_hash),
+  KEY known_networks_last_used (last_used_at),
+  CONSTRAINT known_networks_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
+
+-- membership-requests: a user's open request to join a group or to have a membership extended.
+CREATE TABLE IF NOT EXISTS membership_requests (
+  id          CHAR(36)     NOT NULL PRIMARY KEY,
+  group_id    CHAR(36)     NOT NULL,
+  user_id     CHAR(36)     NOT NULL,
+  kind        VARCHAR(8)   NOT NULL,              -- join | extend
+  reason      VARCHAR(200) NOT NULL,              -- what the requester typed, at most 200 characters
+  created_at  DATETIME(6)  NOT NULL,
+  UNIQUE (group_id, user_id),
+  KEY membership_requests_user (user_id),
+  KEY membership_requests_created (created_at, id),
+  CONSTRAINT membership_requests_group_id_fk FOREIGN KEY (group_id) REFERENCES user_groups (id) ON DELETE CASCADE,
+  CONSTRAINT membership_requests_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
+
+-- device-code: one row per device authorization (RFC 8628), its codes only as hashes.
+CREATE TABLE IF NOT EXISTS device_authorizations (
+  id                CHAR(36)     NOT NULL PRIMARY KEY,
+  client_id         CHAR(36)     NOT NULL,
+  device_code_hash  CHAR(64)     NOT NULL UNIQUE,  -- hex SHA-256 of the device code
+  user_code_hash    CHAR(64)     NOT NULL UNIQUE,  -- hex SHA-256 of the normalised user code
+  browser_hash      CHAR(64),                      -- hex SHA-256 of __Host-idp_device of the browser that entered it
+  scope             VARCHAR(255) NOT NULL,
+  status            VARCHAR(16)  NOT NULL,         -- pending | approved | denied
+  polled_at         DATETIME(6),
+  created_at        DATETIME(6)  NOT NULL,
+  expires_at        DATETIME(6)  NOT NULL,
+  KEY device_authorizations_expiry (expires_at),
+  CONSTRAINT device_authorizations_client_id_fk FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
+
 -- The root folder.
 INSERT INTO directory_objects (id, kind, parent_id, path, name, name_key, created_at, updated_at)
 SELECT '00000000-0000-0000-0000-000000000001', 0, NULL,
@@ -315,6 +423,6 @@ SELECT '00000000-0000-0000-0000-000000000002', 3, '00000000-0000-0000-0000-00000
        '2026-01-01 00:00:00', '2026-01-01 00:00:00'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM directory_objects WHERE id = '00000000-0000-0000-0000-000000000002');
 INSERT INTO clients (id, confidential, secret_hash, redirect_uris, post_logout_uris, grant_types,
-                     send_groups, groups_format)
-SELECT '00000000-0000-0000-0000-000000000002', 0, NULL, '[]', '[]', 'authorization_code', 1, 'name'
+                     send_groups, groups_format, implicit_consent)
+SELECT '00000000-0000-0000-0000-000000000002', 0, NULL, '[]', '[]', 'authorization_code', 1, 'name', 1
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM clients WHERE id = '00000000-0000-0000-0000-000000000002');

@@ -6,6 +6,12 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrading
+
+- **Upgrading to 0.8 requires 0.7.x.** The migrations of 0.3–0.7 are folded into one baseline per
+  database (`00015_baseline.sql`, the schema of 0.7.x). A database of 0.7.x upgrades as before; one of
+  an earlier release is refused at start, untouched: start the newest 0.7.x on it once, then 0.8.
+
 ### Changed
 
 - **The application logo catalogue moved into the admin app.** Picking one of the 251 logos in a

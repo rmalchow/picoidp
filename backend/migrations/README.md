@@ -5,8 +5,8 @@ the binary and applied at start, before the listener opens (`internal/db.Migrate
 applied versions in its table `goose_db_version`.
 
 ```
-sqlite/00001_baseline.sql  postgres/00001_baseline.sql  mysql/00001_baseline.sql  the whole schema, the root folder, the admin client
-sqlite/00002_….sql         postgres/00002_….sql         mysql/00002_….sql         the next change
+sqlite/00015_baseline.sql  postgres/00015_baseline.sql  mysql/00015_baseline.sql  the whole schema as of the last 0.7.x, the root folder, the admin client
+sqlite/00016_….sql         postgres/00016_….sql         mysql/00016_….sql         the 0.8 series' changes
 ```
 
 - **One directory per dialect, same file names.** A migration is added to all three or to none.
@@ -22,12 +22,35 @@ sqlite/00002_….sql         postgres/00002_….sql         mysql/00002_….sql 
   longer expects.
 - **Locking.** On PostgreSQL (advisory session lock) and MariaDB (goose's lock table `goose_lock`) two
   replicas starting at once apply each migration once. SQLite is one file on one host and takes none.
-- **The series restarted at 0.3.0.** `00001_baseline.sql` is the whole schema as of 0.3.0 (the common
-  table `directory_objects` and the kind tables, object-query); the 29 migrations of 0.1–0.2.x are gone.
-  A database created by 0.2.x or earlier is **refused** before goose runs, untouched, with a message
-  saying to recreate it empty (`internal/db.Migrate`): it has applied versions in `goose_db_version`
-  but no `directory_objects` table, which is the marker the check relies on. Never drop or rename
+- **One baseline per minor release.** Each minor release N.M.0 starts from one baseline per dialect
+  holding the complete schema of the last (N.M-1).x, numbered with the version of the last migration
+  it folds; the M series' migrations go on top. `00015_baseline.sql` is the schema of 0.7.x (the
+  former 00001-00015). A database of 0.7.x is at version 15 already and skips the baseline; an empty
+  one applies it and is then at 15 too. A database with applied versions below the baseline's is
+  **refused** before goose runs, untouched, saying to upgrade to the newest (N.M-1).x first
+  (`internal/db.Migrate`, `baselineVersion`): MariaDB commits each DDL statement at once, so a
+  refused start must not have begun migrating. A database of the 0.2.x series (applied versions but
+  no `directory_objects` table) is refused with the advice to recreate it. Never drop or rename
   `directory_objects` without moving that check.
+
+## Folding the migrations at a minor release
+
+Before tagging N.M.0, with the last (N.M-1).x released:
+
+1. Copy the migration directories aside: `cp -r backend/migrations/{sqlite,postgres,mysql} /tmp/old/`.
+2. Per dialect, fold every file up to the last migration of (N.M-1).x into `<last>_baseline.sql`
+   (named with that version): each table as it stands at the end, columns that were added appended
+   in the order they were added, dropped ones left out, the seeded rows as the data moves left them.
+   Keep the dialect's own rules (MariaDB: re-runnable, below). Delete the folded files; migrations
+   of the new series stay.
+3. Set `baselineVersion` and `baselineRelease` in `internal/db/migrate.go`, and the file name in
+   `parity_test.go`'s `TestFS`.
+4. Verify on all three databases: `IDP_FOLD_OLD=/tmp/old go test ./internal/db -run TestBaselineFold`
+   (with the dev test servers' URLs, as `development/dev test` sets them). It migrates one empty
+   database with the old files and one with the baseline, compares columns, indexes, constraints
+   and the seeded rows, and upgrades the old one onto the new series.
+5. Delete the tests of migrations that were folded; keep checks of the schema itself
+   (`schema_test.go`). Note in the CHANGELOG that upgrading requires (N.M-1).x.
 
 ## Go migrations
 
@@ -58,7 +81,7 @@ EXISTS`), `ADD CONSTRAINT … FOREIGN KEY IF NOT EXISTS`, rows by `INSERT … SE
 EXISTS`, `DROP TABLE IF EXISTS` of every temporary table first, a rebuilt table swapped in with one
 atomic `RENAME TABLE old TO old_x, new TO old`, and foreign keys named (`CONSTRAINT
 <table>_<column>_fk`), since InnoDB's generated names are known to nobody and constraint names are
-database-wide. `mysql/00001_baseline.sql` is the example: a rerun from any point ends in the same
+database-wide. `mysql/00015_baseline.sql` is the example: a rerun from any point ends in the same
 schema.
 
 ## Conventions

@@ -1,6 +1,6 @@
--- The baseline of the 0.3.0 series: the whole schema in one file (object-query design.md
--- Decision 8). Databases of the old series (0.2.x) are refused before goose runs
--- (internal/db.Migrate); directory_objects is the marker of this series. See ../README.md.
+-- The baseline of the 0.8 series: the whole schema as of the last 0.7.x (migrations 00001-00015
+-- of 0.3-0.7 folded into one file), carrying version 15 so that a database already at 15 skips it.
+-- A database not at 15 is refused before goose runs (internal/db.Migrate); see ../README.md.
 
 -- +goose Up
 
@@ -48,6 +48,8 @@ CREATE TABLE users (
   family_name        TEXT        NOT NULL,
   password_hash      TEXT,                        -- PHC string; NULL: no password set
   code_window_until  TIMESTAMPTZ,
+  last_sign_in_at   TIMESTAMPTZ,  -- the last completed sign-in; NULL: never
+  locale            TEXT,  -- an offered language tag such as de; NULL: none
   CONSTRAINT users_id_fk FOREIGN KEY (id) REFERENCES directory_objects (id) ON DELETE CASCADE
 );
 
@@ -90,7 +92,7 @@ CREATE INDEX audit_events_time    ON audit_events (occurred_at);
 
 CREATE TABLE sessions (
   id            UUID PRIMARY KEY,
-  token_hash    TEXT        NOT NULL UNIQUE,         -- hex SHA-256 of the cookie value
+  token_hash    TEXT        NOT NULL,                -- hex SHA-256 of the browser token (the cookie value)
   user_id       UUID        NOT NULL,
   auth_time     TIMESTAMPTZ NOT NULL,
   amr           TEXT        NOT NULL,
@@ -100,8 +102,10 @@ CREATE TABLE sessions (
   user_agent    TEXT        NOT NULL,
   proved_at     TIMESTAMPTZ,
   factors       TEXT        NOT NULL CHECK (factors <> ''),
+  app           TEXT        NOT NULL DEFAULT 'profile', -- 'profile' or the client's object id
   CONSTRAINT sessions_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
+CREATE UNIQUE INDEX sessions_browser_app ON sessions (token_hash, app);
 CREATE INDEX sessions_user   ON sessions (user_id);
 CREATE INDEX sessions_expiry ON sessions (expires_at);
 
@@ -176,6 +180,14 @@ CREATE TABLE clients (
   online_ttl        INTEGER,
   offline_idle_ttl  INTEGER,
   offline_max_ttl   INTEGER,
+  require_second_factor BOOLEAN     NOT NULL DEFAULT FALSE,
+  second_factor_methods TEXT        NOT NULL DEFAULT '',  -- '' or a list of totp, passkey
+  require_user_verification BOOLEAN     NOT NULL DEFAULT FALSE,
+  refuse_passkey_alone BOOLEAN     NOT NULL DEFAULT FALSE,
+  refuse_mail_fallback BOOLEAN     NOT NULL DEFAULT FALSE,
+  ask_every_time    BOOLEAN     NOT NULL DEFAULT FALSE,
+  implicit_consent  BOOLEAN     NOT NULL DEFAULT FALSE,
+  require_pkce      BOOLEAN     NOT NULL DEFAULT TRUE,
   CONSTRAINT clients_id_fk FOREIGN KEY (id) REFERENCES directory_objects (id) ON DELETE CASCADE
 );
 
@@ -253,8 +265,19 @@ CREATE TABLE settings (
   require_approval   BOOLEAN,
   signup_folder_id   UUID,                         -- no foreign key: a deleted folder closes sign-up
   theme_locked       TEXT        NOT NULL DEFAULT '',
-  passkey_sign_in    BOOLEAN,
-  second_factors     TEXT
+  font              TEXT        NOT NULL DEFAULT '',  -- '' = inherit, else roboto-condensed | noto-sans
+  passkey_first_factor BOOLEAN,
+  second_factor_required BOOLEAN,
+  second_factor_methods TEXT,
+  second_factor_user_verification BOOLEAN,
+  mail_fallback     BOOLEAN,
+  admin_second_factor_methods TEXT,
+  admin_require_user_verification BOOLEAN,
+  admin_refuse_passkey_alone BOOLEAN,
+  admin_refuse_mail_fallback BOOLEAN,
+  background_preset TEXT        NOT NULL DEFAULT '',  -- '' = inherit
+  corners           TEXT        NOT NULL DEFAULT '',  -- '' = inherit
+  shadow            TEXT        NOT NULL DEFAULT ''  -- '' = inherit
 );
 
 CREATE TABLE pending_signups (
@@ -290,6 +313,91 @@ CREATE TABLE mail_codes (
 );
 CREATE INDEX mail_codes_user ON mail_codes (user_id);
 
+-- remember-me: the browser's remembered sign-in (Remember me) and the challenges of its resume.
+CREATE TABLE remembered_sign_ins (
+  id            UUID PRIMARY KEY,
+  user_id       UUID        NOT NULL,
+  amr           TEXT        NOT NULL,                -- methods of the sign-in that made it, never mail
+  factors       TEXT        NOT NULL CHECK (factors <> ''),
+  auth_time     TIMESTAMPTZ NOT NULL,
+  proved_at     TIMESTAMPTZ,
+  public_key    BYTEA       NOT NULL,                -- SPKI of the browser key, P-256
+  created_at    TIMESTAMPTZ NOT NULL,
+  last_used_at  TIMESTAMPTZ NOT NULL,
+  expires_at    TIMESTAMPTZ NOT NULL,                -- made or last resumed + 7 days
+  ip            TEXT        NOT NULL,
+  user_agent    TEXT        NOT NULL,
+  device_hash   CHAR(64)    NOT NULL,                -- hex HMAC of id ‖ device
+  CONSTRAINT remembered_sign_ins_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX remembered_sign_ins_user   ON remembered_sign_ins (user_id, last_used_at);
+CREATE INDEX remembered_sign_ins_expiry ON remembered_sign_ins (expires_at);
+
+CREATE TABLE remember_challenges (
+  challenge_hash  CHAR(64) PRIMARY KEY,              -- hex SHA-256 of the 32 random bytes
+  remembered_id   UUID        NOT NULL,
+  return_hash     CHAR(64)    NOT NULL,              -- hex SHA-256 of the accepted return target
+  created_at      TIMESTAMPTZ NOT NULL,
+  expires_at      TIMESTAMPTZ NOT NULL,
+  CONSTRAINT remember_challenges_remembered_id_fk FOREIGN KEY (remembered_id) REFERENCES remembered_sign_ins (id) ON DELETE CASCADE
+);
+CREATE INDEX remember_challenges_remembered ON remember_challenges (remembered_id, created_at);
+CREATE INDEX remember_challenges_expiry     ON remember_challenges (expires_at);
+
+-- One row per user and client: the effective scopes allowed so far (space-separated, sorted) and
+-- when that set last grew.
+CREATE TABLE consents (
+  user_id     UUID        NOT NULL,
+  client_id   UUID        NOT NULL,
+  scope       TEXT        NOT NULL,
+  granted_at  TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (user_id, client_id),
+  CONSTRAINT consents_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT consents_client_id_fk FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE
+);
+CREATE INDEX consents_client ON consents (client_id);
+
+-- known-browser: a user's known networks, as keyed hashes of their /24 or /48, never an address.
+CREATE TABLE known_networks (
+  user_id       UUID        NOT NULL,
+  network_hash  CHAR(64)    NOT NULL,                -- hex HMAC of user id ‖ "net" ‖ prefix
+  last_used_at  TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (user_id, network_hash),
+  CONSTRAINT known_networks_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX known_networks_last_used ON known_networks (last_used_at);
+
+-- membership-requests: a user's open request to join a group or to have a membership extended.
+CREATE TABLE membership_requests (
+  id          UUID PRIMARY KEY,
+  group_id    UUID        NOT NULL,
+  user_id     UUID        NOT NULL,
+  kind        TEXT        NOT NULL,                -- join | extend
+  reason      TEXT        NOT NULL,                -- what the requester typed, at most 200 characters
+  created_at  TIMESTAMPTZ NOT NULL,
+  UNIQUE (group_id, user_id),
+  CONSTRAINT membership_requests_group_id_fk FOREIGN KEY (group_id) REFERENCES user_groups (id) ON DELETE CASCADE,
+  CONSTRAINT membership_requests_user_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX membership_requests_user ON membership_requests (user_id);
+CREATE INDEX membership_requests_created ON membership_requests (created_at, id);
+
+-- device-code: one row per device authorization (RFC 8628), its codes only as hashes.
+CREATE TABLE device_authorizations (
+  id                UUID PRIMARY KEY,
+  client_id         UUID        NOT NULL,
+  device_code_hash  TEXT        NOT NULL UNIQUE,   -- hex SHA-256 of the device code
+  user_code_hash    TEXT        NOT NULL UNIQUE,   -- hex SHA-256 of the normalised user code
+  browser_hash      TEXT,                          -- hex SHA-256 of __Host-idp_device of the browser that entered it
+  scope             TEXT        NOT NULL,
+  status            TEXT        NOT NULL,          -- pending | approved | denied
+  polled_at         TIMESTAMPTZ,
+  created_at        TIMESTAMPTZ NOT NULL,
+  expires_at        TIMESTAMPTZ NOT NULL,
+  CONSTRAINT device_authorizations_client_id_fk FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE
+);
+CREATE INDEX device_authorizations_expiry ON device_authorizations (expires_at);
+
 -- The root folder.
 INSERT INTO directory_objects (id, kind, parent_id, path, name, name_key, created_at, updated_at)
 VALUES ('00000000-0000-0000-0000-000000000001', 0, NULL,
@@ -306,6 +414,6 @@ VALUES ('00000000-0000-0000-0000-000000000002', 3, '00000000-0000-0000-0000-0000
         'idp-admin', 'idp-admin', 'Administration', 'administration', '', '',
         '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00');
 INSERT INTO clients (id, confidential, secret_hash, redirect_uris, post_logout_uris, grant_types,
-                     send_groups, groups_format)
+                     send_groups, groups_format, implicit_consent)
 VALUES ('00000000-0000-0000-0000-000000000002', FALSE, NULL, '[]', '[]', 'authorization_code',
-        TRUE, 'name');
+        TRUE, 'name', TRUE);
