@@ -50,4 +50,4 @@ SQLite, PostgreSQL and MariaDB (`internal/db/dbtest`, `development/dev test`).
 - [x] 6.2 `development/dev test` passes (store tests on all three databases)
 - [x] 6.3 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
 - [x] 6.4 `npx openspec validate settings-provisioning --strict` passes
-- [ ] 6.5 Owner hand check in the browser (deferred to the owner)
+- [ ] 6.5 Owner hand check in the browser (deferred to the owner) — not automated 2026-12-12: needs `IDP_SETTINGS_FILE` / `IDP_SETTING_*` in `development/.env` and a restart of the idp service (owner's stack); left to the owner

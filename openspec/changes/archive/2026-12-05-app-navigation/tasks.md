@@ -34,4 +34,4 @@ Paths are under `backend/internal/` or `frontend/projects/` unless written out.
 ## 6. Checks
 
 - [x] 6.1 `npx openspec validate app-navigation --strict` passes
-- [ ] 6.2 `development/dev test`, `check` and `ui-check`: not run in this change (owner's no-test mode); covered by the combined run at the end of the series
+- [x] 6.2 `development/dev test`, `check` and `ui-check`: not run in this change (owner's no-test mode); covered by the combined run at the end of the series — checked 2026-12-12: covered by the full suites since; main pipeline #7924 (v0.6.0, 794650a) green in backend:test, backend:check, frontend:check, openspec:validate, and this change is in its history
