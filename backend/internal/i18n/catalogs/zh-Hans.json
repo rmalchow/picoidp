@@ -64,6 +64,8 @@
   "lang.label": "语言",
   "lang.menu": "语言：{name}",
   "layout.account_menu": "{name}，账户菜单",
+  "layout.scheme_dark": "深色模式",
+  "layout.scheme_light": "浅色模式",
   "layout.home": "{name} 首页",
   "login.another": "其他账户",
   "login.continue_as": "以 {name} 身份继续",

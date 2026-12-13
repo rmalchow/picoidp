@@ -129,7 +129,7 @@ func TestPages(t *testing.T) {
 		}
 		resp = withFlow("GET", "/login/password-new", url.Values{}, flow)
 		for k, want := range map[string]string{
-			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": cspScripts,
+			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": csp,
 		} {
 			if got := resp.Header.Get(k); got != want {
 				t.Errorf("%s = %q", k, got)

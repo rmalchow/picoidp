@@ -322,7 +322,7 @@ func TestThemeAdminLocks(t *testing.T) {
 		m := jsonOf(t, resp)
 		def, _ := m["default"].(map[string]any)
 		if resp.StatusCode != 200 || def == nil || def["wordmark"] != "ACME" ||
-			!equalStrings(m["locked"], "message", "accent", "font", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
+			!equalStrings(m["locked"], "message", "accent", "font", "corners", "shadow", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
 			t.Errorf("carol reads crm: %d %v", resp.StatusCode, m)
 		}
 
@@ -361,8 +361,78 @@ func TestThemeAdminLocks(t *testing.T) {
 		if err := gdb.Where("action = ? AND detail LIKE ?", "theme.update", "%overridable%").Take(&ev).Error; err != nil {
 			t.Fatal(err)
 		}
-		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","font","logo","background"],["wordmark","heading"]]`) {
+		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","font","corners","shadow","logo","background"],["wordmark","heading"]]`) {
 			t.Errorf("overridable event: %+v", ev)
+		}
+	})
+}
+
+// The looks through the admin API (theme-looks): corners, shadow and the background preset patched
+// and checked; a preset and an image replace each other; the background's lock and configuration
+// cover the preset.
+func TestThemeAdminLooks(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, "")
+		ctx := context.Background()
+		h := baseHost
+		admin := f.login("admin")
+		crm, _, err := f.dir.CreateClient(ctx, f.root, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
+			Slug: "crm", Name: "crm", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{"https://crm.example.org/cb"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
+
+		m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"corners": "round", "shadow": "none", "background_preset": "dots"}, admin))
+		if m["corners"] != "round" || m["shadow"] != "none" || m["background_preset"] != "dots" {
+			t.Errorf("looks patched: %v", m)
+		}
+		for _, k := range []string{"corners", "shadow", "background_preset"} {
+			resp := f.req("PATCH", h, "/api/theme", map[string]any{k: "blob"}, admin)
+			if _, field, _ := errOf(t, resp); resp.StatusCode != 422 || field != k {
+				t.Errorf("unknown %s: %d %s", k, resp.StatusCode, field)
+			}
+		}
+		// An image replaces the preset; a preset the image.
+		resp := f.upload("PUT", h, "/api/theme/background", "image/png", pngOf(t, 64, 40), admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["background"] == nil || m["background_preset"] != "" {
+			t.Errorf("image over preset: %d %v", resp.StatusCode, m)
+		}
+		if m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"background_preset": "grid"}, admin)); m["background"] != nil || m["background_preset"] != "grid" {
+			t.Errorf("preset over image: %v", m)
+		}
+
+		// Locking the background locks its preset: a client's preset is refused naming it.
+		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading"}}, admin); resp.StatusCode != 200 {
+			t.Fatalf("lock: %d", resp.StatusCode)
+		}
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"background_preset": "plain"}, admin)
+		if _, field, _ := errOf(t, resp); resp.StatusCode != 409 || field != "background_preset" {
+			t.Errorf("locked preset: %d %s", resp.StatusCode, field)
+		}
+
+		// A configured background image refuses a preset; a configured preset refuses an image.
+		off := false
+		pol := directory.Policy{AdminRequireSecondFactor: &off} // the fixture's break-glass
+		bg, err := directory.NormalizeBackground(ctx, pngOf(t, 64, 40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		configureDir(t, f.dir, &directory.Configured{Default: directory.ConfiguredScope{Settings: directory.Settings{Policy: pol},
+			Background: &bg, Source: map[string]string{"background": "IDP_SETTING_BACKGROUND", "admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"}}})
+		resp = f.req("PATCH", h, "/api/theme", map[string]any{"background_preset": "aurora"}, admin)
+		if _, field, _ := errOf(t, resp); resp.StatusCode != 409 || field != "background" {
+			t.Errorf("preset under a configured image: %d %s", resp.StatusCode, field)
+		}
+		configureDir(t, f.dir, &directory.Configured{Default: directory.ConfiguredScope{
+			Settings: directory.Settings{Policy: pol, Theme: directory.Theme{BackgroundPreset: "gradient"}},
+			Source:   map[string]string{"background_preset": "IDP_SETTING_BACKGROUND_PRESET", "admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"}}})
+		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin)); m["background_preset"] != "gradient" || m["background"] != nil {
+			t.Errorf("configured preset: %v", m)
+		}
+		resp = f.upload("PUT", h, "/api/theme/background", "image/png", pngOf(t, 64, 40), admin)
+		if _, field, _ := errOf(t, resp); resp.StatusCode != 409 || field != "background" {
+			t.Errorf("image under a configured preset: %d %s", resp.StatusCode, field)
 		}
 	})
 }

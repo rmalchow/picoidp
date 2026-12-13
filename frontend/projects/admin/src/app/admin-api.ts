@@ -312,6 +312,10 @@ export interface LoginTheme {
   accent: string;
   /** `roboto-condensed` or `noto-sans`; '' inherits (theme-fonts). */
   font: string;
+  /** theme-looks: the corners, the card's shadow, and the background preset (the background image's alternative); '' inherits. */
+  corners: string;
+  shadow: string;
+  background_preset: string;
   logo: ThemeImage | null;
   background: ThemeImage | null;
   updated_at: string | null;
@@ -319,7 +323,7 @@ export interface LoginTheme {
    * The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name;
    * on the default, `overridable` for a configured list of fields clients may override.
    */
-  configured: Partial<Record<ThemeField | 'overridable', string>>;
+  configured: Partial<Record<ThemeField | 'background_preset' | 'overridable', string>>;
   /** The default's only: the fields clients may override (theming-follow-default design Decision 2). */
   overridable?: ThemeField[];
   /** A client's only: the fields it may not override. */
@@ -328,13 +332,14 @@ export interface LoginTheme {
   default?: ThemeValuesOf;
 }
 
-/** A theme's six values, as the default's values in a client's answer. */
+/** A theme's values, as the default's values in a client's answer. */
 export type ThemeValuesOf = Pick<LoginTheme, ThemeText | ThemeImageField>;
 
-/** The theme's string fields: the texts, the accent and the font. */
-export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent' | 'font';
+/** The theme's string fields: the texts, the accent, the font and the looks (theme-looks). */
+export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent' | 'font' | 'corners' | 'shadow' | 'background_preset';
 export type ThemeImageField = 'logo' | 'background';
-export type ThemeField = ThemeText | ThemeImageField;
+/** The fields "Clients may override" names: the background covers its preset. */
+export type ThemeField = Exclude<ThemeText, 'background_preset'> | ThemeImageField;
 
 /** A second-factor method of the sign-in setting. */
 export type SecondFactor = 'totp' | 'passkey';

@@ -199,6 +199,11 @@ key as the second step, which works in every browser, or set a PIN on the key (i
 Privacy and security › Security › Manage security keys). With a PIN the key also signs in alone,
 where passkeys may sign in on their own, and then counts as both steps.
 
+**Why is my key's PIN not asked after my password?**
+As the second step after your password, a touch is enough: the idp asks the browser not to bother
+with the PIN, fingerprint or face. Only where an application insists on them ("Only with PIN or
+biometric") are they asked for, and the browser then asks for your PIN there.
+
 **Why does the wiki open without asking, but the admin app shows my card?**
 Remember me lets applications in without a page in between, but never the admin app: there you press
 your card, and the admin app then asks for a second factor if your sign-in had none. The card also

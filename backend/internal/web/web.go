@@ -38,18 +38,10 @@ import (
 
 const cookieName = "__Host-idp_session"
 
-const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
-
-// cspScripts is the policy of the pages that carry the passkey script, the recovery codes' copy
-// script, the browser key's script, the mail code's script or the authenticator code's boxes: csp plus the idp's own
-// scripts, no inline script.
-const cspScripts = csp + "; script-src 'self'"
-
-// scripted are the templates rendered with cspScripts, whichever route and status renders them:
-// the pages offering a passkey or "Remember me", the resume page, the recovery codes page, the
-// mail code page and the device code page.
-var scripted = map[string]bool{"login": true, "login-password": true, "mfa": true, "enrol-passkey": true, "recovery": true,
-	"password-new": true, "resume": true, "code": true, "device": true}
+// csp is every page's policy: the idp's own stylesheet, fonts, images and scripts, nothing inline, no
+// framing. Every page carries the scheme switch's script (signin-scheme-switch); some carry the passkey,
+// recovery codes, browser key, mail code or authenticator code scripts as well.
+const csp = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; script-src 'self'"
 
 //go:embed templates/*.html
 var templateFS embed.FS
@@ -72,6 +64,9 @@ var digitsScript []byte
 //go:embed static/remember.js
 var rememberScript []byte
 
+//go:embed static/scheme.js
+var schemeScript []byte
+
 // staticFiles are the pages' stylesheet and scripts under /static/, served by name.
 var staticFiles = map[string]http.HandlerFunc{
 	"idp.css":     revalidated("text/css; charset=utf-8", stylesheet),
@@ -80,6 +75,7 @@ var staticFiles = map[string]http.HandlerFunc{
 	"digits.js":   revalidated("text/javascript; charset=utf-8", digitsScript),
 	"recovery.js": revalidated("text/javascript; charset=utf-8", recoveryScript),
 	"remember.js": revalidated("text/javascript; charset=utf-8", rememberScript),
+	"scheme.js":   revalidated("text/javascript; charset=utf-8", schemeScript),
 }
 
 // The punch mark (docs/brand/favicon.svg), as the pages' and the apps' icon; also at /favicon.ico, which browsers ask for
@@ -663,9 +659,6 @@ func (v *view) CSRF() string {
 }
 
 func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, name string, v *view) {
-	if scripted[name] {
-		w.Header().Set("Content-Security-Policy", cspScripts)
-	}
 	if v.st == nil {
 		v.st, _ = r.Context().Value(stateKey{}).(*state)
 	}

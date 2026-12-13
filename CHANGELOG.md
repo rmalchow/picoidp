@@ -6,6 +6,30 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-13
+
+### Added
+
+- **A light and dark switch on the sign-in pages.** A moon or sun button in the top bar of every
+  server-rendered page switches the scheme at once; the choice is shared with My profile's and the
+  admin app's Dark mode / Light mode on the same host and applies before the page is drawn. The pages
+  now allow the idp's own scripts everywhere (still no inline script).
+
+- **Included backgrounds, corners and shadow for the sign-in pages.** A theme's background is now either
+  one of seven included backgrounds drawn in its accent colour (Plain, Aurora, Gradient, Dots, Grid, Spectrum, Deep) or an
+  uploaded image; choosing one replaces the other. Corners (square to round) and the card's shadow (none,
+  soft, strong) are two new theme fields, shown in the admin app's preview. Settings
+  `IDP_SETTING_BACKGROUND_PRESET`, `IDP_SETTING_CORNERS`, `IDP_SETTING_SHADOW`.
+
+### Changed
+
+- **No PIN prompt for a passkey after the password.** The second step asks the passkey with user
+  verification `discouraged`, so a security key with a PIN is touched instead of asked its PIN on
+  every sign-in; where an application requires user verification it is still asked.
+- **The built-in background is Aurora.** A theme without a background image now shows its accent and the
+  accent's opposite colour glowing on a sky of a third colour instead of the plain page; choose Plain
+  to keep the 0.7.0 look.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added

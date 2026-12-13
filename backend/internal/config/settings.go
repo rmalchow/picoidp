@@ -35,6 +35,7 @@ const (
 	kText = iota
 	kAccent
 	kFont
+	kLook
 	kImage
 	kBool
 	kFolder
@@ -51,7 +52,9 @@ type settingField struct {
 
 var settingFields = []settingField{
 	{"wordmark", "wordmark", kText}, {"heading", "heading", kText}, {"message", "message", kText},
-	{"accent", "accent", kAccent}, {"font", "font", kFont}, {"logo", "logo", kImage}, {"background", "background", kImage},
+	{"accent", "accent", kAccent}, {"font", "font", kFont},
+	{"corners", "corners", kLook}, {"shadow", "shadow", kLook}, {"logo", "logo", kImage}, {"background", "background", kImage},
+	{"background_preset", "background_preset", kLook},
 	{"passkey_first_factor", "passkey_first_factor", kBool}, {"second_factor_required", "second_factor_required", kBool},
 	{"second_factor_methods", "second_factor_methods", kMethods},
 	{"second_factor_user_verification", "second_factor_user_verification", kBool}, {"mail_fallback", "mail_fallback", kBool},
@@ -167,6 +170,7 @@ func loadSettings(path string, vars map[string]string) (*directory.Configured, E
 	}
 	r.readVars(vars, c)
 	r.checkClientLocks(c)
+	r.checkBackgrounds(c)
 	if r.errs != nil {
 		return nil, r.errs
 	}
@@ -444,6 +448,19 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 			return fail(reason(err))
 		}
 		st.Theme.Font = v
+	case kLook:
+		v, err := directory.NormalizeLook(api, val.(string))
+		if err != nil {
+			return fail(reason(err))
+		}
+		switch api {
+		case "corners":
+			st.Theme.Corners = v
+		case "shadow":
+			st.Theme.Shadow = v
+		case "background_preset":
+			st.Theme.BackgroundPreset = v
+		}
 	case kImage:
 		img, msg := r.image(val.(string), api)
 		if img == nil {
@@ -668,11 +685,31 @@ func (r *settingsReader) checkClientLocks(c *directory.Configured) {
 	}
 	for _, slug := range slices.Sorted(maps.Keys(c.Clients)) {
 		for _, f := range settingFields {
-			if c.Clients[slug].Source[f.api] == "" || !c.Default.Settings.Theme.IsLocked(f.api) {
+			if c.Clients[slug].Source[f.api] == "" || !c.Default.Settings.Theme.IsLocked(directory.LockName(f.api)) {
 				continue
 			}
 			key := "clients." + slug + "." + f.name
 			r.bad(settingsFileVar, r.lines[key], key, "the default does not let clients override "+f.name)
 		}
+	}
+}
+
+// checkBackgrounds refuses a scope configuring both a background image and a background preset:
+// a theme has one of them (theme-looks design.md Decision 2). Named by the preset's source.
+func (r *settingsReader) checkBackgrounds(c *directory.Configured) {
+	check := func(key string, sc directory.ConfiguredScope) {
+		src := sc.Source["background_preset"]
+		if src == "" || sc.Source["background"] == "" {
+			return
+		}
+		if src == settingsFileVar {
+			r.bad(settingsFileVar, r.lines[key+".background_preset"], key+".background_preset", "set either background or background_preset, not both")
+		} else {
+			r.bad(src, 0, "", "set either background or background_preset, not both")
+		}
+	}
+	check("default", c.Default)
+	for _, slug := range slices.Sorted(maps.Keys(c.Clients)) {
+		check("clients."+slug, c.Clients[slug])
 	}
 }

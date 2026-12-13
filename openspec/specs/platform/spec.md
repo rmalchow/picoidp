@@ -693,7 +693,7 @@ The licence texts of the Go code SHALL be served as plain text at `GET /attribut
 the full texts of the licences that require a logo to be accompanied by them as plain text under
 `/attributions/licenses/`. The page SHALL state the idp's own licence and that its favicon and built-in
 logo are its own, and SHALL say that the marks are their owners' trademarks. It SHALL be the same for every
-visitor, signed in or not, and SHALL carry the headers of the sign-in flow's pages and no script.
+visitor, signed in or not, and SHALL carry the headers of the sign-in flow's pages and no script but the scheme switch's.
 
 #### Scenario: Logo credit
 - **WHEN** `GET /attributions` arrives without a session

@@ -63,6 +63,8 @@
   "lang.label": "언어",
   "lang.menu": "언어: {name}",
   "layout.account_menu": "{name}, 계정 메뉴",
+  "layout.scheme_dark": "다크 모드",
+  "layout.scheme_light": "라이트 모드",
   "layout.home": "{name}, 홈",
   "login.another": "다른 계정",
   "login.continue_as": "{name} 계정으로 계속",

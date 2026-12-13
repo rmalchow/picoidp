@@ -1,4 +1,4 @@
-import type { LoginTheme, ThemeField, ThemeImage, ThemeText } from './admin-api';
+import type { LoginTheme, ThemeField, ThemeImage, ThemeImageField, ThemeText } from './admin-api';
 import { t } from './i18n';
 
 /**
@@ -15,9 +15,17 @@ export const BUILT_IN: Readonly<Record<ThemeText, string>> = {
   message: '',
   accent: '#0b5cad',
   font: 'roboto-condensed',
+  corners: 'medium',
+  shadow: 'soft',
+  background_preset: 'aurora',
 };
 
-export const THEME_TEXTS: readonly ThemeText[] = ['wordmark', 'heading', 'message', 'accent', 'font'];
+export const THEME_TEXTS: readonly ThemeText[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'background_preset'];
+
+/** The choices of theme-looks, in order (directory/theme.go's lists). */
+export const BACKGROUND_PRESETS: readonly string[] = ['plain', 'aurora', 'gradient', 'dots', 'grid', 'spectrum', 'deep'];
+export const CORNERS: readonly string[] = ['square', 'small', 'medium', 'large', 'round'];
+export const SHADOWS: readonly string[] = ['none', 'soft', 'strong'];
 
 /** The fonts a theme may choose (theme-fonts), by value, with their family names in fonts.css. */
 export const FONTS: readonly { value: string; family: string }[] = [
@@ -42,6 +50,7 @@ export interface AppliedTheme extends ThemeValues {
   /** The wordmark a theme sets, which the top bar shows as text beside the logo; '' when none does (one-top-bar). */
   wordmarkText: string;
   logo: ThemeImage | null;
+  /** The background image shown; null where a preset is (background_preset then names it). */
   background: ThemeImage | null;
 }
 
@@ -53,8 +62,14 @@ type Values = Pick<LoginTheme, ThemeText | 'logo' | 'background'>;
  * default's value even where `own` sets one (theming-follow-default design Decision 9).
  */
 export function applied(def: Values, own?: Values | null, locked: readonly ThemeField[] = []): AppliedTheme {
-  const mine = <K extends ThemeField>(k: K): Values[K] | null | undefined => (locked.includes(k) ? null : own?.[k]);
+  const lockOf = (k: ThemeText | ThemeImageField): ThemeField => (k === 'background_preset' ? 'background' : k);
+  const mine = <K extends ThemeText | ThemeImageField>(k: K): Values[K] | null | undefined => (locked.includes(lockOf(k)) ? null : own?.[k]);
   const text = (k: ThemeText) => mine(k) || def[k] || BUILT_IN[k];
+  // The background is one unit, image or preset (theme-looks design Decision 2): the client's, else
+  // the default's, else the built-in preset.
+  const ownBg = mine('background') ?? null;
+  const ownPreset = mine('background_preset') || '';
+  const bg = ownBg || ownPreset ? { image: ownBg, preset: ownBg ? '' : ownPreset } : { image: def.background ?? null, preset: def.background ? '' : def.background_preset || BUILT_IN.background_preset };
   return {
     wordmark: text('wordmark'),
     wordmarkText: mine('wordmark') || def.wordmark || '',
@@ -62,8 +77,11 @@ export function applied(def: Values, own?: Values | null, locked: readonly Theme
     message: text('message'),
     accent: text('accent'),
     font: text('font'),
+    corners: text('corners'),
+    shadow: text('shadow'),
+    background_preset: bg.preset,
     logo: mine('logo') ?? def.logo ?? null,
-    background: mine('background') ?? def.background ?? null,
+    background: bg.image,
   };
 }
 

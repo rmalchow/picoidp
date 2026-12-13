@@ -876,7 +876,8 @@ The default's answer SHALL also give the fields clients may override. A client's
 the fields the client may not override, and the default theme's values as the default's answer gives
 them. A path id that names no client SHALL be answered with 404.
 
-`PATCH` of either SHALL change the texts, the accent and the font the body names; an empty string SHALL
+`PATCH` of either SHALL change the texts, the accent, the font, the corners, the shadow and the background
+preset the body names; an empty string SHALL
 make a field inherit again, and a field set to `null` SHALL be refused with 400 naming it. The default's
 `PATCH` SHALL also replace the fields clients may override, given as `overridable`, a list of field
 names; a list naming a field that is not a theme field SHALL be refused with 422 naming `overridable`,
@@ -884,7 +885,9 @@ and a client's `PATCH` naming `overridable` SHALL be refused with 400.
 
 `PUT` of `…/logo` or `…/background` under either SHALL take the image as the request body, declared by
 its content type, and set it under the theme image rules, reading the body only after the caller's
-permission has been checked; `DELETE` SHALL remove it. A body over 2 MiB SHALL be refused with 413, and a
+permission has been checked; `DELETE` SHALL remove it. A background preset and a background image
+SHALL replace each other as the theme rules state; a preset SHALL be configured or locked when the
+background is. A body over 2 MiB SHALL be refused with 413, and a
 value or image the rules refuse with 422, each naming the field.
 
 The following SHALL be refused with 409 naming the field, without reading an image body, and nothing
@@ -998,6 +1001,18 @@ and fields included.
 #### Scenario: Configured logo upload
 - **WHEN** the default's logo is configured and an administrator holding `write` on the root folder puts a PNG to `/api/theme/logo`
 - **THEN** the response is 409 naming `logo` and the body is not read
+
+#### Scenario: Looks patched
+- **WHEN** an administrator holding `write` on crm patches crm's theme with `{"background_preset": "grid", "corners": "large", "shadow": "strong"}`
+- **THEN** the response gives the background preset `grid`, the corners `large` and the shadow `strong`
+
+#### Scenario: Preset over an uploaded background
+- **WHEN** crm has a background image and an administrator holding `write` on crm patches crm's theme with `{"background_preset": "aurora"}`
+- **THEN** the response gives the background preset `aurora` and a `null` background
+
+#### Scenario: Configured background refuses a preset
+- **WHEN** the default's background image is configured and an administrator patches the default theme with `{"background_preset": "dots"}`
+- **THEN** the response is 409 naming `background`, and the default theme is unchanged
 
 ### Requirement: Sign-in policy administration
 `GET /api/policy` SHALL return the sign-in setting:

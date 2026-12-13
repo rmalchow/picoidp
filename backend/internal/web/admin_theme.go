@@ -29,15 +29,18 @@ type themeImageOut struct {
 	ContentType string `json:"content_type"`
 }
 
-// themeValues are a theme's seven values: "" and null where it inherits.
+// themeValues are a theme's values: "" and null where it inherits.
 type themeValues struct {
-	Wordmark   string         `json:"wordmark"`
-	Heading    string         `json:"heading"`
-	Message    string         `json:"message"`
-	Accent     string         `json:"accent"`
-	Font       string         `json:"font"`
-	Logo       *themeImageOut `json:"logo"`
-	Background *themeImageOut `json:"background"`
+	Wordmark         string         `json:"wordmark"`
+	Heading          string         `json:"heading"`
+	Message          string         `json:"message"`
+	Accent           string         `json:"accent"`
+	Font             string         `json:"font"`
+	Corners          string         `json:"corners"`
+	Shadow           string         `json:"shadow"`
+	Logo             *themeImageOut `json:"logo"`
+	Background       *themeImageOut `json:"background"`
+	BackgroundPreset string         `json:"background_preset"`
 }
 
 // themeOut is a theme's own values with its last change and configured fields.
@@ -65,7 +68,8 @@ type clientThemeOut struct {
 // valuesOf are st's theme values.
 func valuesOf(st directory.Settings) themeValues {
 	t := st.Theme
-	out := themeValues{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent, Font: t.Font}
+	out := themeValues{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent, Font: t.Font,
+		Corners: t.Corners, Shadow: t.Shadow, BackgroundPreset: t.BackgroundPreset}
 	image := func(which string) *themeImageOut {
 		ct, digest := t.Image(which)
 		if digest == "" {
@@ -97,7 +101,7 @@ func (h *handler) themeOf(id uuid.UUID, def, own directory.Settings) any {
 }
 
 var (
-	themeFields  = directory.ThemeFields
+	themeFields  = append(slices.Clone(directory.ThemeFields), "background_preset")
 	policyFields = append(slices.Clone(directory.PolicyFields), "admin_require_second_factor")
 )
 
@@ -160,6 +164,9 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 		Message     optional[string]   `json:"message"`
 		Accent      optional[string]   `json:"accent"`
 		Font        optional[string]   `json:"font"`
+		Corners     optional[string]   `json:"corners"`
+		Shadow      optional[string]   `json:"shadow"`
+		Preset      optional[string]   `json:"background_preset"`
 		Overridable optional[[]string] `json:"overridable"`
 	}
 	if !decode(w, r, &in) {
@@ -177,7 +184,8 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 	}{
 		{"wordmark", in.Wordmark, &p.Wordmark}, {"heading", in.Heading, &p.Heading},
 		{"message", in.Message, &p.Message}, {"accent", in.Accent, &p.Accent},
-		{"font", in.Font, &p.Font},
+		{"font", in.Font, &p.Font}, {"corners", in.Corners, &p.Corners}, {"shadow", in.Shadow, &p.Shadow},
+		{"background_preset", in.Preset, &p.BackgroundPreset},
 	} {
 		if f.in.set && f.in.value == nil {
 			badParam(w, f.name) // "" is the one spelling of "inherit"
@@ -192,9 +200,11 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 	h.writeTheme(w, r, id)
 }
 
-// imageConfigured answers 409 for a configured image; true when it has.
+// imageConfigured answers 409 for a configured image, the background also under a configured
+// preset (theme-looks design.md Decision 2); true when it has.
 func (h *handler) imageConfigured(w http.ResponseWriter, id uuid.UUID, which string) bool {
-	if h.dir.Configured(id)[which] == "" {
+	conf := h.dir.Configured(id)
+	if conf[which] == "" && (which != "background" || conf["background_preset"] == "") {
 		return false
 	}
 	apiError(w, http.StatusConflict, "configured", "set by configuration", which)

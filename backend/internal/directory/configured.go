@@ -35,7 +35,7 @@ type ConfiguredScope struct {
 // line lists them. theme_overridable, the theme's list of fields clients may override, keeps its
 // configuration name here and in Source (theming-follow-default design.md Decision 4); the theme
 // answer reports it under overridable. The sign-in setting's fields are the default's only.
-var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "font", "logo", "background",
+var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "font", "corners", "shadow", "logo", "background", "background_preset",
 	"passkey_first_factor", "second_factor_required", "second_factor_methods", "second_factor_user_verification",
 	"mail_fallback", "admin_require_second_factor", "admin_second_factor_methods", "admin_require_user_verification",
 	"admin_refuse_passkey_alone", "admin_refuse_mail_fallback", "allow_signup", "require_approval",
@@ -153,6 +153,7 @@ func (sc ConfiguredScope) apply(st *Settings) {
 		{"wordmark", &st.Theme.Wordmark, &c.Theme.Wordmark}, {"heading", &st.Theme.Heading, &c.Theme.Heading},
 		{"message", &st.Theme.Message, &c.Theme.Message}, {"accent", &st.Theme.Accent, &c.Theme.Accent},
 		{"font", &st.Theme.Font, &c.Theme.Font},
+		{"corners", &st.Theme.Corners, &c.Theme.Corners}, {"shadow", &st.Theme.Shadow, &c.Theme.Shadow},
 		{"theme_overridable", &st.Theme.Locked, &c.Theme.Locked}, // stored negatively, as the column
 	} {
 		if sc.has(f.name) {
@@ -162,8 +163,17 @@ func (sc ConfiguredScope) apply(st *Settings) {
 	if sc.has("logo") && sc.Logo != nil {
 		st.Theme.LogoType, st.Theme.LogoDigest = sc.Logo.ContentType, sc.Logo.Digest
 	}
+	// The background's two halves replace each other here too (theme-looks design.md Decision 2):
+	// configuration sets at most one of them (internal/config).
 	if sc.has("background") && sc.Background != nil {
 		st.Theme.BackgroundType, st.Theme.BackgroundDigest = sc.Background.ContentType, sc.Background.Digest
+		st.Theme.BackgroundPreset = ""
+	}
+	if sc.has("background_preset") {
+		st.Theme.BackgroundPreset = c.Theme.BackgroundPreset
+		if c.Theme.BackgroundPreset != "" {
+			st.Theme.BackgroundType, st.Theme.BackgroundDigest = "", ""
+		}
 	}
 	for _, f := range slices.Concat(policyBools, []string{"admin_require_second_factor"}) {
 		if sc.has(f) {
@@ -204,6 +214,8 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch, locked **string) error 
 		{"wordmark", &p.Wordmark, c.Wordmark}, {"heading", &p.Heading, c.Heading},
 		{"message", &p.Message, c.Message}, {"accent", &p.Accent, c.Accent},
 		{"font", &p.Font, c.Font},
+		{"corners", &p.Corners, c.Corners}, {"shadow", &p.Shadow, c.Shadow},
+		{"background_preset", &p.BackgroundPreset, c.BackgroundPreset},
 	} {
 		if *f.v == nil || !sc.has(f.name) {
 			continue
@@ -212,6 +224,10 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch, locked **string) error 
 			return &ConfiguredError{Field: f.name}
 		}
 		*f.v = nil
+	}
+	// A configured background image fixes the preset too: setting one would remove it.
+	if p.BackgroundPreset != nil && *p.BackgroundPreset != "" && sc.has("background") {
+		return &ConfiguredError{Field: "background"}
 	}
 	if *locked != nil && sc.has("theme_overridable") {
 		if **locked != c.Locked {

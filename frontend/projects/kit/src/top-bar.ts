@@ -42,6 +42,7 @@ import { type TopBarUser, UserMenu } from './user-menu';
       display: flex; align-items: center; gap: var(--space-3);
       height: var(--topbar-height); padding: 0 var(--space-4);
       background: var(--color-topbar-bg); border-bottom: 1px solid var(--color-border);
+      box-shadow: var(--shadow-topbar); position: relative; z-index: 1;
     }
     /* The brand's name ("PicoIDP" or the wordmark) and the app's name share a baseline (Brand ends at it). */
     .brand {

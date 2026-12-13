@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -35,11 +36,37 @@ type pageTheme struct {
 	FontPreload  string    // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
 	Accent       bool      // body class "accent"
 	Backdrop     bool      // body class "backdrop"
+	Look         string    // body classes of the preset, corners and shadow: "bg-aurora corners-medium shadow-soft"
 }
 
 func builtinTheme() pageTheme {
-	return pageTheme{Wordmark: builtinWordmark, Heading: i18n.Of(i18n.LoginHeading), FontPreload: fontPreload[""]}
+	return pageTheme{Wordmark: builtinWordmark, Heading: i18n.Of(i18n.LoginHeading), FontPreload: fontPreload[""], Look: lookClasses("", "", "", false)}
 }
+
+// lookClasses are the body classes of the preset, corners and shadow (theme-looks design.md Decision
+// 1), the built-in value for "": no preset class where a background image is shown. Dots and Grid
+// also get one of turn-0 … turn-23, drawn at random for every page, which turns their patches
+// (Decision 3): each load shows another arrangement.
+func lookClasses(preset, corners, shadow string, image bool) string {
+	or := func(v, field string) string {
+		if v == "" {
+			return directory.BuiltinLooks[field]
+		}
+		return v
+	}
+	c := "corners-" + or(corners, "corners") + " shadow-" + or(shadow, "shadow")
+	if image {
+		return c
+	}
+	bg := "bg-" + or(preset, "background_preset")
+	if bg == "bg-dots" || bg == "bg-grid" {
+		bg += fmt.Sprintf(" turn-%d", patchTurn())
+	}
+	return bg + " " + c
+}
+
+// patchTurn picks the patches' arrangement, one of 24; tests replace it. Not security-relevant.
+var patchTurn = func() int { return rand.IntN(24) }
 
 // themeKey spells a settings id in a theme URL: "default" for the default's.
 func themeKey(id uuid.UUID) string {
@@ -70,6 +97,7 @@ func version(digest string) string { return digest[:min(16, len(digest))] }
 type mergedTheme struct {
 	wordmark, heading, message, accent string
 	font                               string // "noto-sans", else "" (Roboto Condensed, the built-in head)
+	corners, shadow, preset            string // a value of the choice's list, "" for the built-in one
 	logoKey, logoDigest                string
 	backgroundKey, backgroundDigest    string
 	cssKey                             string // the stylesheet's key: the client's when it has a theme, else default
@@ -97,7 +125,8 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 		v    *string
 	}{
 		{"wordmark", &o.Wordmark}, {"heading", &o.Heading}, {"message", &o.Message}, {"accent", &o.Accent}, {"font", &o.Font},
-		{"logo", &o.LogoDigest}, {"background", &o.BackgroundDigest},
+		{"corners", &o.Corners}, {"shadow", &o.Shadow},
+		{"logo", &o.LogoDigest}, {"background", &o.BackgroundDigest}, {"background", &o.BackgroundPreset},
 	} {
 		if d.IsLocked(f.name) {
 			*f.v = ""
@@ -115,6 +144,21 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 	if stored {
 		m.cssKey = themeKey(own.ID)
 	}
+	// A value outside its list (a hand-edited row) is left out and logged, as an accent is: class
+	// names are made from these.
+	for _, f := range []struct {
+		field string
+		dst   *string
+		v     string
+	}{
+		{"corners", &m.corners, pick(o.Corners, d.Corners)}, {"shadow", &m.shadow, pick(o.Shadow, d.Shadow)},
+	} {
+		if v, err := directory.NormalizeLook(f.field, f.v); err == nil {
+			*f.dst = v
+		} else {
+			h.log.ErrorContext(ctx, "theme value not used", "field", f.field, "settings", m.cssKey)
+		}
+	}
 	if !accentPattern.MatchString(m.accent) {
 		if m.accent != "" {
 			h.log.ErrorContext(ctx, "theme accent not used: not #rrggbb", "settings", m.cssKey)
@@ -127,11 +171,23 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 	case d.LogoDigest != "":
 		m.logoKey, m.logoDigest = "default", d.LogoDigest
 	}
+	// The background is one unit, image or preset (theme-looks design.md Decision 2): the client's,
+	// else the default's, else the built-in preset.
 	switch {
 	case o.BackgroundDigest != "":
 		m.backgroundKey, m.backgroundDigest = themeKey(own.ID), o.BackgroundDigest
+	case o.BackgroundPreset != "":
+		m.preset = o.BackgroundPreset
 	case d.BackgroundDigest != "":
 		m.backgroundKey, m.backgroundDigest = "default", d.BackgroundDigest
+	default:
+		m.preset = d.BackgroundPreset
+	}
+	if v, err := directory.NormalizeLook("background_preset", m.preset); err == nil {
+		m.preset = v
+	} else {
+		h.log.ErrorContext(ctx, "theme value not used", "field", "background_preset", "settings", m.cssKey)
+		m.preset = ""
 	}
 	return m
 }
@@ -269,6 +325,7 @@ func (m mergedTheme) page() pageTheme {
 	p.Message, p.Logo = m.message, m.logoURL()
 	p.Accent, p.Backdrop = m.accent != "", m.backgroundDigest != ""
 	p.FontPreload = fontPreload[m.font]
+	p.Look = lookClasses(m.preset, m.corners, m.shadow, p.Backdrop)
 	if p.Accent || p.Backdrop || m.font != "" {
 		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(kek.Hash(m.css()))
 	}

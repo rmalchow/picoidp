@@ -3,7 +3,7 @@ import { BUILT_IN, applied } from './login-theme';
 import type { LoginTheme } from './admin-api';
 import { type PreviewBand, ThemePreview } from './theme-preview';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 
 function render(theme: ReturnType<typeof applied>, band: PreviewBand | null = null): HTMLElement {
@@ -54,9 +54,9 @@ describe('ThemePreview', () => {
     expect(el.querySelector<HTMLElement>('.page')!.style.backgroundImage).toContain('/theme/x/background?v=3');
   });
 
-  it('embeds no page and offers nothing to focus', () => {
+  it('embeds no page, and the picture offers nothing to focus', () => {
     const el = render(applied(empty));
-    expect(el.querySelector('iframe, a, button, input, [tabindex]')).toBeNull();
+    expect(el.querySelector('.frame')!.querySelector('iframe, a, button, input, [tabindex]')).toBeNull();
     expect(el.querySelector('[role=img]')!.getAttribute('aria-label')).toBe('Preview of the sign-in page');
   });
 
@@ -73,5 +73,20 @@ describe('ThemePreview', () => {
 
   it('draws no band without one (the default theme)', () => {
     expect(render(applied(empty)).querySelector('.band')).toBeNull();
+  });
+  it('switches between the light and the dark scheme', () => {
+    const fixture = TestBed.createComponent(ThemePreview);
+    fixture.componentRef.setInput('theme', applied({ ...empty, accent: '#0b5cad' }));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const [light, dark] = Array.from(el.querySelectorAll<HTMLButtonElement>('figcaption button'));
+    dark.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.frame')!.classList).toContain('dark');
+    expect(dark.getAttribute('aria-pressed')).toBe('true');
+    light.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.frame')!.classList).not.toContain('dark');
+    expect(light.getAttribute('aria-pressed')).toBe('true');
   });
 });

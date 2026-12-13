@@ -5,18 +5,23 @@ TBD - created by archiving change login-theming. Update Purpose after archive.
 ## Requirements
 ### Requirement: Themes
 The idp SHALL keep at most one default theme and at most one theme per client. A theme SHALL have a
-wordmark, a heading, a message, an accent colour, a font, a logo and a background image, each of which MAY
-be empty; an empty field SHALL be inherited.
+wordmark, a heading, a message, an accent colour, a font, corners, a shadow, a logo and a background, each
+of which MAY be empty; an empty field SHALL be inherited. The background SHALL be either a background
+image or a background preset, never both: storing a preset SHALL remove the theme's background image, and
+storing a background image SHALL remove its preset, in the same write.
 
 A text SHALL be plain text, with line breaks normalised to `\n` and surrounding white space removed: the
 wordmark at most 40 and the heading at most 80 characters, both on one line, the message at most 500
 characters. No text SHALL contain a control character other than a line break in the message, nor a
 Unicode format character, bidirectional overrides and isolates included. The accent SHALL be `#` followed
-by six hexadecimal digits, stored in lower case. The font SHALL be `roboto-condensed` or `noto-sans`. A
-value outside these rules SHALL be refused naming the field.
+by six hexadecimal digits, stored in lower case. The font SHALL be `roboto-condensed` or `noto-sans`; the
+background preset `plain`, `aurora`, `gradient`, `dots`, `grid`, `spectrum` or `deep`; the corners `square`, `small`, `medium`,
+`large` or `round`; the shadow `none`, `soft` or `strong`. A value outside these rules SHALL be refused
+naming the field.
 
 The default theme SHALL also hold the set of its fields that clients may override, every field unless set
-otherwise; a field outside that set is locked. A client's value of a locked field SHALL be kept and SHALL
+otherwise; a field outside that set is locked. The background SHALL be one field of that set, covering its
+image and its preset. A client's value of a locked field SHALL be kept and SHALL
 NOT be applied. A theme left with every field empty and, for the default, every field overridable SHALL be
 removed.
 
@@ -71,6 +76,26 @@ removed.
 #### Scenario: Unknown font
 - **WHEN** crm's font is set to `comic-sans`
 - **THEN** it is refused naming `font`
+
+#### Scenario: Preset replaces the image
+- **WHEN** crm's theme has a background image and its background preset is set to `dots`
+- **THEN** crm's theme has the preset `dots` and no background image
+
+#### Scenario: Image replaces the preset
+- **WHEN** crm's theme has the background preset `dots` and a background image is set
+- **THEN** crm's theme has that image and no background preset
+
+#### Scenario: Unknown preset
+- **WHEN** crm's background preset is set to `stars`
+- **THEN** it is refused naming `background_preset`
+
+#### Scenario: Corners and shadow chosen
+- **WHEN** crm's corners are set to `round` and its shadow to `none`
+- **THEN** crm's theme has the corners `round` and the shadow `none`
+
+#### Scenario: Preset under a locked background
+- **WHEN** the default does not let clients override the background and crm's background preset is set to `grid`
+- **THEN** it is refused as locked, naming `background_preset`
 
 ### Requirement: Accent contrast
 Every accent of the form `#rrggbb` SHALL be accepted. Text on an accent fill SHALL be white where white has
@@ -223,9 +248,14 @@ wordmark's capitals. In the dark colour scheme a theme's logo SHALL be drawn on 
 The heading SHALL replace the sign-in page's heading, and the message SHALL be shown under it, line breaks
 kept, on the sign-in page except in its account choice. The accent SHALL colour buttons, links and the
 focus ring; the text on accent fills and every shade of the accent SHALL be as the Accent contrast
-requirement states. A background SHALL fill the page behind the card, darkened by a scrim in the dark
-colour scheme; the top bar SHALL stay opaque over it. The font SHALL be the first font of every page's
+requirement states. A background image SHALL fill the page behind the card, unchanged in either colour
+scheme, with a soft glow of the text colour under the card, fading out; else the background preset SHALL be drawn behind the card, `aurora` where no theme sets a
+background. No preset SHALL move; the arrangement of the raised patches of `dots` and `grid` SHALL vary from one page load to the next.
+The top bar SHALL stay opaque over either. The font SHALL be the first font of every page's
 text as the Fonts requirement states.
+
+The corners SHALL set the rounding of the card, the fields and the buttons, and the shadow
+the card's shadow, `medium` and `soft` where no theme sets them.
 
 Theme values SHALL reach the page only through escaped template output and stylesheets and images the idp
 serves itself. With no theme stored, every page SHALL be identical to the page without theming.
@@ -264,7 +294,7 @@ serves itself. With no theme stored, every page SHALL be identical to the page w
 
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and `/login` is served
-- **THEN** the page shows the built-in lockup with the text alternative `PicoIDP` and no text beside it, the heading `Sign in`, links no theme stylesheet, and equals the page served without theming
+- **THEN** the page shows the built-in lockup with the text alternative `PicoIDP` and no text beside it, the heading `Sign in`, the `aurora` background, medium corners and a soft shadow, links no theme stylesheet, and equals the page served without theming
 
 #### Scenario: Font through a stylesheet
 - **WHEN** crm's theme has only the font `noto-sans` and crm's sign-in page is served
@@ -285,6 +315,26 @@ serves itself. With no theme stored, every page SHALL be identical to the page w
 #### Scenario: One baseline
 - **WHEN** the default theme has the wordmark `Rand0m Sign-in` and no logo, in either font
 - **THEN** the wordmark's baseline is where the lockup's name has its baseline, and its descenders are not cut
+
+#### Scenario: Preset drawn
+- **WHEN** crm's theme has the background preset `dots` and the accent `#c2410c`, and crm's sign-in page is served
+- **THEN** the page shows a dot pattern in a tint of `#c2410c` behind the card, fetches no background image, and carries no inline style
+
+#### Scenario: Client drops the default's image
+- **WHEN** the default theme has a background image, crm's theme has the background preset `plain`, and crm's sign-in page is served
+- **THEN** the page shows the plain page colour behind the card and not the default's image
+
+#### Scenario: Round corners
+- **WHEN** the default theme has the corners `round` and `/login` is served
+- **THEN** the card, the field and the button are drawn with round corners, the field and the button as pills
+
+#### Scenario: Apps unchanged
+- **WHEN** the default theme has the corners `square` and the shadow `strong`
+- **THEN** the profile and admin apps draw their controls and cards as without a theme
+
+#### Scenario: Background image in the dark scheme
+- **WHEN** a theme sets a background image and `/login` is shown in the dark scheme
+- **THEN** the image keeps its brightness across the page, the card's shadow stays light even with the shadow `strong`, and it stays sharp everywhere, lightened around the card and fading out towards the edges
 
 ### Requirement: Theme files
 The idp SHALL serve without authentication, for `{key}` being `default` or a client's object id, the
@@ -353,7 +403,7 @@ only. No event SHALL contain image data.
 
 #### Scenario: Override switched off
 - **WHEN** an administrator stops letting clients override the logo and the background, all fields having been overridable
-- **THEN** a `theme.update` event targets the root folder and records `overridable` from all seven field names to `wordmark`, `heading`, `message`, `accent`, `font`
+- **THEN** a `theme.update` event targets the root folder and records `overridable` from all nine field names to `wordmark`, `heading`, `message`, `accent`, `font`, `corners`, `shadow`
 
 #### Scenario: Deleted with its client
 - **WHEN** the client crm, which has a theme, is deleted
@@ -362,6 +412,10 @@ only. No event SHALL contain image data.
 #### Scenario: Removing nothing
 - **WHEN** crm's logo is removed while crm has none
 - **THEN** no event is recorded
+
+#### Scenario: Preset replacing an image
+- **WHEN** carol sets crm's background preset to `dots` while crm has a background image
+- **THEN** one `theme.update` event records `background_preset` from empty to `dots` and the background image's removal
 
 ### Requirement: Fonts
 The idp SHALL serve, without authentication, a font stylesheet at `GET /static/fonts/fonts.css` and

@@ -21,11 +21,16 @@ const (
 // when it inherits: from the default theme for a client's, from the built-in look for the
 // default's. The images' bytes are not part of it (ThemeImage).
 type Theme struct {
-	Wordmark         string `gorm:"column:wordmark"`
-	Heading          string `gorm:"column:heading"`
-	Message          string `gorm:"column:message"` // may hold "\n"
-	Accent           string `gorm:"column:accent"`  // "#rrggbb", lower case
-	Font             string `gorm:"column:font"`    // one of Fonts
+	Wordmark string `gorm:"column:wordmark"`
+	Heading  string `gorm:"column:heading"`
+	Message  string `gorm:"column:message"` // may hold "\n"
+	Accent   string `gorm:"column:accent"`  // "#rrggbb", lower case
+	Font     string `gorm:"column:font"`    // one of Fonts
+	Corners  string `gorm:"column:corners"` // one of CornersValues
+	Shadow   string `gorm:"column:shadow"`  // one of ShadowValues
+	// BackgroundPreset is the background drawn by the pages' stylesheet, one of BackgroundPresets;
+	// at most one of it and the background image is stored (theme-looks design.md Decision 2).
+	BackgroundPreset string `gorm:"column:background_preset"`
 	LogoType         string `gorm:"column:logo_type"`
 	LogoDigest       string `gorm:"column:logo_digest"`
 	BackgroundType   string `gorm:"column:background_type"`
@@ -43,12 +48,36 @@ func (t Theme) IsZero() bool { return t == Theme{} }
 // default's only, replaces the fields clients may override when non-nil.
 type ThemePatch struct {
 	Wordmark, Heading, Message, Accent, Font *string
+	Corners, Shadow, BackgroundPreset        *string
 	Overridable                              *[]string
 }
 
 // ThemeFields are the theme's field names, in canonical order: the API's field names and the
 // names in the default's lists of fields clients may or may not override.
-var ThemeFields = []string{"wordmark", "heading", "message", "accent", "font", "logo", "background"}
+var ThemeFields = []string{"wordmark", "heading", "message", "accent", "font", "corners", "shadow", "logo", "background"}
+
+// The values of the theme's choices (theme-looks design.md Decisions 3, 4), each list's built-in
+// value named by BuiltinLooks. background_preset is not a name of ThemeFields: it is half of the
+// background, locked and overridden with it.
+var (
+	BackgroundPresets = []string{"plain", "aurora", "gradient", "dots", "grid", "spectrum", "deep"}
+	CornersValues     = []string{"square", "small", "medium", "large", "round"}
+	ShadowValues      = []string{"none", "soft", "strong"}
+	// BuiltinLooks are the values the built-in look draws, by field.
+	BuiltinLooks = map[string]string{"background_preset": "aurora", "corners": "medium", "shadow": "soft"}
+)
+
+// lookValues are the choices' fields with their values.
+var lookValues = map[string][]string{"background_preset": BackgroundPresets, "corners": CornersValues, "shadow": ShadowValues}
+
+// LockName is the name of the theme field that locks field: background_preset is locked as the
+// background; every other field by its own name.
+func LockName(field string) string {
+	if field == "background_preset" {
+		return "background"
+	}
+	return field
+}
 
 // Fonts are the values of a theme's font (theme-fonts design.md Decision 7): the built-in Roboto
 // Condensed, stored so that a client can return to it under a default of Noto Sans, and Noto Sans.
@@ -172,6 +201,20 @@ func NormalizeFont(v string) (string, error) {
 	return v, nil
 }
 
+// NormalizeLook accepts "" or one of the values of the choice field ("background_preset",
+// "corners" or "shadow").
+func NormalizeLook(field, v string) (string, error) {
+	v = strings.TrimSpace(v)
+	vals, ok := lookValues[field]
+	if !ok {
+		return "", invalid(field, "not a theme choice")
+	}
+	if v != "" && !slices.Contains(vals, v) {
+		return "", invalid(field, "must be one of "+strings.Join(vals, ", "))
+	}
+	return v, nil
+}
+
 // NormalizeAccent is the admin API's accent rule, for settings configuration.
 func NormalizeAccent(v string) (string, error) { return normalizeAccent(v) }
 
@@ -231,6 +274,22 @@ func (p ThemePatch) normalize() (ThemePatch, error) {
 			return out, err
 		}
 		out.Font = &v
+	}
+	for _, f := range []struct {
+		field string
+		in    *string
+		out   **string
+	}{
+		{"corners", p.Corners, &out.Corners}, {"shadow", p.Shadow, &out.Shadow}, {"background_preset", p.BackgroundPreset, &out.BackgroundPreset},
+	} {
+		if f.in == nil {
+			continue
+		}
+		v, err := NormalizeLook(f.field, *f.in)
+		if err != nil {
+			return out, err
+		}
+		*f.out = &v
 	}
 	return out, nil
 }

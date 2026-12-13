@@ -157,7 +157,7 @@ func (b *tab) resumePage(ret string) (string, string) {
 	}
 	resp := b.send("GET", u.String(), nil)
 	page := body(resp)
-	if resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != cspScripts || !strings.Contains(page, "data-resume") ||
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != csp || !strings.Contains(page, "data-resume") ||
 		!strings.Contains(page, `<script src="/static/remember.js" defer></script>`) || strings.Contains(page, "data-manual") {
 		b.t.Fatalf("resume page: %d %s", resp.StatusCode, page)
 	}

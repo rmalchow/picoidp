@@ -210,6 +210,9 @@ Details: [Mail](/docs/admin/mail/).
 | `IDP_SETTING_WORDMARK`, `IDP_SETTING_HEADING`, `IDP_SETTING_MESSAGE` | none | Texts of the default theme. |
 | `IDP_SETTING_ACCENT` | none | The default accent colour, `#rrggbb` (quote it in YAML/compose files). |
 | `IDP_SETTING_FONT` | none | The default font: `roboto-condensed` or `noto-sans`. |
+| `IDP_SETTING_CORNERS` | none | The default corners: `square`, `small`, `medium`, `large` or `round`. |
+| `IDP_SETTING_SHADOW` | none | The default card shadow: `none`, `soft` or `strong`. |
+| `IDP_SETTING_BACKGROUND_PRESET` | none | The default included background: `plain`, `aurora`, `gradient`, `dots`, `grid`, `spectrum` or `deep`. Not together with `IDP_SETTING_BACKGROUND`. |
 | `IDP_SETTING_LOGO`, `IDP_SETTING_BACKGROUND` | none | Absolute paths of image files (PNG, JPEG or WebP, at most 2 MiB). |
 | `IDP_SETTING_SECOND_FACTOR_METHODS` | none | The second-factor methods users may enrol and that count: a comma list of `totp`, `passkey`, or `none` for none ([how strongly users sign in](#how-strongly-users-sign-in)). |
 | `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` | none | The methods that count for the admin app, a comma list of `totp`, `passkey`; unset, the server's. One the server does not offer does not count. |

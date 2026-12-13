@@ -555,12 +555,10 @@ SHALL be logged without codes, tokens, links carrying them, or SMTP credentials.
 ### Requirement: Page responses
 Every server-rendered page SHALL be sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
 `X-Content-Type-Options: nosniff` and a Content-Security-Policy allowing only the idp's own stylesheets,
-images and fonts, no inline style and no framing. It SHALL allow no scripts, except that the pages
-offering a passkey, the pages offering "Remember me", the resume page, the recovery codes page, the code page and the device
-code page SHALL allow scripts from the idp itself, and no inline script. Without scripts, every
+images and fonts, no inline style and no framing, and scripts from the idp itself and no inline script. Without scripts, every
 sign-in method except passkeys SHALL work, "Remember me" SHALL NOT be shown, a resume SHALL lead to the
-password page, and the recovery codes page SHALL work except its copy
-button, which SHALL then not be shown.
+password page, the recovery codes page SHALL work except its copy button, and the scheme switch, each
+of which SHALL then not be shown.
 
 #### Scenario: Code page
 - **WHEN** `/login/code` is served
@@ -585,6 +583,10 @@ button, which SHALL then not be shown.
 #### Scenario: Device code page
 - **WHEN** `/device` is served
 - **THEN** its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`, and the page loads its script from `/static/code.js`
+
+#### Scenario: Page without a page script of its own
+- **WHEN** `/logout` is served
+- **THEN** its Content-Security-Policy contains `script-src 'self'` and no `'unsafe-inline'`
 
 ### Requirement: Second-factor step
 A user SHALL have a second factor when they have a TOTP secret or at least one passkey. After a
@@ -809,8 +811,8 @@ without user verification, except in a sign-in whose return target's effective r
 verification of a passkey, where an answer without it SHALL be refused and nothing registered. The user
 verification requested of the authenticator SHALL be `required` for the passkey sign-in and, where the
 return target's requirement asks a second factor with user verification, at the step-up and
-registration; `preferred` at the second-factor step; and otherwise `discouraged` at the step-up and
-`preferred` at registration. The idp SHALL store per passkey a name of 1 to 64 characters, the credential id, the public
+registration, and `preferred` at the second-factor step; and otherwise `discouraged` at the
+second-factor step and the step-up and `preferred` at registration. The idp SHALL store per passkey a name of 1 to 64 characters, the credential id, the public
 key, the signature counter, the backup flags and whether it ever answered with user verification (at
 registration or any later use; shown only, never judged), and SHALL NOT store any private key. A user SHALL have
 at most 20 passkeys. A credential id SHALL be registered at most once. An answer whose backup-eligible
@@ -819,7 +821,15 @@ SHALL be refused, and a passkey's last use SHALL be recorded.
 
 #### Scenario: Security key without a PIN
 - **WHEN** alice registers a security key that answers without user verification
-- **THEN** the passkey is registered, the second-factor step requests `preferred` and accepts it, and the passkey sign-in refuses it
+- **THEN** the passkey is registered, the second-factor step requests `discouraged` and accepts it, and the passkey sign-in refuses it
+
+#### Scenario: Security key with a PIN at the second factor
+- **WHEN** alice, whose security key has a PIN, signs in with her password to an application whose requirement does not ask user verification
+- **THEN** the second-factor step requests user verification as `discouraged`, so the key is touched without its PIN, and the session's factors are `password passkey`
+
+#### Scenario: Second factor where user verification is asked
+- **WHEN** GitLab requires a second factor and user verification, and alice signs in with her password for GitLab
+- **THEN** the second-factor step requests user verification as `preferred`
 
 #### Scenario: User verification requested
 - **WHEN** `passkey_first_factor` is on and `/login` is served
@@ -1493,7 +1503,14 @@ application SHALL neither lock the flow nor be changed by it.
 ### Requirement: Page top bar
 Every server-rendered page SHALL begin with a top bar across the window's full width, drawn to the same
 written values as the profile and admin apps' top bar: height, padding, bottom border, opaque
-background, no shadow. Its left SHALL hold the brand the theming capability defines, linking to `/`.
+background, and a slight shadow below it in the light colour scheme, none in the dark. Its left SHALL hold the brand the theming capability defines, linking to `/`.
+
+Its right SHALL hold a scheme switch: one button, shown only where scripts run, naming and showing the
+other colour scheme ("Dark mode" with a moon in the light scheme, "Light mode" with a sun in the dark
+one). Choosing it SHALL switch the page at once and store the choice in the browser under the same name
+as the profile and admin apps' theme switch, so that each sets it for the other on the same host. A
+stored choice SHALL apply before the page is first drawn; without one the page SHALL follow the system's
+colour scheme.
 
 Its right SHALL hold an account menu when a page of the sign-in flow is rendered for a browser holding
 a valid session for the page's application (that of its return target, or that of the client of the
@@ -1528,6 +1545,18 @@ start directly below the bar.
 #### Scenario: Page answering the consent form
 - **WHEN** alice, holding a session for `notes`, chooses Allow on the consent page and the post is answered with the consent page again
 - **THEN** that page's top bar holds her account menu, its "Sign out" carrying `notes`'s request as return target
+
+#### Scenario: Switching
+- **WHEN** a browser whose system uses the light scheme, with nothing stored, shows `/login` and the switch is chosen
+- **THEN** the page turns dark at once, the switch then names "Light mode", and `/login/code` opened next is dark from its first frame
+
+#### Scenario: Choice shared with My profile
+- **WHEN** alice chooses Dark mode in My profile's account menu and later opens `/login` on the same host
+- **THEN** the sign-in page is dark although her system uses the light scheme
+
+#### Scenario: Without scripts
+- **WHEN** `/login` is shown in a browser that runs no scripts and whose system uses the dark scheme
+- **THEN** the page is dark and the top bar shows no scheme switch
 
 ### Requirement: Form errors
 A page's error SHALL be shown below its heading, above its form. When the error is about

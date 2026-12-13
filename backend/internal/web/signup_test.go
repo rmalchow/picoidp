@@ -136,7 +136,7 @@ func TestSignupPages(t *testing.T) {
 		s.themeCRM(t)
 		resp := s.do(t, "GET", "/signup?return="+url.QueryEscape(crmReturn), "", nil)
 		b = body(resp)
-		if resp.StatusCode != 200 || !strings.Contains(b, "<title>Create an account · Sales CRM</title>") || strings.Contains(b, "<script") ||
+		if resp.StatusCode != 200 || !strings.Contains(b, "<title>Create an account · Sales CRM</title>") || strings.Count(b, "<script") != 1 ||
 			resp.Header.Get("Content-Security-Policy") != csp {
 			t.Errorf("form: %d %s\n%s", resp.StatusCode, resp.Header.Get("Content-Security-Policy"), b)
 		}
@@ -175,7 +175,7 @@ func TestSignupPages(t *testing.T) {
 		resp = s.do(t, "GET", link, "", nil)
 		b = body(resp)
 		if resp.StatusCode != 200 || !strings.Contains(b, `<strong>nina</strong> <span class="who-sub">nina@example.org</span>`) ||
-			!strings.Contains(b, "· Sales CRM</title>") || strings.Contains(b, "<script") {
+			!strings.Contains(b, "· Sales CRM</title>") || strings.Count(b, "<script") != 1 {
 			t.Errorf("confirmation: %d\n%s", resp.StatusCode, b)
 		}
 		if _, err := s.dir.UserByLogin(ctx, "nina"); err == nil {
