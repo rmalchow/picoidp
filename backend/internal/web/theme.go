@@ -1,9 +1,7 @@
 package web
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -531,41 +529,20 @@ func (h *handler) themeStylesheet(w http.ResponseWriter, r *http.Request) {
 // 304 are decided on the digest alone; only a 200 reads the image.
 func (h *handler) themeImage(which string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		hd := w.Header()
-		hd.Set("X-Content-Type-Options", "nosniff")
-		hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-		hd.Set("Cross-Origin-Resource-Policy", "same-origin")
 		id, ok := parseThemeKey(r.PathValue("key"))
 		if !ok {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		ct, digest, err := h.dir.ThemeImageDigest(r.Context(), id, which)
-		if errors.Is(err, directory.ErrNotFound) {
-			http.Error(w, "not found", http.StatusNotFound)
-			return
-		} else if err != nil {
-			h.log.ErrorContext(r.Context(), "theme image not read", "error", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
-		cacheFor(w, r, digest)
-		if etagMatches(r.Header.Get("If-None-Match"), digest) {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-		img, err := h.dir.ThemeImage(r.Context(), id, which)
-		if errors.Is(err, directory.ErrNotFound) { // removed in between
-			http.Error(w, "not found", http.StatusNotFound)
-			return
-		} else if err != nil {
-			h.log.ErrorContext(r.Context(), "theme image not read", "error", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
-		hd.Set("Content-Type", ct)
-		hd.Set("ETag", `"`+img.Digest+`"`)
-		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(img.Data))
+		h.serveImage(w, r, "same-origin", true,
+			func() (imageHead, error) {
+				ct, digest, err := h.dir.ThemeImageDigest(r.Context(), id, which)
+				return imageHead{ContentType: ct, Digest: digest}, err
+			},
+			func() ([]byte, string, error) {
+				img, err := h.dir.ThemeImage(r.Context(), id, which)
+				return img.Data, img.Digest, err
+			})
 	}
 }
 

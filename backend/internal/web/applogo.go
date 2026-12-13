@@ -1,8 +1,6 @@
 package web
 
 import (
-	"bytes"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -60,26 +58,20 @@ func (h *handler) appLogo(w http.ResponseWriter, r *http.Request) {
 // clientLogo serves GET /client-logos/{id}: a client's uploaded logo, revalidated against its
 // digest as an avatar is. No upload, an unknown and a malformed id are the same 404.
 func (h *handler) clientLogo(w http.ResponseWriter, r *http.Request) {
-	logoHeaders(w)
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	l, err := h.dir.ClientLogo(r.Context(), id)
-	if errors.Is(err, directory.ErrNotFound) {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	} else if err != nil {
-		h.log.ErrorContext(r.Context(), "client logo not read", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	hd := w.Header()
-	hd.Set("Content-Type", l.ContentType)
-	hd.Set("ETag", `"`+l.Digest+`"`)
-	hd.Set("Cache-Control", "no-cache")
-	http.ServeContent(w, r, "", l.UpdatedAt, bytes.NewReader(l.Data))
+	h.serveImage(w, r, "same-origin", false,
+		func() (imageHead, error) {
+			l, err := h.dir.ClientLogoHead(r.Context(), id)
+			return imageHead{l.ContentType, l.Digest, l.UpdatedAt}, err
+		},
+		func() ([]byte, string, error) {
+			l, err := h.dir.ClientLogo(r.Context(), id)
+			return l.Data, l.Digest, err
+		})
 }
 
 // putClientLogo is PUT /api/clients/{id}/logo: the body is the image, declared by its content

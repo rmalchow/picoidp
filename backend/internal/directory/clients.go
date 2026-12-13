@@ -622,6 +622,15 @@ func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.U
 // ClientLogo returns the client's uploaded logo; ErrNotFound when the client has none (no logo, a
 // built-in one) or does not exist.
 func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, error) {
+	return s.clientLogo(ctx, id, "client_logos.*")
+}
+
+// ClientLogoHead is ClientLogo without the image's bytes: what a revalidation needs.
+func (s *Service) ClientLogoHead(ctx context.Context, id uuid.UUID) (ClientLogo, error) {
+	return s.clientLogo(ctx, id, "client_logos.client_id, client_logos.content_type, client_logos.digest, client_logos.updated_at")
+}
+
+func (s *Service) clientLogo(ctx context.Context, id uuid.UUID, cols string) (ClientLogo, error) {
 	var row struct {
 		ClientLogo
 		Logo string `gorm:"column:logo"`
@@ -630,7 +639,7 @@ func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, err
 		return ClientLogo{}, ErrNotFound
 	}
 	err := s.db.WithContext(ctx).Table("client_logos").
-		Select("client_logos.*, o.logo AS logo").
+		Select(cols+", o.logo AS logo").
 		Joins("JOIN directory_objects o ON o.id = client_logos.client_id").
 		Where("client_logos.client_id = ?", id).Take(&row).Error
 	if err != nil {

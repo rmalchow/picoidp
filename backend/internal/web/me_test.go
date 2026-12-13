@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -252,13 +254,23 @@ func TestMe(t *testing.T) {
 		if p.AvatarURL == nil {
 			t.Fatal("no avatar URL")
 		}
+		var avatarReads atomic.Int64 // the image's bytes: read for a 200, never for a 304
+		countName := "test:avatars_" + uuid.NewString()
+		if err := gdb.Callback().Query().After("gorm:query").Register(countName, func(db *gorm.DB) {
+			if strings.Contains(db.Statement.SQL.String(), "avatars.*") {
+				avatarReads.Add(1)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = gdb.Callback().Query().Remove(countName) })
 		resp = s.call(t, "GET", *p.AvatarURL, "", "", nil)
 		etag := resp.Header.Get("ETag")
 		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" || etag == "" || resp.Header.Get("Cache-Control") != "no-cache" {
 			t.Errorf("avatar: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
-		if resp := s.call(t, "GET", "/avatars/"+users["alice"].ID.String(), "", "", nil, "If-None-Match", etag); resp.StatusCode != 304 {
-			t.Errorf("revalidation: %d", resp.StatusCode)
+		if resp := s.call(t, "GET", "/avatars/"+users["alice"].ID.String(), "", "", nil, "If-None-Match", etag); resp.StatusCode != 304 || avatarReads.Load() != 1 {
+			t.Errorf("revalidation: %d, %d reads of the bytes", resp.StatusCode, avatarReads.Load())
 		}
 		var jp bytes.Buffer
 		_ = jpeg.Encode(&jp, image.NewRGBA(image.Rect(0, 0, 64, 64)), nil)
