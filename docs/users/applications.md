@@ -310,14 +310,15 @@ secrets.
 
 ## Logo
 
-A client has **no logo** or an **uploaded image**. It is set in the **Logo** card on the Attributes
-tab (needs `write` on the client; with `read` you see it): **Change…** opens a grid of "None" and the
-logo catalogue, filtered as you type (`home` finds Home Assistant), and **Upload image…**. Every
-choice applies at once and is recorded in the audit log as a change of the client's `logo`.
+A client's logo is its app icon: My apps, the sign-in pages beside the client's name and the admin
+Overview show it. It is set in the **App icon** card on the Attributes
+tab (needs `write` on the client; with `read` you see it): **Change…** opens an upload box beside the icon
+(**Upload image…**, or drop an image on it) and a grid of "None" and the logo catalogue, filtered as
+you type (`home` finds Home Assistant). Every choice applies at once, closes the choice, and is recorded in the audit log as a change of the client's `logo`.
 
 - **From the catalogue**: the marks of some 250 common self-hosted applications (Jellyfin, Nextcloud,
   Grafana, Home Assistant, Immich, …), each on a white disc. Picking one uploads it as a 256 × 256
-  image, so afterwards the card says "Uploaded image". Most come from
+  image. Most come from
   [Simple Icons](https://simpleicons.org), a few from the projects' own files; the marks are trademarks
   of their owners. Each logo's source and licence is listed on the catalogue's credits page, linked
   under the grid and from the idp's **Attributions** page.

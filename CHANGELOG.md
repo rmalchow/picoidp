@@ -51,6 +51,11 @@ All notable changes to PicoIDP are recorded here. The format follows
   lock-out recipe `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` still works. The admin app's lock
   now says "Set by configuration" for every configured field.
 
+- **App icon and organisation logo are told apart.** A client's Attributes card is now "App icon",
+  its Theming row "Organisation logo", each with a line saying where it shows. **Change…** opens an upload
+  box beside the icon that also takes a dropped image, the catalogue below; a choice applies and closes it.
+  The Theming logo and background boxes take a dropped image while editing.
+
 - **The client editor's Sign-in requirement reads in rows.** Each setting has its label on the left;
   a first row, **Use the server's**, shows the server's setting faded while the client stores none of
   its own, and switching it off makes the five the client's own, starting from the server's. The hints

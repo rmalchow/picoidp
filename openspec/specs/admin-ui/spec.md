@@ -358,11 +358,12 @@ toggle sharing one field with the groups format, the format disabled while the t
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
 never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
 SHALL be shown on the create page until the administrator continues to the client's page.
-The editor SHALL show the client's logo, or the generic application icon, and what it is, and SHALL offer
-a caller holding `write` on the client to change it as its own operation, applied at once: a grid of
-"None" and the logos of the application logo catalogue by title, filtered by a search over their titles
-and names, and an upload of a PNG, JPEG or WebP image. Picking a catalogue logo SHALL upload it as an
-image; the card SHALL then name the logo an uploaded image.
+The editor SHALL show the client's logo in a card named "App icon", or the generic application icon and
+"No icon", with one line naming where the icon appears, and SHALL offer a caller holding `write` on the
+client to change it as its own operation: beside the icon an upload box taking a PNG, JPEG or WebP image
+chosen or dropped on it, and below a grid of "None" and the logos of the application logo catalogue by title,
+filtered by a search over their titles and names. Picking a catalogue logo SHALL upload it as an image. A
+choice, upload or drop SHALL apply at once and close the choice.
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
@@ -423,6 +424,10 @@ image; the card SHALL then name the logo an uploaded image.
 #### Scenario: Logo searched and picked
 - **WHEN** an administrator holding `write` on `ha` opens its logo choice, types `home` and picks Home Assistant
 - **THEN** `ha` has an uploaded logo drawn from the catalogue's `homeassistant` without the rest of the form being saved
+
+#### Scenario: Logo dropped
+- **WHEN** an administrator holding `write` on `wiki` opens its logo choice and drops a PNG on the upload box
+- **THEN** the image is uploaded as `wiki`'s logo, as if chosen through the upload button, and the choice closes
 
 #### Scenario: Logo read-only
 - **WHEN** carol, holding `read` but not `write` on `wiki`, opens `wiki`
@@ -1028,8 +1033,8 @@ default's rows SHALL carry a column of toggles headed "Clients may override", on
 header row, saved with the section. On a client, a field the default does not let
 clients override SHALL be shown disabled in the inherited look with a lock right of it, SHALL show a kept own value as having
 no effect and, while editing, SHALL offer to clear that value unless it is configured. Uploading and
-removing a logo or background SHALL be offered only while editing, a picked image being shown at once and
-stored only on save, and refused at once when its type or size is one the image rules refuse; each image SHALL be shown as a thumbnail in a box as wide as the text fields, the
+removing a logo or background SHALL be offered only while editing, an image being picked through the upload
+or dropped on its box, shown at once and stored only on save, and refused at once when its type or size is one the image rules refuse; each image SHALL be shown as a thumbnail in a box as wide as the text fields, the
 upload and removal inside it. A configured field SHALL show its value with a lock, marked as set by
 configuration whichever variable or file set it, SHALL offer no change, and SHALL never be
 sent; a configured list of overridable fields SHALL fix the whole "Clients may override" column the same
@@ -1186,6 +1191,14 @@ SHALL be read-only for a caller without `write` on the theme's object.
 #### Scenario: Corners chosen
 - **WHEN** an administrator edits the default's Theming section, chooses the corners Round and saves
 - **THEN** `PATCH /api/theme` is sent with `{"corners": "round"}`
+
+#### Scenario: Image dropped while editing
+- **WHEN** an administrator edits crm's Theming section and drops a PNG on the logo's box
+- **THEN** the PNG is shown as crm's logo at once and stored only when the edit is saved
+
+#### Scenario: No drop outside editing
+- **WHEN** an administrator drops a PNG on the logo's box of crm's Theming section while not editing
+- **THEN** nothing is staged or stored
 
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by

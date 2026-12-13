@@ -98,7 +98,7 @@ describe('ThemeEditor', () => {
       ['Font', ''],
       ['Corners', ''],
       ['Shadow', ''],
-      ['Logo', ''],
+      ['Organisation logo', ''],
       ['Background', ''],
     ]);
     expect(field(el, 'wordmark').value).toBe('ACME');
@@ -119,7 +119,7 @@ describe('ThemeEditor', () => {
       ['Font', ''],
       ['Corners', ''],
       ['Shadow', ''],
-      ['Logo', 'reset'],
+      ['Organisation logo', 'reset'],
       ['Background', ''],
     ]);
     expect(field(el, 'heading').readOnly).toBe(false);
@@ -131,8 +131,8 @@ describe('ThemeEditor', () => {
     expect(field(el, 'heading').placeholder).toBe('Sign in');
     expect(el.querySelector('.colhead')!.textContent).toContain('Clients may override');
     expect(rows(el).map((r) => r[1])).toEqual(['toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle']);
-    expect(switchOf(el, 'Clients may override the logo').checked).toBe(true);
-    expect(switchOf(el, 'Clients may override the logo').disabled).toBe(true);
+    expect(switchOf(el, 'Clients may override the organisation logo').checked).toBe(true);
+    expect(switchOf(el, 'Clients may override the organisation logo').disabled).toBe(true);
   });
 
   it('sends only the changed field', async () => {
@@ -195,18 +195,18 @@ describe('ThemeEditor', () => {
     const { fixture, el, api } = await setup(null);
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    await pick(fixture, el, 'Upload logo', new File(['x'], 'a.gif', { type: 'image/gif' }));
+    await pick(fixture, el, 'Upload organisation logo', new File(['x'], 'a.gif', { type: 'image/gif' }));
     expect(api.putThemeImage).not.toHaveBeenCalled();
     expect(el.textContent).toContain('Choose a PNG, JPEG or WebP image.');
   });
 
   it('removes an image on the default only on Save', async () => {
     const { fixture, el, api } = await setup(null);
-    expect(el.querySelector('button[aria-label="Remove logo"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="Remove organisation logo"]')).toBeNull();
     button(el, 'Edit')!.click();
     fixture.detectChanges();
     api.deleteThemeImage.mockResolvedValueOnce({ ...answer({ def: DEF }, null), logo: null });
-    el.querySelector<HTMLButtonElement>('button[aria-label="Remove logo"]')!.click();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Remove organisation logo"]')!.click();
     fixture.detectChanges();
     expect(api.deleteThemeImage).not.toHaveBeenCalled();
     expect(el.querySelector('img.thumb.logo')).toBeNull();
@@ -337,16 +337,16 @@ describe('ThemeEditor', () => {
     const crm = { ...CRM, locked: ['logo'] } as LoginTheme;
     const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm });
     expect(el.querySelector('img.thumb.logo')!.getAttribute('src')).toBe(acmeLogo.url);
-    expect(rows(el)[7]).toEqual(['Logo', 'lock']);
-    expect(rowOf(el, 'Logo').querySelector('.kept')!.textContent).toContain('crm\'s own logo has no effect');
+    expect(rows(el)[7]).toEqual(['Organisation logo', 'lock']);
+    expect(rowOf(el, 'Organisation logo').querySelector('.kept')!.textContent).toContain('crm\'s own organisation logo has no effect');
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    expect(el.querySelector('input[type=file][aria-label="Upload logo"]')).toBeNull();
+    expect(el.querySelector('input[type=file][aria-label="Upload organisation logo"]')).toBeNull();
     api.deleteThemeImage.mockResolvedValueOnce({ ...answer({ def: DEF, crm }, 'crm'), logo: null });
-    el.querySelector<HTMLButtonElement>('button[aria-label="Clear crm\'s own logo"]')!.click();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Clear crm\'s own organisation logo"]')!.click();
     fixture.detectChanges();
     expect(api.deleteThemeImage).not.toHaveBeenCalled();
-    expect(rowOf(el, 'Logo').querySelector('.kept')).toBeNull();
+    expect(rowOf(el, 'Organisation logo').querySelector('.kept')).toBeNull();
     await save(fixture, el);
     expect(api.deleteThemeImage).toHaveBeenCalledWith('crm', 'logo');
     expect(api.patchTheme).not.toHaveBeenCalled();
@@ -406,7 +406,7 @@ describe('ThemeEditor', () => {
     const { fixture, el, api } = await setup(null);
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    const logo = switchOf(el, 'Clients may override the logo');
+    const logo = switchOf(el, 'Clients may override the organisation logo');
     expect(logo.disabled).toBe(false);
     logo.checked = false;
     logo.dispatchEvent(new Event('change'));
@@ -465,11 +465,11 @@ describe('ThemeEditor', () => {
       .mockRejectedValueOnce(refusal(422, 'invalid_image', 'Not an image.'));
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    await pick(fixture, el, 'Upload logo', new File(['x'], 'logo.png', { type: 'image/png' }));
+    await pick(fixture, el, 'Upload organisation logo', new File(['x'], 'logo.png', { type: 'image/png' }));
     await pick(fixture, el, 'Upload background', new File(['x'], 'bg.png', { type: 'image/png' }));
     await save(fixture, el);
     expect(api.putThemeImage).toHaveBeenCalledTimes(2);
-    expect(TestBed.inject(Notices).message()).toBe("Saved crm's logo; the background was refused.");
+    expect(TestBed.inject(Notices).message()).toBe("Saved crm's organisation logo; the background was refused.");
     expect(rowOf(el, 'Background').querySelector('.kit-field-error')!.textContent).toBe('Not an image.');
     button(el, 'Cancel')!.click();
     fixture.detectChanges();
@@ -561,8 +561,8 @@ describe('ThemeEditor', () => {
       fixture.detectChanges();
       expect(pillOf(el, 7)).toBe('Set by configuration');
       expect(el.querySelector('img.thumb.logo')).toBeTruthy();
-      expect(el.querySelector('input[type=file][aria-label="Upload logo"]')).toBeNull();
-      expect(el.querySelector('button[aria-label="Remove logo"]')).toBeNull();
+      expect(el.querySelector('input[type=file][aria-label="Upload organisation logo"]')).toBeNull();
+      expect(el.querySelector('button[aria-label="Remove organisation logo"]')).toBeNull();
       expect(el.querySelector('input[type=file][aria-label="Upload background"]')).toBeTruthy();
     });
 

@@ -209,9 +209,10 @@ Clients:
   on this server"); the reason shows on pointing and is part of the toggle's accessible name. A stored
   method the server no longer offers is marked **No longer counts**. See
   [Applications](/docs/users/applications/#sign-in-requirement).
-- **Logo** card (needs `write` to change): **Change…** opens a searchable grid of "None" and the
-  logo catalogue (a pick is uploaded as an image), and **Upload image…** takes a PNG, JPEG or WebP. Each choice applies at once, without
-  Edit/Save; see [Applications](/docs/users/applications/#logo).
+- **App icon** card (needs `write` to change): **Change…** opens, beside the icon, a box for
+  **Upload image…** that also takes a dropped PNG, JPEG or WebP, and below it a searchable grid of "None" and the
+  logo catalogue (a pick is uploaded as an image). Each choice applies at once, without Edit/Save, and
+  closes the choice; see [Applications](/docs/users/applications/#logo).
 
 ## Members and memberships
 

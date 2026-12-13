@@ -158,6 +158,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
             <div class="row">
               <div class="lbl">
                 <span class="adm-label">{{ label(w) | t }}</span>
+                @if (w === 'logo') { <span class="muted small">{{ 'theme.logo_where' | t }}</span> }
                 @if (conf) { <span><span class="pill" [id]="uid + 'tag-' + w"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
               </div>
               <div class="val">
@@ -172,7 +173,10 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                     }
                   </div>
                 }
-                <div class="thumb-box" [class.inherit]="imageFollows(w)" [attr.aria-describedby]="conf ? uid + 'tag-' + w : null">
+                @let droppable = editing() && !lock && !conf && !busy();
+                <!-- While editing, the box also takes a dropped image, staged like a chosen one (logo-labels). -->
+                <div class="thumb-box" [class.inherit]="imageFollows(w)" [class.over]="over() === w" [attr.aria-describedby]="conf ? uid + 'tag-' + w : null"
+                  (dragover)="dragOver(w, $event, droppable)" (dragleave)="over.set(null)" (drop)="droppable && drop(w, $event)">
                   @if (imageFollows(w)) { <span class="visually-hidden">{{ 'theme.follows' | t }}</span> }
                   @if (img) {
                     <img [class]="'thumb ' + w" [src]="img.url" [alt]="label(w) | t" />
@@ -305,6 +309,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-radius: var(--radius-m); }
     .thumb-box.inherit { border-style: dashed; background: var(--color-surface-sunken); }
     .thumb-box.inherit img { opacity: 0.5; }
+    .thumb-box.over { border: 2px dashed var(--color-primary); background: var(--color-primary-subtle); }
     .box-actions { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
     .thumb.logo { display: block; max-height: calc(4rem - 2 * var(--space-2)); max-width: 16rem; min-width: 0; }
     .thumb.background { display: block; height: calc(4rem - 2 * var(--space-2)); aspect-ratio: 16 / 10; object-fit: cover; border-radius: 4px; }
@@ -669,11 +674,32 @@ export class ThemeEditor {
   }
 
   /** A picked file: refused at once when the browser can tell (type, size), else held until Save. */
+  /** The image box an image is being dragged over, while editing. */
+  protected readonly over = signal<ThemeImageField | null>(null);
+
   protected pick(w: ThemeImageField, e: Event): void {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) return;
+    if (file) this.take(w, file);
+  }
+
+  /** Lets a box take the drop only while its image can be changed. */
+  protected dragOver(w: ThemeImageField, e: DragEvent, droppable: boolean): void {
+    if (!droppable) return;
+    e.preventDefault();
+    this.over.set(w);
+  }
+
+  /** An image dropped on a box while editing, staged like a chosen one. */
+  protected drop(w: ThemeImageField, e: DragEvent): void {
+    e.preventDefault();
+    this.over.set(null);
+    const file = e.dataTransfer?.files[0];
+    if (file) this.take(w, file);
+  }
+
+  private take(w: ThemeImageField, file: File): void {
     if (!IMAGE_TYPES.includes(file.type)) {
       this.imageError.update((m) => ({ ...m, [w]: t('theme.bad_type') }));
       return;
