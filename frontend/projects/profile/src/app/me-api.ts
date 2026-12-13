@@ -249,9 +249,12 @@ export class MeApi {
     return r.recovery_codes;
   }
 
-  /** Proves a held factor (or a mailed code) for this session; returns until when it counts. */
-  async prove(p: Proof): Promise<string> {
-    return (await firstValueFrom(this.http.post<{ proved_until: string }>('/api/me/proof', p))).proved_until;
+  /**
+   * Proves a held factor (or a mailed code) for this session: until when it counts, and for a mailed
+   * code the mail proof that adding a first second factor needs.
+   */
+  async prove(p: Proof): Promise<{ proved_until: string; mail_proof?: string }> {
+    return firstValueFrom(this.http.post<{ proved_until: string; mail_proof?: string }>('/api/me/proof', p));
   }
 
   async proofPasskey(): Promise<PasskeyChallenge> {
@@ -262,8 +265,9 @@ export class MeApi {
     await firstValueFrom(this.http.post('/api/me/proof/mail', null));
   }
 
-  async totpSetup(): Promise<TotpSetup> {
-    return firstValueFrom(this.http.post<TotpSetup>('/api/me/mfa/totp/setup', null));
+  /** mailProof: prove's, for a user holding no second factor yet. */
+  async totpSetup(mailProof?: string): Promise<TotpSetup> {
+    return firstValueFrom(this.http.post<TotpSetup>('/api/me/mfa/totp/setup', mailProof ? { mail_proof: mailProof } : null));
   }
 
   async addTotp(state: string, code: string): Promise<string[]> {
@@ -271,8 +275,9 @@ export class MeApi {
     return r.recovery_codes;
   }
 
-  async passkeySetup(): Promise<PasskeyChallenge> {
-    return firstValueFrom(this.http.post<PasskeyChallenge>('/api/me/mfa/passkeys/setup', null));
+  /** mailProof: prove's, for a user holding no second factor yet. */
+  async passkeySetup(mailProof?: string): Promise<PasskeyChallenge> {
+    return firstValueFrom(this.http.post<PasskeyChallenge>('/api/me/mfa/passkeys/setup', mailProof ? { mail_proof: mailProof } : null));
   }
 
   async addPasskey(name: string, state: string, credential: unknown): Promise<{ recovery_codes: string[]; pin_hint: boolean }> {

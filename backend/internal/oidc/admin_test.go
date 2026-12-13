@@ -183,3 +183,49 @@ func TestAdminEntry(t *testing.T) {
 		}
 	})
 }
+
+// TestAdminSessionUse: a use refreshes the idp session's last_seen_at only once the minute has
+// passed, and a user disabled meanwhile has no admin session (S-03: the user is read once).
+func TestAdminSessionUse(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := setup(t, gdb)
+		admin, err := f.s.Client(ctx, AdminClientSlug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, sess := f.adminLogin("")
+		cookie, err := f.s.AdminSignIn(ctx, f.code(admin, sess, "openid"), verifier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := func(set time.Time) time.Time {
+			t.Helper()
+			if err := gdb.Model(&auth.Session{}).Where("id = ?", sess.ID).Update("last_seen_at", set.UTC()).Error; err != nil {
+				t.Fatal(err)
+			}
+			if as, _, err := f.s.AdminSession(ctx, cookie); as == nil || err != nil {
+				t.Fatalf("session: %v", err)
+			}
+			var s auth.Session
+			if err := gdb.Where("id = ?", sess.ID).First(&s).Error; err != nil {
+				t.Fatal(err)
+			}
+			return s.LastSeenAt
+		}
+		recent := time.Now().Add(-30 * time.Second).Truncate(time.Second)
+		if got := seen(recent); !got.Equal(recent) {
+			t.Errorf("refreshed within the minute: %v", got)
+		}
+		old := time.Now().Add(-2 * time.Minute).Truncate(time.Second)
+		if got := seen(old); !got.After(old.Add(time.Minute)) {
+			t.Errorf("not refreshed after the minute: %v", got)
+		}
+		off := false
+		if _, err := f.dir.UpdateUser(ctx, directory.System, f.alice.ID, directory.UserPatch{Enabled: &off}); err != nil {
+			t.Fatal(err)
+		}
+		if as, _, err := f.s.AdminSession(ctx, cookie); as != nil || err != nil {
+			t.Errorf("disabled user: %+v %v", as, err)
+		}
+	})
+}

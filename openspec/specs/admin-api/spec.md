@@ -481,7 +481,8 @@ membership giving it.
 ### Requirement: User credentials over the API
 `POST /api/users/{id}/sign-in-mail` ("Send sign-in") SHALL mail the user where to sign in, carrying no
 code, link token or other secret, and SHALL open the user's code window, whether or not the user's email
-is verified; for an inactive user it SHALL be refused with 409. It SHALL be recorded as
+is verified; for an inactive user it SHALL be refused with 409, and within a minute of the last one to the
+same user with 429 and `Retry-After`, sending and recording nothing. It SHALL be recorded as
 `user.signin.mail` with the caller as actor before the email is queued.
 
 `DELETE /api/users/{id}/password` SHALL delete the user's password, open the user's code window, and be
@@ -503,6 +504,10 @@ token.
 #### Scenario: Second factors removed
 - **WHEN** an administrator removes the second factors of alice, who has a TOTP secret and two passkeys
 - **THEN** alice has none, her recovery codes are gone, and three removal events name the administrator as actor
+
+#### Scenario: Sign-in sent twice
+- **WHEN** carol sends alice a sign-in, and sends it again 20 seconds later
+- **THEN** the second request is answered with 429, alice receives one mail, and one `user.signin.mail` event is recorded
 
 #### Scenario: Sign-in with write only
 - **WHEN** dora, holding `write` but not `credentials` on alice, sends alice a sign-in
@@ -789,7 +794,7 @@ user, a client). A parameter other than `kind` and `id` given more than once SHA
 
 #### Scenario: Listed attributes only
 - **WHEN** an administrator requests `GET /api/search?kind=client&q=wiki`
-- **THEN** `wiki` is listed with its client id, display name, launch URL and logo, and without its redirect URIs, grant types or token lifetimes, which `GET /api/objects/{wiki}` returns
+- **THEN** `wiki` is listed with its client id, display name, launch URL and logo, and without its redirect URIs or grant types, which `GET /api/objects/{wiki}` returns
 
 ### Requirement: Audit listing
 `GET /api/audit` SHALL return audit events newest first, in pages of at most 200, each with its time,
@@ -971,7 +976,7 @@ and fields included.
 - **THEN** the response is 404
 
 #### Scenario: Configured fields reported
-- **WHEN** `IDP_SETTING_ACCENT=#0b5cad` is set, the settings file sets `default.wordmark: ACME`, and an administrator holding `read` on the root folder requests `GET /api/theme`
+- **WHEN** `IDP_SETTING_ACCENT` is set to `"#0b5cad"`, quotes included, the settings file sets `default.wordmark: ACME`, and an administrator holding `read` on the root folder requests `GET /api/theme`
 - **THEN** the response holds the accent `#0b5cad` and the wordmark `ACME`, and names `IDP_SETTING_ACCENT` as the accent's source and `IDP_SETTINGS_FILE` as the wordmark's
 
 #### Scenario: Configured overrides reported
@@ -995,7 +1000,7 @@ and fields included.
 - **THEN** the response is 200 with crm's accent `#c2410c`, and one `theme.update` event records the accent alone
 
 #### Scenario: Write answer keeps configured fields
-- **WHEN** `IDP_SETTING_ACCENT=#0b5cad` is set while the stored default accent is `#c2410c`, and an administrator holding `write` on the root folder patches the default theme with `{"wordmark": "ACME"}`
+- **WHEN** `IDP_SETTING_ACCENT` is set to `"#0b5cad"`, quotes included, while the stored default accent is `#c2410c`, and an administrator holding `write` on the root folder patches the default theme with `{"wordmark": "ACME"}`
 - **THEN** the response is 200 with the wordmark `ACME`, the accent `#0b5cad`, and `IDP_SETTING_ACCENT` as the accent's source
 
 #### Scenario: Configured logo upload
@@ -1020,7 +1025,8 @@ and fields included.
 - each field's stored value, `null` where unset, and its effective value, built-ins and configured values
   included, `second_factor_methods` and `admin_second_factor_methods` as lists;
 - `enrolment`: the number of enabled users by the second factors they hold, as `totp_only`,
-  `passkey_only`, `both` and `none`;
+  `passkey_only`, `both` and `none`, to a caller who may read the sign-in statistics, and `null` to any
+  other caller;
 - the clients other than the built-in admin client whose principals list the effective sign-up folder or
   a folder above it, none where there is no existing effective folder;
 - every existing folder it refers to, as a related object;
@@ -1122,11 +1128,11 @@ client.
 - **THEN** the response gives the folder's id and names no related object for it
 
 #### Scenario: Configured fields reported
-- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and `GET /api/policy` is requested
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]` is set and `GET /api/policy` is requested
 - **THEN** the response gives `second_factor_methods` `["passkey"]` and names `IDP_SETTING_SECOND_FACTOR_METHODS` as its source
 
 #### Scenario: Configured field refused
-- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and an administrator holding `write` on the root folder patches the setting with `{"second_factor_methods": ["totp"]}`
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]` is set and an administrator holding `write` on the root folder patches the setting with `{"second_factor_methods": ["totp"]}`
 - **THEN** the response is 409 naming `second_factor_methods` and saying it is set by configuration, and the setting is unchanged
 
 #### Scenario: Configured folder not found
@@ -1136,6 +1142,10 @@ client.
 #### Scenario: Missing configured folder sent back
 - **WHEN** the configured sign-up folder of the case above was not found, and an administrator holding `write` on the root folder patches the setting with `{"signup_folder_id": null, "require_approval": true}`
 - **THEN** the response is 200 and `require_approval` is stored
+
+#### Scenario: Enrolment counts are statistics
+- **WHEN** carol, a member of a group and so holding `read` on the root folder but not `admin`, requests `GET /api/policy`
+- **THEN** the answer carries the sign-in setting and `enrolment` `null`
 
 ### Requirement: User approval over the API
 `POST /api/users/{id}/approve` SHALL approve a user awaiting approval and answer with the user; a user not
@@ -1190,18 +1200,18 @@ same user, whatever the caller's roots. It SHALL need no ACL entry.
 
 ### Requirement: Client logo administration
 Every client the admin API returns, as an object or as a readable reference, SHALL carry its logo URL as
-`logo_url`, `null` without a logo; a client object SHALL also carry `logo`: the built-in logo's name,
-`upload` for an uploaded image, or an empty string. A write naming `logo` SHALL set the built-in logo it
-names or, with an empty string, remove the logo; `upload` SHALL change nothing when the client has an
-uploaded logo and SHALL be refused with 422 naming `logo` otherwise. `PUT /api/clients/{id}/logo` SHALL
+`logo_url`, `null` without a logo; a client object SHALL also carry `logo`:
+`upload` for an uploaded image, or an empty string. A write naming `logo` with an empty string SHALL
+remove the logo; `upload` SHALL change nothing when the client has an
+uploaded logo and SHALL be refused with 422 naming `logo` otherwise, as SHALL any other value. `PUT /api/clients/{id}/logo` SHALL
 take the image as the request body, declared by its content type, and set it under the client logo
 rules, reading the body only after the caller's `write` on the client has been established, and SHALL
 answer with the client. A body over 2 MiB SHALL be refused with 413 and an image the rules refuse with
 422, each naming `logo`. A path id that names no client SHALL be answered with 404.
 
-#### Scenario: Built-in logo set
+#### Scenario: Logo by name refused
 - **WHEN** an administrator holding `write` on `jellyfin` patches it with `{"logo": "jellyfin"}`
-- **THEN** the response carries `"logo": "jellyfin"` and `"logo_url": "/static/app-logos/jellyfin.svg"`
+- **THEN** the response is 422 naming `logo`, and `jellyfin`'s logo is unchanged
 
 #### Scenario: Upload without permission
 - **WHEN** carol, holding `read` but not `write` on `wiki`, puts a PNG to `/api/clients/{wiki}/logo`
@@ -1216,16 +1226,17 @@ answer with the client. A body over 2 MiB SHALL be refused with 413 and an image
 - **THEN** the name changes and `wiki` keeps its uploaded logo
 
 #### Scenario: Logo in references
-- **WHEN** an administrator holding `read` on `jellyfin`, which has the built-in logo `jellyfin`, reads an audit page with a `client.update` event targeting it
-- **THEN** the event's target reference carries `"logo_url": "/static/app-logos/jellyfin.svg"`
+- **WHEN** an administrator holding `read` on `jellyfin`, which has an uploaded logo, reads an audit page with a `client.update` event targeting it
+- **THEN** the event's target reference carries `"logo_url": "/client-logos/{jellyfin}?v=…"`
 
 ### Requirement: Admin entry
 `GET /admin/login` SHALL start, on the origin that serves the admin app (`IDP_ADMIN_URL`, else
 `IDP_BASE_URL`), an authorization-code flow with PKCE (`S256`) and a random `state` for the built-in
 admin client against the base host's `/oauth2/authorize`. It SHALL keep the state, the code verifier and
-the return target only in a host-only cookie valid for at most 10 minutes, one cookie per flow;
-concurrent flows SHALL NOT disturb each other. The return target SHALL obey the rule for sign-in return
-targets, with `/admin/` as the default.
+the return target only in a host-only cookie valid for at most 10 minutes, one cookie per flow. Each
+start SHALL expire the browser's earlier flow cookies but the newest, so that a browser holds at most two;
+two flows started at once SHALL NOT disturb each other. The return target SHALL obey the rule for sign-in
+return targets and its bound on length, with `/admin/` as the default.
 
 `GET /admin/login/callback` SHALL accept a response only when the cookie of its flow is present and
 valid, its `state` equals the response's and `iss` equals the issuer; it SHALL then redeem the code
@@ -1259,6 +1270,14 @@ cookie SHALL be answered with a page that loads the same address again from the 
 #### Scenario: Two tabs
 - **WHEN** two admin tabs start the entry at the same time and both reach `/admin/login/callback`
 - **THEN** both callbacks succeed
+
+#### Scenario: Entry opened over and over
+- **WHEN** a page opens `/admin/login` in alice's browser a hundred times within a minute
+- **THEN** her browser holds two admin flow cookies afterwards
+
+#### Scenario: Return target too long
+- **WHEN** `/admin/login` is opened with a return target longer than a sign-in flow's bound
+- **THEN** the flow's return target is `/admin/`
 
 #### Scenario: Foreign return target
 - **WHEN** `/admin/login?return=//evil.example/` is followed through a successful entry

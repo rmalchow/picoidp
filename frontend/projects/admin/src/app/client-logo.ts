@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { AppLogo, Icon } from '@idp/kit';
 import { AdminApi, type ClientObj } from './admin-api';
-import { APP_LOGOS } from './app-logos';
+import { loadCatalogue, pngOf, type CatalogueLogo } from './logo-catalogue';
 import { T, t } from './i18n';
 import { Action, Notices } from './notices';
 import { can } from './rules';
@@ -9,9 +9,10 @@ import { can } from './rules';
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /**
- * A client's Logo card (client-logos design Decision 8): the current logo and what it is; for a
- * caller holding `write`, a searchable grid of "None" and the built-in logos and an upload, each
- * choice applied at once and answered with the client.
+ * A client's App icon card (client-logos design Decision 8): the current icon and where it shows; for a
+ * caller holding `write`, a searchable grid of "None" and the logo catalogue and an upload, each
+ * choice applied at once and answered with the client. A catalogue logo is uploaded as a PNG
+ * (logo-catalogue-frontend design Decision 1).
  */
 @Component({
   selector: 'idp-client-logo',
@@ -22,46 +23,72 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
       <div class="kit-section-head">
         <h2>{{ 'logo.title' | t }}</h2>
         @if (can(obj(), 'write')) {
-          <button type="button" class="ghost" [attr.aria-expanded]="open()" (click)="open.set(!open())">
+          <button type="button" class="ghost" [attr.aria-expanded]="open()" (click)="toggle()">
             @if (open()) { <idp-icon name="x" /> {{ 'common.close' | t }} } @else { <idp-icon name="edit" /> {{ 'logo.change' | t }} }
           </button>
         }
       </div>
       <div class="card-pad current">
-        <idp-app-logo [src]="obj().logo_url" />
-        <span>{{ what() }}</span>
+        <div class="icon">
+          <idp-app-logo [src]="obj().logo_url" />
+          @if (!obj().logo) { <span>{{ 'logo.no_logo' | t }}</span> }
+        </div>
+        @if (open()) {
+          <!-- The edit state (client-logo-labels): beside the icon an upload box that also takes a dropped
+               image, the catalogue below; a pick, upload or drop applies at once and closes it. -->
+          <div class="drop" [class.over]="over()" [class.off]="busy()"
+            (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="drop($event)">
+            <span>{{ 'logo.drop' | t }}</span>
+            <label class="upload">
+              <idp-icon name="upload" /> {{ (busy() ? 'logo.working' : 'logo.upload') | t }}
+              <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'logo.upload_label' | t"
+                [disabled]="busy()" (change)="upload($event)" />
+            </label>
+            <span class="muted small">{{ 'logo.formats' | t }}</span>
+          </div>
+        }
+        <span class="muted small where">{{ 'logo.where' | t }}</span>
       </div>
       @if (error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
       @if (open()) {
         <div class="card-pad picker">
           <div class="bar">
             <input type="search" [placeholder]="'logo.search' | t" [attr.aria-label]="'logo.search_label' | t" [value]="query()" (input)="query.set($any($event.target).value)" />
-            <label class="upload" [class.off]="busy()">
-              <idp-icon name="upload" /> {{ (busy() ? 'logo.working' : 'logo.upload') | t }}
-              <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'logo.upload_label' | t"
-                [disabled]="busy()" (change)="upload($event)" />
-            </label>
           </div>
           <div class="grid" role="group" [attr.aria-label]="'logo.logos' | t">
-            <button type="button" class="cell" [attr.aria-pressed]="obj().logo === ''" [disabled]="busy()" (click)="pick('', '')">
+            <button type="button" class="cell" [attr.aria-pressed]="obj().logo === ''" [disabled]="busy()" (click)="pick()">
               <idp-app-logo [src]="null" /><span>{{ 'logo.none' | t }}</span>
             </button>
-            @for (l of shown(); track l.name) {
-              <button type="button" class="cell" [attr.aria-pressed]="obj().logo === l.name" [disabled]="busy()" (click)="pick(l.name, l.title)">
-                <idp-app-logo [src]="'/static/app-logos/' + l.name + '.svg'" /><span>{{ l.title }}</span>
-              </button>
-            } @empty {
-              <p class="muted">{{ 'logo.no_match' | t }}</p>
+            @if (catalogue()) {
+              @for (l of shown(); track l.name) {
+                <button type="button" class="cell" [disabled]="busy()" (click)="pick(l)">
+                  <idp-app-logo [src]="l.src" /><span>{{ l.title }}</span>
+                </button>
+              } @empty {
+                <p class="muted">{{ 'logo.no_match' | t }}</p>
+              }
+            } @else {
+              <p class="muted">{{ 'logo.loading' | t }}</p>
             }
           </div>
-          <p class="muted small">{{ 'logo.formats' | t }}</p>
+          <p class="muted small"><a href="app-logo-credits.html" target="_blank" rel="noopener">{{ 'logo.credits' | t }}</a></p>
         </div>
       }
     </section>
   `,
   styles: `
-    .card-pad.current { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); }
+    .card-pad.current { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); }
+    .icon { display: flex; align-items: center; gap: var(--space-3); }
+    .where { flex-basis: 100%; margin: 0; }
     .card-pad.picker { border-top: 1px solid var(--color-border); padding-bottom: var(--space-4); }
+    .drop {
+      flex: 1; min-width: 16rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center;
+      padding: var(--space-3);
+      border: 2px dashed var(--color-border); border-radius: var(--radius-m);
+    }
+    .drop.over { border-color: var(--color-primary); background: var(--color-primary-subtle); }
+    .drop.off { opacity: 0.6; pointer-events: none; }
+    .drop .small { margin: 0; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
     .bar input[type='search'] { flex: 1; min-width: 12rem; max-width: 24rem; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--space-2); }
@@ -87,33 +114,50 @@ export class ClientLogo {
   private readonly action = new Action();
   protected readonly busy = this.action.busy;
   protected readonly query = signal('');
+  /** An image is being dragged over the upload box. */
+  protected readonly over = signal(false);
   protected readonly error = this.action.error;
+  protected readonly catalogue = signal<readonly CatalogueLogo[] | null>(null);
 
-  /** The built-in logos whose title or name contains the search, case ignored. */
+  /** The catalogue's logos whose title or name contains the search, case ignored. */
   protected readonly shown = computed(() => {
+    const all = this.catalogue() ?? [];
     const q = this.query().trim().toLowerCase();
-    return q ? APP_LOGOS.filter((l) => l.title.toLowerCase().includes(q) || l.name.includes(q)) : APP_LOGOS;
+    return q ? all.filter((l) => l.title.toLowerCase().includes(q) || l.name.includes(q)) : all;
   });
 
-  /** What the current logo is: "‹title› · built-in", "Uploaded image" or "No logo". */
-  protected readonly what = computed(() => {
-    const logo = this.obj().logo ?? '';
-    if (logo === '') return t('logo.no_logo');
-    if (logo === 'upload') return t('logo.uploaded');
-    return t('logo.builtin', { title: APP_LOGOS.find((l) => l.name === logo)?.title ?? logo });
-  });
 
-  protected pick(name: string, title: string): Promise<void> {
+  /** Opens or closes the choice; opening loads the catalogue the first time. */
+  protected toggle(): void {
+    this.open.set(!this.open());
+    if (this.open() && !this.catalogue()) {
+      void this.action.run(async () => this.catalogue.set(await loadCatalogue()));
+    }
+  }
+
+  /** "None": removes the logo. */
+  protected pick(l?: CatalogueLogo): Promise<void> {
     const c = this.obj();
-    const done = name ? t('logo.now_builtin', { client: c.name, title }) : t('logo.removed', { client: c.name });
-    return this.apply(() => this.api.setClientLogo(c.id, name), done);
+    if (!l) return this.apply(() => this.api.setClientLogo(c.id, ''), t('logo.removed', { client: c.name }));
+    return this.apply(async () => this.api.uploadClientLogo(c.id, await pngOf(l.svg)), t('logo.picked', { client: c.name, title: l.title }));
   }
 
   protected upload(e: Event): void {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) return;
+    if (file) this.send(file);
+  }
+
+  /** An image dropped on the upload box, uploaded like a chosen one. */
+  protected drop(e: DragEvent): void {
+    e.preventDefault();
+    this.over.set(false);
+    const file = e.dataTransfer?.files[0];
+    if (file && !this.busy()) this.send(file);
+  }
+
+  private send(file: File): void {
     if (!IMAGE_TYPES.includes(file.type)) {
       this.error.set(t('logo.choose_type'));
       return;
@@ -122,11 +166,13 @@ export class ClientLogo {
     void this.apply(() => this.api.uploadClientLogo(c.id, file), t('logo.uploaded_for', { client: c.name }));
   }
 
-  /** One logo write; the client it answers with replaces the editor's. The panel stays open. */
+  /** One logo write; the client it answers with replaces the editor's, and the choice closes. */
   private async apply(op: () => Promise<ClientObj>, done: string): Promise<void> {
     await this.action.run(async () => {
       this.changed.emit(await op());
       this.notices.say(done);
+      this.open.set(false);
+      this.query.set('');
     });
   }
 }

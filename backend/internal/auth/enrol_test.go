@@ -28,9 +28,8 @@ func (f *fixture) needing(mfa bool) {
 
 // requiring makes every sign-in require what req computes from the setting in force.
 func (f *fixture) requiring(req func(directory.SignInPolicy) directory.Requirement) {
-	f.s.Requirement = func(ctx context.Context, _ string) (directory.Requirement, error) {
-		p, err := f.dir.Policy(ctx)
-		return req(p), err
+	f.s.Requirement = func(_ context.Context, _ string, p directory.SignInPolicy) (directory.Requirement, error) {
+		return req(p), nil
 	}
 }
 

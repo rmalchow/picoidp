@@ -107,6 +107,7 @@
   "mfa.confirm": "确认是您本人",
   "mfa.with_passkey": "使用您的通行密钥",
   "mfa.code_mail": "电子邮件中的验证码",
+  "mfa.first_by_mail": "添加第一个第二因素时，即使刚刚登录，也需要用发送到您邮箱的验证码确认。",
   "mfa.code_totp": "身份验证器应用中的验证码",
   "mfa.code_last": "后 4 个字符",
   "mfa.use_passkey": "改用通行密钥",

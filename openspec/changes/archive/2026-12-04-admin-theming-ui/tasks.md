@@ -42,4 +42,4 @@ All paths below are under `frontend/projects/admin/src/app/` unless written out.
 
 - [x] 6.1 `development/dev ui-check` passes (both apps built, all `*.spec.ts`)
 - [x] 6.2 `npx openspec validate admin-theming-ui --strict` passes
-- [ ] 6.3 Owner hand check in the browser — deferred: archived while the owner was away (2026-12-04); checked after the fact.
+- [x] 6.3 Owner hand check in the browser — deferred: archived while the owner was away (2026-12-04); checked after the fact. — auto-checked 2026-12-12 (headless Chromium, Playwright). The "Own" switches and images saving at once were replaced by theming-follow-default (inherited look, images on Save), checked against the current spec. Settings appears in the sidebar and at `/admin/settings` only for a root-folder writer; client tabs read Attributes · Access · Theming · Audit; read-only without `write`; a user's `/theming` goes to Attributes

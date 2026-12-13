@@ -1070,8 +1070,8 @@ page header. The name SHALL reach the page only as escaped text, and the logo on
 client's host-relative logo URL, under the pages' unchanged Content-Security-Policy.
 
 #### Scenario: Client with a logo
-- **WHEN** `/login?return=/oauth2/authorize?client_id=jellyfin&redirect_uri=https://jellyfin.example/sso/cb…` is served, `jellyfin` has the built-in logo `jellyfin` and `https://jellyfin.example/sso/cb` is one of its redirect URIs
-- **THEN** the card begins, above the heading, with a band showing `/static/app-logos/jellyfin.svg` with an empty text alternative and the name `Jellyfin`, read by assistive technology as "Signing in to Jellyfin"
+- **WHEN** `/login?return=/oauth2/authorize?client_id=jellyfin&redirect_uri=https://jellyfin.example/sso/cb…` is served, `jellyfin` has an uploaded logo and `https://jellyfin.example/sso/cb` is one of its redirect URIs
+- **THEN** the card begins, above the heading, with a band showing `/client-logos/{jellyfin}?v=…` with an empty text alternative and the name `Jellyfin`, read by assistive technology as "Signing in to Jellyfin"
 
 #### Scenario: Client without logo shows the generic disc
 - **WHEN** the same page is served for the client `wiki`, named `Company Wiki`, which has no logo

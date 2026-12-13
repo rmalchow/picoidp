@@ -80,11 +80,8 @@ func (h *handler) loginForm(w http.ResponseWriter, r *http.Request, st *state) {
 }
 
 // asks reports whether the return target ret asks for the account (account-choice design.md
-// Decision 1); never without the provider.
+// Decision 1).
 func (h *handler) asks(r *http.Request, ret string) (bool, error) {
-	if h.oidc == nil {
-		return false, nil
-	}
 	return h.oidc.Asks(r.Context(), ret)
 }
 
@@ -223,7 +220,7 @@ func (h *handler) withPasskey(r *http.Request, v *view) {
 func (h *handler) unavailable(w http.ResponseWriter, r *http.Request, st *state) {
 	ret := safeReturn(r.URL.Query().Get("return"))
 	v := &view{st: st, Return: ret, Requires: i18n.Of(i18n.AppThisInline)}
-	if q, ok := authorizeQuery(ret); ok && h.oidc != nil {
+	if q, ok := authorizeQuery(ret); ok {
 		c, ok, err := h.oidc.Identify(r.Context(), q)
 		switch {
 		case err != nil:

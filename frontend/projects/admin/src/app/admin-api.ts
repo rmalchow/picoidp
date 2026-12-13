@@ -116,10 +116,6 @@ export interface ClientObj extends Common {
   implicit_consent: boolean;
   /** Authorization requests must carry a PKCE code challenge; always true for a public client. */
   require_pkce: boolean;
-  access_token_ttl: number | null;
-  online_ttl: number | null;
-  offline_idle_ttl: number | null;
-  offline_max_ttl: number | null;
   /** The logo: '' (none), a built-in logo's name, or 'upload' for an uploaded image. */
   logo: string;
   /** Host-relative URL of the logo, `null` without one. */
@@ -320,7 +316,7 @@ export interface LoginTheme {
   background: ThemeImage | null;
   updated_at: string | null;
   /**
-   * The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name;
+   * The fields fixed by configuration, with their source (`IDP_SETTINGS_FILE` or the variable's name), which the app does not show;
    * on the default, `overridable` for a configured list of fields clients may override.
    */
   configured: Partial<Record<ThemeField | 'background_preset' | 'overridable', string>>;
@@ -397,13 +393,13 @@ export type PolicyValues = { [F in PolicyField]: EffectivePolicy[F] | null };
 /** The server-wide sign-in setting (GET /api/policy). */
 export interface Policy extends PolicyValues {
   effective: EffectivePolicy;
-  /** The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name. */
+  /** The fields fixed by configuration, with their source (`IDP_SETTINGS_FILE` or the variable's name), which the app does not show. */
   configured: Partial<Record<ConfiguredField, string>>;
   /** The clients admitting users of the effective sign-up folder (empty without an existing one). */
   signup_clients: Ref[];
   /** The existing folders the answer names, by id; a folder id not here names a deleted folder. */
   refs: Record<string, Ref>;
-  enrolment: Enrolment;
+  enrolment: Enrolment | null; // null unless the caller may read the statistics
 }
 
 /** A write of the setting: `null` unsets. */

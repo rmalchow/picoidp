@@ -23,6 +23,8 @@ var (
 	ErrOwnPassword = errors.New("you cannot delete your own password")
 	// ErrNoPassword is deleting the password of a user who has none.
 	ErrNoPassword = errors.New("the user has no password")
+	// ErrSignInMailTooSoon is a "Send sign-in" within a minute of the last one to the same user.
+	ErrSignInMailTooSoon = errors.New("a sign-in mail was sent to this user less than a minute ago")
 )
 
 // DeletePassword deletes the password of the user userID on behalf of an administrator (actor),

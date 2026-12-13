@@ -19,15 +19,15 @@ import (
 // and requests wait for them. No permission needed: everything counted is the caller's to decide.
 func (h *handler) approvals(w http.ResponseWriter, r *http.Request, a adm) {
 	ctx := r.Context()
-	perms := []access.Permission{access.Write, access.Members, access.Read}
-	conds := make(map[access.Permission]*directory.Condition, len(perms))
-	for _, p := range perms {
-		c, err := h.access.Allowed(ctx, a.id(), p, false)
-		if err != nil {
-			h.adminFail(w, r, err)
-			return
-		}
-		conds[p] = c
+	// One read of the caller's grants; each condition is derived from it.
+	g, err := h.access.Grants(ctx, a.id())
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	conds := make(map[access.Permission]*directory.Condition, 3)
+	for _, p := range []access.Permission{access.Write, access.Members, access.Read} {
+		conds[p] = g.Condition(p, false)
 	}
 	writes, err := h.dir.Exists(ctx, directory.ObjectQuery{Kinds: []string{directory.KindUser}, Allowed: conds[access.Write]})
 	if err != nil {
@@ -73,17 +73,12 @@ func (h *handler) requests(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	ctx := r.Context()
-	members, err := h.access.Allowed(ctx, a.id(), access.Members, false)
+	g, err := h.access.Grants(ctx, a.id())
 	if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}
-	read, err := h.access.Allowed(ctx, a.id(), access.Read, false)
-	if err != nil {
-		h.adminFail(w, r, err)
-		return
-	}
-	rows, err := h.dir.RequestRows(ctx, directory.RequestQuery{Groups: members, Users: read, After: after, Limit: limit})
+	rows, err := h.dir.RequestRows(ctx, directory.RequestQuery{Groups: g.Condition(access.Members, false), Users: g.Condition(access.Read, false), After: after, Limit: limit})
 	if err != nil {
 		h.adminFail(w, r, err)
 		return

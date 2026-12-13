@@ -29,13 +29,13 @@ func goldenViews() map[string]struct {
 	card := &cardView{Username: "alice", DisplayName: "Alice Example", Continue: "fixed-continue", Forget: "fixed-forget"}
 	bot := &cardView{Username: "deploy-bot", DisplayName: "Deploy Bot"}
 	harborReq := "/oauth2/authorize?client_id=harbor&state=x"
-	harborBand := &clientBand{Lead: i18n.BandSigningIn, Name: "Harbor", Logo: "/static/app-logos/harbor.svg"}
+	harborBand := &clientBand{Lead: i18n.BandSigningIn, Name: "Harbor", Logo: "/client-logos/0193a5b2-0000-7000-8000-000000000001?v=1a2b3c4d"}
 	return map[string]struct {
 		page string
 		v    *view
 	}{
 		"login":                 {"login", &view{Return: "/oauth2/authorize?client_id=crm&state=x"}},
-		"login-client":          {"login", &view{Return: "/oauth2/authorize?client_id=jellyfin&state=x", Client: &clientBand{Lead: i18n.BandSigningIn, Name: "Jellyfin", Logo: "/static/app-logos/jellyfin.svg"}}},
+		"login-client":          {"login", &view{Return: "/oauth2/authorize?client_id=jellyfin&state=x", Client: &clientBand{Lead: i18n.BandSigningIn, Name: "Jellyfin", Logo: "/client-logos/0193a5b2-0000-7000-8000-000000000002?v=5e6f7a8b"}}},
 		"login-client-nologo":   {"login", &view{Return: "/oauth2/authorize?client_id=wiki&state=x", Client: &clientBand{Lead: i18n.BandSigningIn, Name: "Company Wiki"}}},
 		"login-signup":          {"login", &view{Return: "/profile/", Signup: &signupView{Link: "/signup?return=%2Fprofile%2F"}}},
 		"login-enrol":           {"login", &view{st: signedIn, Return: "/profile/security", EnrolWish: auth.EnrolPassword, Locked: true, Login: "alice", Signup: &signupView{Link: "/signup"}}},

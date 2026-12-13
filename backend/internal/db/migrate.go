@@ -13,18 +13,17 @@ import (
 )
 
 // Migrate brings the schema of gdb to the newest migration: the SQL files of its dialect
-// (migrations.FS) and the Go migrations (migrations.Go), in one version sequence. It resolves
-// both itself, so no caller can leave the Go steps out. On PostgreSQL and MariaDB it holds
+// (migrations.FS); there are no Go migrations at present (migrations/README.md). On PostgreSQL and MariaDB it holds
 // goose's migration lock, so concurrent starts against one database apply each migration once;
 // SQLite is one file on one host. It refuses a database whose schema is newer than the binary:
-// goose's Up would silently do nothing, and a database of the old migration series (0.2.x), which
-// it leaves untouched (oldSeries).
+// goose's Up would silently do nothing, and a database older than the baseline's schema, which it
+// leaves untouched (oldSeries).
 func Migrate(ctx context.Context, gdb *gorm.DB) error {
 	fsys, err := migrations.FS(gdb.Dialector.Name())
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	return migrate(ctx, gdb, fsys, migrations.Go(gdb))
+	return migrate(ctx, gdb, fsys, nil)
 }
 
 // migrate is Migrate on a given set of migrations (the fixture tests' synthetic ones).
@@ -76,13 +75,22 @@ func migrate(ctx context.Context, gdb *gorm.DB, fsys fs.FS, goMigrations []*goos
 	return nil
 }
 
-// oldSeries refuses a database of the migration series before the 0.3.0 baseline: applied
-// versions in goose_db_version but no directory_objects, the table the baseline creates and the
-// marker of this series (object-query design.md Decision 8). goose would read its version 29 as
-// "newer than the binary", and one that applied only the old no-op 00001 as baselined.
+// The baseline: each minor release N.M.0 folds the previous minor's migrations into one baseline
+// per dialect, carrying the version of the last one folded (migrations/README.md). A database is
+// upgraded from that schema only.
+const (
+	baselineVersion = 15    // 00015_baseline.sql: the schema of the last 0.7.x
+	baselineRelease = "0.7" // the minor release whose final schema the baseline holds
+)
+
+// oldSeries refuses, before goose runs and so before any DDL (MariaDB commits each at once), a
+// database that is not at the baseline's schema or later: applied versions in goose_db_version
+// but none reaching baselineVersion. A database of the series before 0.3.0 (no directory_objects,
+// that series' marker) cannot be upgraded at all; one of 0.3.0 up to the last 0.7.x minus its
+// last migrations is upgraded by the newest 0.7.x first.
 func oldSeries(ctx context.Context, gdb *gorm.DB) error {
 	m := gdb.WithContext(ctx).Migrator()
-	if !m.HasTable("goose_db_version") || m.HasTable("directory_objects") {
+	if !m.HasTable("goose_db_version") {
 		return nil
 	}
 	var newest *int64
@@ -90,10 +98,17 @@ func oldSeries(ctx context.Context, gdb *gorm.DB) error {
 		Select("MAX(version_id)").Scan(&newest).Error; err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	if newest == nil {
+	switch {
+	case newest == nil:
 		return nil
+	case !m.HasTable("directory_objects"):
+		return fmt.Errorf("database was created by PicoIDP 0.2.x or earlier (schema version %d): this version "+
+			"starts a new schema and cannot upgrade it; recreate the database empty and start again "+
+			"(development: development/dev reset)", *newest)
+	case *newest < baselineVersion:
+		return fmt.Errorf("database schema is at version %d, older than the last %s.x (version %d): "+
+			"upgrade to the newest %s.x first, start it once, then start this version", *newest,
+			baselineRelease, baselineVersion, baselineRelease)
 	}
-	return fmt.Errorf("database was created by PicoIDP 0.2.x or earlier (schema version %d): this version "+
-		"starts a new schema and cannot upgrade it; recreate the database empty and start again "+
-		"(development: development/dev reset)", *newest)
+	return nil
 }

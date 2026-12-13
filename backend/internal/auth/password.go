@@ -32,6 +32,22 @@ const (
 	MaxPasswordLen = 1024
 )
 
+// cost is an Argon2id cost: passes, memory in KiB, threads.
+type cost struct {
+	time, memory uint32
+	threads      uint8
+}
+
+// hashCost is the cost of new hashes: production's, unless a test package lowered it
+// (UseTestHashCost).
+var hashCost = cost{argonTime, argonMemory, argonThreads}
+
+// UseTestHashCost makes new hashes as cheap as Argon2id allows (one pass over 64 KiB), for the
+// test suites only: a test package calls it from an init function in a _test.go file
+// (scripts/check.sh refuses any other caller). Stored hashes carry their parameters, so verifying
+// them is unaffected; a hash of other parameters still reports needsRehash.
+func UseTestHashCost() { hashCost = cost{1, 64, 1} }
+
 // ErrUnknownPepper: the stored hash names a pepper that is neither the current nor the previous.
 var ErrUnknownPepper = errors.New("password hash names an unknown pepper")
 
@@ -107,7 +123,7 @@ func (h *Hasher) argon(ctx context.Context, pepper []byte, pw string, p params) 
 
 // Hash returns the PHC string of pw under the current pepper and parameters.
 func (h *Hasher) Hash(ctx context.Context, pw string) (string, error) {
-	p := params{time: argonTime, memory: argonMemory, threads: argonThreads, pid: h.current, salt: make([]byte, saltLen)}
+	p := params{time: hashCost.time, memory: hashCost.memory, threads: hashCost.threads, pid: h.current, salt: make([]byte, saltLen)}
 	_, _ = rand.Read(p.salt)
 	key, err := h.argon(ctx, h.peppers[h.current], pw, p)
 	if err != nil {
@@ -142,7 +158,7 @@ func (h *Hasher) Verify(ctx context.Context, pw, stored string) (ok, needsRehash
 	if subtle.ConstantTimeCompare(key, p.key) != 1 {
 		return false, false, nil
 	}
-	return true, p.pid != h.current || p.time != argonTime || p.memory != argonMemory || p.threads != argonThreads, nil
+	return true, p.pid != h.current || p.time != hashCost.time || p.memory != hashCost.memory || p.threads != hashCost.threads, nil
 }
 
 func parsePHC(s string) (params, error) {

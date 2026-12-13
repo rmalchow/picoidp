@@ -14,6 +14,9 @@ var (
 )
 
 func TestHasher(t *testing.T) {
+	// The production cost, which the rest of the package's tests lower (hashcost_test.go).
+	defer func(c cost) { hashCost = c }(hashCost)
+	hashCost = cost{argonTime, argonMemory, argonThreads}
 	ctx := context.Background()
 	old := NewHasher(pepperA, nil)
 	h, err := old.Hash(ctx, "correct horse battery")

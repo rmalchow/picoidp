@@ -14,11 +14,11 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 )
 
-// fixture holds migrations 00001 (the same no-op as the real one) and 09002 up to 0900n; each
-// later one creates a table, so applying one twice fails. The 900x versions lie above every real
-// migration, which dbtest has already applied.
+// fixture holds a no-op 00016 (a version every migrated database has applied) and 09002 up to
+// 0900n; each later one creates a table, so applying one twice fails. The 900x versions lie above
+// every real migration, which dbtest has already applied.
 func fixture(n int) fstest.MapFS {
-	fsys := fstest.MapFS{"00001_init.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}}
+	fsys := fstest.MapFS{"00016_init.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}}
 	names := []string{"", "", "09002_a.sql", "09003_b.sql"}
 	tables := []string{"", "", "fixture_a", "fixture_b"}
 	for i := 2; i <= n; i++ {
@@ -71,7 +71,7 @@ func TestMigrateConcurrently(t *testing.T) {
 	})
 }
 
-// TestMigrateRefusesOldSeries: a database of the series before the 0.3.0 baseline is refused with
+// TestMigrateRefusesOldSeries: a database of the series before 0.3.0 is refused with
 // the message of object-query design.md Decision 8 and left as it is; one that applied only a
 // version 1 without directory_objects is refused too.
 func TestMigrateRefusesOldSeries(t *testing.T) {
@@ -123,6 +123,52 @@ func TestMigrateFresh(t *testing.T) {
 		var n int64
 		if err := gdb.Table("directory_objects").Count(&n).Error; err != nil || n != 2 {
 			t.Errorf("directory_objects has %d rows (%v), want the root and the admin client", n, err)
+		}
+	})
+}
+
+// TestMigrateRefusesBeforeBaseline: a database of this series not yet at the baseline's version
+// (an older 0.3-0.7 release's) is refused before any migration runs and left as it is.
+func TestMigrateRefusesBeforeBaseline(t *testing.T) {
+	dbtest.EachEmpty(t, func(t *testing.T, gdb *gorm.DB) {
+		ctx := context.Background()
+		for _, q := range []string{
+			"CREATE TABLE goose_db_version (id INTEGER NOT NULL, version_id BIGINT NOT NULL, is_applied BOOLEAN NOT NULL)",
+			"CREATE TABLE directory_objects (id CHAR(36) NOT NULL)",
+			"INSERT INTO goose_db_version (id, version_id, is_applied) VALUES (1, 0, TRUE), (2, 1, TRUE), (3, 14, TRUE)",
+		} {
+			if err := gdb.Exec(q).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := db.Migrate(ctx, gdb)
+		want := "database schema is at version 14, older than the last 0.7.x (version 15): upgrade to the newest 0.7.x first, start it once, then start this version"
+		if err == nil || err.Error() != want {
+			t.Fatalf("got %v, want %s", err, want)
+		}
+		if gdb.Migrator().HasTable("folders") {
+			t.Error("the database was changed")
+		}
+	})
+}
+
+// TestMigrateFromBaseline: a database at the last 0.7.x (version 15 applied, as an old one records
+// it) gets only the migrations after the baseline.
+func TestMigrateFromBaseline(t *testing.T) {
+	dbtest.EachEmpty(t, func(t *testing.T, gdb *gorm.DB) {
+		ctx := context.Background()
+		if err := db.Migrate(ctx, gdb); err != nil {
+			t.Fatal(err)
+		}
+		var versions []int64
+		if err := gdb.Table("goose_db_version").Where("version_id > 0").Order("version_id").Pluck("version_id", &versions).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(versions) == 0 || versions[0] != 15 {
+			t.Errorf("applied %v, want the baseline 15 first", versions)
+		}
+		if gdb.Migrator().HasColumn("clients", "access_token_ttl") {
+			t.Error("00016 not applied")
 		}
 	})
 }

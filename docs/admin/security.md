@@ -174,8 +174,8 @@ token as soon as that sign-in is gone: when its code was presented a second time
 its refresh token was revoked or reused, the browser signed out, the user withdrew consent or changed
 a credential (offline sign-ins), or the sign-in was deleted (`DELETE FROM grants;`). An application
 that verifies the JWT itself only learns of it at the token's expiry. Access tokens issued before
-this release carry no reference and are judged as before until they expire (at most the client's
-access token lifetime: 5 minutes by default, 1 hour at most).
+this release carry no reference and are judged as before until they expire (at most the access token
+lifetime: 5 minutes).
 
 For a **single user**, changing their password is their own remedy after a compromise: it ends their
 other sessions and every long-lived application sign-in. A change keeps the browser it is made in, so

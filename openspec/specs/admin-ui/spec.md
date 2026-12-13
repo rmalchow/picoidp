@@ -173,7 +173,7 @@ link to the profile app.
 - **THEN** the app says there is nothing this account may administer and links to the profile app
 
 #### Scenario: Client headline
-- **WHEN** an administrator opens `jellyfin`, which has the built-in logo `jellyfin`, and then `wiki`, which has no logo
+- **WHEN** an administrator opens `jellyfin`, which has an uploaded logo, and then `wiki`, which has no logo
 - **THEN** `jellyfin`'s headline shows the Jellyfin logo and `wiki`'s the generic application icon, at the size of the other kinds' icons
 
 ### Requirement: Permission-driven actions
@@ -324,7 +324,7 @@ confirmation naming the user, when the caller holds `write` on it, whatever othe
 
 ### Requirement: Client editor
 The app SHALL edit every client setting the admin API exposes in one section, grouped under Identity,
-URLs, Protocol, Sign-in requirement and Lifetimes in that order, keep the client id and confidentiality read-only after
+URLs, Protocol and Sign-in requirement in that order, keep the client id and confidentiality read-only after
 creation, show the launch URL as a link opening in a new browsing context, and change the client's
 principals as their own operation, offering users, groups and folders. The principals SHALL be listed under
 "Who may sign in" as entity chips in a paged list, newest first, filterable by kind and by text, the list
@@ -340,9 +340,14 @@ no Protocol rows, so a client just created SHALL show the first two toggles off 
 SHALL be shown as one row of toggles, one per grant type, in the same places whether viewed or edited; a grant type the client
 cannot be given SHALL be shown, in both modes, as a disabled toggle whose reason is both shown on pointing
 and part of its accessible name.
-Sign-in requirement SHALL hold toggles for requiring a second factor, the second-factor methods
-(Authenticator app, Passkey; none on meaning the server's), passkeys only with a PIN or biometric,
-refusing a passkey alone and refusing the mail code, in the same places whether viewed or edited. A
+Sign-in requirement SHALL open with a toggle "Use the server's", on while the client stores none of its
+settings; while it is on, the settings below it SHALL show the server's setting, faded and not operable,
+switching it on SHALL clear the client's settings, and switching it off SHALL start them from the server's
+setting, except a setting the server enforces or does not offer, which stays as stored. Below it SHALL be
+toggles for requiring a second factor, the second-factor methods
+(Authenticator app, Passkey), passkeys only with a PIN or biometric,
+refusing a passkey alone and refusing the mail code, each in a row with its label beside its controls and
+the labels in the same column as Protocol's, in the same places whether viewed or edited. A
 toggle whose effect the server already enforces, by the client's `server_requirement`, SHALL be shown
 on and disabled with that reason, and a method or refusal the server does not offer SHALL be shown off
 and disabled with that reason, each reason both shown on pointing and part of its accessible name. A
@@ -353,14 +358,16 @@ toggle sharing one field with the groups format, the format disabled while the t
 shown once with a warning that it cannot be shown again, and SHALL be kept only in the view that shows it:
 never in the URL, in browser storage, in navigation history state or in logs. A secret returned on creation
 SHALL be shown on the create page until the administrator continues to the client's page.
-The editor SHALL show the client's logo, or the generic application icon, and what it is, and SHALL offer
-a caller holding `write` on the client to change it as its own operation, applied at once: a grid of
-"None" and the built-in logos by title, filtered by a search over their titles and names, and an upload
-of a PNG, JPEG or WebP image.
+The editor SHALL show the client's logo in a card named "App icon", or the generic application icon and
+"No icon", with one line naming where the icon appears, and SHALL offer a caller holding `write` on the
+client to change it as its own operation: beside the icon an upload box taking a PNG, JPEG or WebP image
+chosen or dropped on it, and below a grid of "None" and the logos of the application logo catalogue by title,
+filtered by a search over their titles and names. Picking a catalogue logo SHALL upload it as an image. A
+choice, upload or drop SHALL apply at once and close the choice.
 
 #### Scenario: Settings grouped
 - **WHEN** the client `wiki` is opened
-- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types, in one field the groups claim toggle and format, the "Ask every time" toggle, the "Implicit consent" toggle and the "Require PKCE" toggle, each row labelled beside its controls; Sign-in requirement its five settings; Lifetimes the four lifetimes
+- **THEN** Identity holds the client id, display name and confidentiality; URLs the launch URL, redirect URIs and post-logout redirect URIs; Protocol the grant types, in one field the groups claim toggle and format, the "Ask every time" toggle, the "Implicit consent" toggle and the "Require PKCE" toggle, each row labelled beside its controls; Sign-in requirement "Use the server's" and its five settings, each row labelled beside its controls
 
 #### Scenario: Grant types in one row
 - **WHEN** an administrator holding `write` on the confidential client `wiki` chooses to edit it
@@ -416,7 +423,11 @@ of a PNG, JPEG or WebP image.
 
 #### Scenario: Logo searched and picked
 - **WHEN** an administrator holding `write` on `ha` opens its logo choice, types `home` and picks Home Assistant
-- **THEN** `ha` has the built-in logo `homeassistant` without the rest of the form being saved
+- **THEN** `ha` has an uploaded logo drawn from the catalogue's `homeassistant` without the rest of the form being saved
+
+#### Scenario: Logo dropped
+- **WHEN** an administrator holding `write` on `wiki` opens its logo choice and drops a PNG on the upload box
+- **THEN** the image is uploaded as `wiki`'s logo, as if chosen through the upload button, and the choice closes
 
 #### Scenario: Logo read-only
 - **WHEN** carol, holding `read` but not `write` on `wiki`, opens `wiki`
@@ -445,6 +456,18 @@ of a PNG, JPEG or WebP image.
 #### Scenario: PKCE for a public client
 - **WHEN** an administrator edits the public client `spa`
 - **THEN** "Require PKCE" is shown on and disabled, named as always required for a public client
+
+#### Scenario: Client using the server's requirement
+- **WHEN** the client `wiki`, storing no sign-in requirement of its own, is opened on a server offering the authenticator app and passkeys
+- **THEN** "Use the server's" is on, and the five settings below it show the server's setting faded, Authenticator app and Passkey on
+
+#### Scenario: Own requirement started from the server's
+- **WHEN** an administrator editing `wiki` switches "Use the server's" off, switches Authenticator app off and saves
+- **THEN** the update sends `second_factor_methods` holding exactly `passkey`, and "Use the server's" is not sent
+
+#### Scenario: Back to the server's requirement
+- **WHEN** an administrator editing a client that requires a second factor and refuses the code by mail switches "Use the server's" on and saves
+- **THEN** the update sends `require_second_factor` and `refuse_mail_fallback` false and `second_factor_methods` empty
 
 ### Requirement: Search and object picking
 The app SHALL offer a search over the admin API's search from every view, showing matches while the
@@ -603,7 +626,7 @@ the object's permissions as returned contain `read`, and SHALL be plain text oth
 - **THEN** her chip carries the mark "Awaiting approval"
 
 #### Scenario: Client with a logo
-- **WHEN** the Clients list shows `jellyfin`, which has the built-in logo `jellyfin`, and `wiki`, which has none
+- **WHEN** the Clients list shows `jellyfin`, which has an uploaded logo, and `wiki`, which has none
 - **THEN** `jellyfin`'s chip shows the Jellyfin logo and `wiki`'s the generic application icon
 
 ### Requirement: Object lists
@@ -1010,10 +1033,10 @@ default's rows SHALL carry a column of toggles headed "Clients may override", on
 header row, saved with the section. On a client, a field the default does not let
 clients override SHALL be shown disabled in the inherited look with a lock right of it, SHALL show a kept own value as having
 no effect and, while editing, SHALL offer to clear that value unless it is configured. Uploading and
-removing a logo or background SHALL be offered only while editing, a picked image being shown at once and
-stored only on save, and refused at once when its type or size is one the image rules refuse; each image SHALL be shown as a thumbnail in a box as wide as the text fields, the
+removing a logo or background SHALL be offered only while editing, an image being picked through the upload
+or dropped on its box, shown at once and stored only on save, and refused at once when its type or size is one the image rules refuse; each image SHALL be shown as a thumbnail in a box as wide as the text fields, the
 upload and removal inside it. A configured field SHALL show its value with a lock, marked as set by
-configuration and naming the variable or the settings file, SHALL offer no change, and SHALL never be
+configuration whichever variable or file set it, SHALL offer no change, and SHALL never be
 sent; a configured list of overridable fields SHALL fix the whole "Clients may override" column the same
 way; a section whose fields are all configured SHALL offer no edit. A refusal SHALL be shown at the
 field it names, an image's at that image, with the refusal's message; when a save stops at a refusal,
@@ -1138,16 +1161,16 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **THEN** the section is shown with the default's values in the inherited look
 
 #### Scenario: Configured accent
-- **WHEN** `IDP_SETTING_ACCENT=#0b5cad` is set and an administrator holding `write` on the root folder edits the default's Theming section, changes the wordmark and saves
-- **THEN** the accent shows `#0b5cad` with a lock, marked as set by `IDP_SETTING_ACCENT`, offers no change, and `PATCH /api/theme` is sent with the wordmark alone
+- **WHEN** `IDP_SETTING_ACCENT` is set to `"#0b5cad"`, quotes included, and an administrator holding `write` on the root folder edits the default's Theming section, changes the wordmark and saves
+- **THEN** the accent shows `#0b5cad` with a lock, marked as set by configuration, offers no change, and `PATCH /api/theme` is sent with the wordmark alone
 
 #### Scenario: Lock kept after a save
 - **WHEN** the save of the case above is answered
-- **THEN** the accent still shows `#0b5cad` with the lock, marked as set by `IDP_SETTING_ACCENT`
+- **THEN** the accent still shows `#0b5cad` with the lock, marked as set by configuration
 
 #### Scenario: Configured client heading
 - **WHEN** the settings file sets `clients.crm.heading` and an administrator holding `write` on `crm` edits its Theming section
-- **THEN** the heading shows the configured value marked as set by the settings file, and offers no control to empty it
+- **THEN** the heading shows the configured value marked as set by configuration, and offers no control to empty it
 
 #### Scenario: Configured logo
 - **WHEN** the default's logo is configured and the default's Theming section is edited by an administrator holding `write` on the root folder
@@ -1155,7 +1178,7 @@ SHALL be read-only for a caller without `write` on the theme's object.
 
 #### Scenario: Configured overrides
 - **WHEN** the settings file sets `default.theme_overridable: [heading]` and the default's Theming section is edited
-- **THEN** the "Clients may override" header carries the lock marked as set by the settings file, and no toggle of its column can be changed
+- **THEN** the "Clients may override" header carries the lock marked as set by configuration, and no toggle of its column can be changed
 
 #### Scenario: Preset chosen over an image
 - **WHEN** crm has a background image and an administrator editing crm's Theming section chooses the preset Dots and saves
@@ -1168,6 +1191,14 @@ SHALL be read-only for a caller without `write` on the theme's object.
 #### Scenario: Corners chosen
 - **WHEN** an administrator edits the default's Theming section, chooses the corners Round and saves
 - **THEN** `PATCH /api/theme` is sent with `{"corners": "round"}`
+
+#### Scenario: Image dropped while editing
+- **WHEN** an administrator edits crm's Theming section and drops a PNG on the logo's box
+- **THEN** the PNG is shown as crm's logo at once and stored only when the edit is saved
+
+#### Scenario: No drop outside editing
+- **WHEN** an administrator drops a PNG on the logo's box of crm's Theming section while not editing
+- **THEN** nothing is staged or stored
 
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
@@ -1224,7 +1255,7 @@ the preview SHALL show it in the light or the dark colour scheme, starting in th
 - **THEN** the preview's button is filled with `#f59e0b` with black text, and its built-in logo is drawn in the darker shade the sign-in page uses
 
 #### Scenario: Client band previewed
-- **WHEN** crm, named `Sales CRM` with the built-in logo `odoo`, has its Theming section opened, and the Settings page's Theming tab is opened
+- **WHEN** crm, named `Sales CRM` with an uploaded logo, has its Theming section opened, and the Settings page's Theming tab is opened
 - **THEN** crm's preview begins its card with a band showing that logo and `Sales CRM` above the heading, and the default theme's preview shows no band
 
 #### Scenario: Font previewed
@@ -1249,7 +1280,7 @@ rows, a table SHALL say, for each way of signing in (password; password and auth
 code; password and passkey; password and code by mail, for a user holding no factor that counts; passkey
 alone), whether it gets in where an application adds nothing, following the values being edited.
 Admin app SHALL show "Second factor" as required, on and never editable, or, where configuration set
-`admin_require_second_factor` false, off with a lock pill naming its source, and toggles for its methods
+`admin_require_second_factor` false, off with a lock pill marked as set by configuration, and toggles for its methods
 (`admin_second_factor_methods`, none on meaning the server's), passkeys only with a PIN or biometric
 (`admin_require_user_verification`), refusing a passkey alone (`admin_refuse_passkey_alone`) and
 refusing the mail code (`admin_refuse_mail_fallback`), each shown disabled with the reason where the
@@ -1259,8 +1290,8 @@ under the edited switches compared with those loaded, from `enrolment`, when any
 say that only a setting the caller's own sign-in meets can be saved, naming
 `IDP_SETTING_SECOND_FACTOR_METHODS` and `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` as the way back; the
 same line SHALL stand in Admin app while it is edited. The sign-up booleans SHALL be toggles. A configured field
-SHALL show its value with a lock pill, marked as set by configuration and naming the variable or the
-settings file, in a disabled control, and SHALL never be sent; a section whose fields are all
+SHALL show its value with a lock pill, marked as set by configuration whichever variable or file set it,
+in a disabled control, and SHALL never be sent; a section whose fields are all
 configured SHALL offer no edit. The sign-up folder SHALL be shown as the folder, as none, or as
 deleted, SHALL be picked among the folders on which the caller holds `create`, and SHALL be clearable.
 The Sign-up section SHALL warn when sign-up is effectively on without an existing sign-up folder, and
@@ -1313,8 +1344,8 @@ without `write` on the root folder.
 - **THEN** the folder is shown as deleted and the Sign-up section warns that nobody can sign up
 
 #### Scenario: Configured second factors
-- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and an administrator holding `write` on the root folder opens the Sign-in tab
-- **THEN** only Passkey is on among the second-factor methods, disabled, with a lock pill marked as set by `IDP_SETTING_SECOND_FACTOR_METHODS`
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]` is set and an administrator holding `write` on the root folder opens the Sign-in tab
+- **THEN** only Passkey is on among the second-factor methods, disabled, with a lock pill marked as set by configuration
 
 ### Requirement: Dates in the browser's time zone
 The app SHALL show times and dates in the browser's time zone, times found in an audit event's detail
@@ -1363,7 +1394,7 @@ window, SHALL show the default theme's brand as the profile app's top bar does.
 - **THEN** the admin app's colours are the built-in ones, unchanged
 
 #### Scenario: Configured accent
-- **WHEN** `IDP_SETTING_ACCENT=#0f766e` is set and the admin app is opened
+- **WHEN** `IDP_SETTING_ACCENT` is set to `"#0f766e"`, quotes included, and the admin app is opened
 - **THEN** its primary buttons are filled with `#0f766e` in the light scheme
 
 #### Scenario: Theme logo in the admin top bar
@@ -1447,4 +1478,48 @@ already decided and the list reloaded.
 #### Scenario: Reason shown as text
 - **WHEN** alice's request carries the reason `<b>urgent</b>`
 - **THEN** the page shows `<b>urgent</b>` literally
+
+### Requirement: Application logo catalogue
+The admin app SHALL carry a catalogue of application logos, each with a name and a title, each the mark of
+one application drawn whole and centred on a white disc, loaded only when the Logo card's choice is
+opened. Picking one SHALL draw it as a PNG of 256×256 pixels in the browser and upload it under the client
+logo rules. The repository SHALL hold each logo only in its final form: plain shapes with no script, style,
+event attribute, external reference or embedded content; no build step SHALL change them. A script SHALL
+add a logo once: from a pinned release of Simple Icons, drawn in its brand colour or in black when that
+colour has a contrast below 1.5:1 against white, or from a file the application's project publishes, in
+its own colours; smaller by a recorded factor where the mark would crowd the disc's edge; simplified as it
+is added; and SHALL leave every logo already added unchanged. A mark SHALL be added under any licence its
+source declares that the script knows, except a non-commercial one, and under its owner's own terms only
+where they permit showing it to identify the application. One manifest SHALL record for every logo
+its name, title, origin, exact source file, licence, the URL of its terms when they are the owner's own,
+its author unless the licence is a public-domain dedication, the licence text where the licence requires
+it, its scale when not drawn at full size, and the date it was added; the script SHALL fail without
+writing anything when an entry's licence is non-commercial or unknown or a field its licence requires is
+missing. The admin app's build SHALL carry a credits page for the catalogue listing each logo with its
+title, licence, source and, where its licence requires, its credit, a note of the change made and its
+licence text, and stating that the marks are their owners' trademarks.
+
+#### Scenario: Logo picked from the catalogue
+- **WHEN** an administrator holding `write` on `jellyfin` picks Jellyfin in its Logo card
+- **THEN** a 256×256 PNG of the Jellyfin logo is put to `/api/clients/{jellyfin}/logo`, and the card names the logo an uploaded image
+
+#### Scenario: Catalogue loaded on demand
+- **WHEN** the admin app opens a client without opening its logo choice
+- **THEN** the catalogue's logos are not fetched
+
+#### Scenario: Logo added once
+- **WHEN** the script adds the Simple Icons mark `forgejo`
+- **THEN** `forgejo` is added simplified with its licence `CC-BY-SA-4.0`, its author and the exact source file, and no other logo file changes
+
+#### Scenario: Non-commercial licence refused
+- **WHEN** the manifest names the Simple Icons mark `misskey`, licensed `CC-BY-NC-SA-4.0` in the pinned release
+- **THEN** the script fails naming that mark, and nothing is written
+
+#### Scenario: Author missing
+- **WHEN** a manifest entry under `CC-BY-SA-4.0` has no author
+- **THEN** the script fails naming that entry
+
+#### Scenario: Credits
+- **WHEN** the admin app's catalogue credits are opened
+- **THEN** they list `forgejo` with `CC-BY-SA-4.0`, its author, its source and the change made, and `harbor` as used under its owner's own terms, linking them
 

@@ -197,18 +197,22 @@ Clients:
   every time**, in the same place viewed and edited (saved with the rest under Edit/Save). On, every
   sign-in to the client asks which account to use; see
   [Applications](/docs/users/applications/#asking-which-account).
-- **Sign-in requirement**, a group of the client's settings between Protocol and Lifetimes (edited
-  with the rest under Edit/Save): **Second factor** (Require), **Methods** (Authenticator app,
-  Passkey; none on: the server's), **Passkeys** (Only with PIN or biometric), **Passkey alone**
-  (Refuse) and **Code by mail** (Refuse). Each only tightens the server's setting. A toggle the server
+- **Sign-in requirement**, a group of the client's settings after Protocol (edited
+  with the rest under Edit/Save), one row per setting with its label on the left: **Defaults** (Use
+  the server's), **Second factor** (Require), **Methods** (Authenticator app, Passkey), **Passkeys**
+  (Only with PIN or biometric), **Passkey alone** (Refuse) and **Code by mail** (Refuse). While **Use
+  the server's** is on, the client stores none of them and the rows show the server's setting, faded;
+  switching it off makes them the client's own, starting from the server's, and switching it on again
+  clears them. Each only tightens the server's setting. A toggle the server
   already enforces is shown on and disabled ("Required by the server"); a method or refusal the server
   does not offer is shown off and disabled ("Not offered by the server", "Passkeys do not sign in alone
   on this server"); the reason shows on pointing and is part of the toggle's accessible name. A stored
   method the server no longer offers is marked **No longer counts**. See
   [Applications](/docs/users/applications/#sign-in-requirement).
-- **Logo** card (needs `write` to change): **Change…** opens a searchable grid of "None" and the
-  built-in logos, and **Upload image…** takes a PNG, JPEG or WebP. Each choice applies at once, without
-  Edit/Save; see [Applications](/docs/users/applications/#logo).
+- **App icon** card (needs `write` to change): **Change…** opens, beside the icon, a box for
+  **Upload image…** that also takes a dropped PNG, JPEG or WebP, and below it a searchable grid of "None" and the
+  logo catalogue (a pick is uploaded as an image). Each choice applies at once, without Edit/Save, and
+  closes the choice; see [Applications](/docs/users/applications/#logo).
 
 ## Members and memberships
 

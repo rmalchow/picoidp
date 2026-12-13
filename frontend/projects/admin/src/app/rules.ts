@@ -277,9 +277,3 @@ export function lines(v: string): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
-
-/** A number field: empty is null ("the default"). */
-export function numberOrNull(v: string): number | null {
-  const t = v.trim();
-  return t === '' ? null : Number(t);
-}

@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"gitlab.rand0m.me/share/idp/backend/internal/applogos"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
@@ -30,15 +29,9 @@ const (
 
 var grantTypes = []string{GrantAuthorizationCode, GrantRefreshToken, GrantClientCredentials, GrantDeviceCode}
 
-// Lifetime bounds in seconds (design.md Decision 3). The defaults are applied by oidc.
 const (
-	minAccessTTL, maxAccessTTL     = 60, 3600
-	minOnlineTTL, maxOnlineTTL     = 300, 86400
-	minOfflineIdle, maxOfflineIdle = 3600, 7776000
-	maxOfflineMax                  = 31536000
-	DefaultOfflineIdleTTL          = 2592000
-	maxURIs, MaxURILen             = 20, 512
-	MaxSlug                        = 64
+	maxURIs, MaxURILen = 20, 512
+	MaxSlug            = 64
 )
 
 // Client is an OIDC client. Slug is the protocol's client_id; ID is the object id. Slug and
@@ -64,15 +57,11 @@ type Client struct {
 	ImplicitConsent bool
 	// RequirePKCE: its authorization requests must carry a code challenge; false only for a
 	// confidential client (oidc-conformance design.md Decision 1).
-	RequirePKCE    bool
-	AccessTokenTTL *int
-	OnlineTTL      *int
-	OfflineIdleTTL *int
-	OfflineMaxTTL  *int
-	Logo           string            // "", a built-in logo's name, or LogoUpload + digest
-	Req            ClientRequirement // its sign-in requirement; Methods nil for the server's
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	RequirePKCE bool
+	Logo        string            // "" or LogoUpload + digest; a name an earlier release stored counts as ""
+	Req         ClientRequirement // its sign-in requirement; Methods nil for the server's
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 func (Client) TableName() string { return "use directory loaders: Client" }
@@ -92,13 +81,14 @@ func (c Client) LogoDigest() string {
 	return ""
 }
 
-// LogoName is the client's logo as the admin API and the audit name it: "", a built-in name, or
-// LogoUploadMarker for an upload (the digest stays in the URL; client-logos design.md Decision 10).
+// LogoName is the client's logo as the admin API names it: LogoUploadMarker for an upload (the
+// digest stays in the URL; client-logos design.md Decision 10), else "": a built-in name an earlier
+// release stored counts as no logo (logo-catalogue-frontend design Decision 4).
 func (c Client) LogoName() string {
 	if c.LogoDigest() != "" {
 		return LogoUploadMarker
 	}
-	return c.Logo
+	return ""
 }
 
 // ClientLogo is a client's uploaded logo, re-encoded by NormalizeClientLogo.
@@ -142,11 +132,7 @@ type ClientInput struct {
 	AskEveryTime    *bool
 	ImplicitConsent *bool
 	RequirePKCE     *bool
-	Logo            string // "" or a built-in name; an upload is set after creation
-	AccessTokenTTL  *int
-	OnlineTTL       *int
-	OfflineIdleTTL  *int
-	OfflineMaxTTL   *int
+	Logo            string // must be ""; a logo is uploaded after creation
 	// The sign-in requirement; SecondFactorMethods empty for the server's.
 	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback bool
 	SecondFactorMethods                                                                  []string
@@ -168,11 +154,7 @@ type ClientPatch struct {
 	AskEveryTime    *bool
 	ImplicitConsent *bool
 	RequirePKCE     *bool
-	Logo            *string // "", a built-in name, or LogoUploadMarker (keeps an upload)
-	AccessTokenTTL  Change[int]
-	OnlineTTL       Change[int]
-	OfflineIdleTTL  Change[int]
-	OfflineMaxTTL   Change[int]
+	Logo            *string // "" (removes the logo) or LogoUploadMarker (keeps an upload)
 	// The sign-in requirement.
 	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback *bool
 	SecondFactorMethods                                                                  *[]string
@@ -251,13 +233,6 @@ func validateURIs(field string, vs []string) error {
 	return nil
 }
 
-func validateTTL(field string, v *int, lo, hi int) error {
-	if v != nil && (*v < lo || *v > hi) {
-		return invalid(field, "out of bounds")
-	}
-	return nil
-}
-
 // validateClient checks a client row as it will be stored.
 func validateClient(c *Client) error {
 	if err := ValidateSlug(c.Slug); err != nil {
@@ -292,29 +267,13 @@ func validateClient(c *Client) error {
 	if c.GroupsFormat != "name" && c.GroupsFormat != "path" {
 		return invalid("groups_format", `must be "name" or "path"`)
 	}
-	if err := validateTTL("access_token_ttl", c.AccessTokenTTL, minAccessTTL, maxAccessTTL); err != nil {
-		return err
-	}
-	if err := validateTTL("online_ttl", c.OnlineTTL, minOnlineTTL, maxOnlineTTL); err != nil {
-		return err
-	}
-	if err := validateTTL("offline_idle_ttl", c.OfflineIdleTTL, minOfflineIdle, maxOfflineIdle); err != nil {
-		return err
-	}
-	idle := DefaultOfflineIdleTTL
-	if c.OfflineIdleTTL != nil {
-		idle = *c.OfflineIdleTTL
-	}
-	if err := validateTTL("offline_max_ttl", c.OfflineMaxTTL, idle, maxOfflineMax); err != nil {
-		return err
-	}
 	return nil
 }
 
 // clientSettingsCols are the client-row columns UpdateClient writes; the slug never changes.
 var clientSettingsCols = []string{
 	"redirect_uris", "post_logout_uris", "grant_types", "send_groups",
-	"groups_format", "ask_every_time", "implicit_consent", "require_pkce", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
+	"groups_format", "ask_every_time", "implicit_consent", "require_pkce",
 	"require_second_factor", "second_factor_methods", "require_user_verification", "refuse_passkey_alone",
 	"refuse_mail_fallback",
 }
@@ -348,8 +307,7 @@ func clientAttrs(c *Client) map[string]any {
 		"redirect_uris": c.RedirectURIs, "post_logout_uris": c.PostLogoutURIs, "grant_types": c.GrantTypes,
 		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
 		"ask_every_time": c.AskEveryTime, "implicit_consent": c.ImplicitConsent, "require_pkce": c.RequirePKCE,
-		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
-		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
+		"folder_id":             c.FolderID,
 		"logo":                  c.LogoName(),
 		"require_second_factor": c.Req.RequireSecondFactor, "second_factor_methods": orEmpty(c.Req.Methods),
 		"require_user_verification": c.Req.RequireUV, "refuse_passkey_alone": c.Req.RefusePasskeyAlone,
@@ -383,8 +341,7 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 		AskEveryTime:    in.AskEveryTime != nil && *in.AskEveryTime,
 		ImplicitConsent: in.ImplicitConsent != nil && *in.ImplicitConsent,
 		RequirePKCE:     in.RequirePKCE == nil || *in.RequirePKCE,
-		AccessTokenTTL:  in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
-		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL, Logo: in.Logo,
+		Logo:            in.Logo,
 		Req: ClientRequirement{
 			RequireSecondFactor: in.RequireSecondFactor, RequireUV: in.RequireUserVerification,
 			RefusePasskeyAlone: in.RefusePasskeyAlone, RefuseMailFallback: in.RefuseMailFallback,
@@ -393,8 +350,8 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 	if err := validateClient(&c); err != nil {
 		return Client{}, "", err
 	}
-	if c.Logo != "" && !applogos.Has(c.Logo) {
-		return Client{}, "", invalid("logo", "is not a built-in logo")
+	if c.Logo != "" {
+		return Client{}, "", invalid("logo", "upload an image with PUT /api/clients/{id}/logo")
 	}
 	var secret string
 	if c.Confidential {
@@ -464,15 +421,6 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 				*dst = orEmpty(*v)
 			}
 		}
-		setTTL := func(name string, dst **int, v Change[int]) {
-			if !v.Set {
-				return
-			}
-			if (v.Value == nil) != (*dst == nil) || (v.Value != nil && *v.Value != **dst) {
-				changes[name] = [2]any{*dst, v.Value}
-				*dst = v.Value
-			}
-		}
 		setChange(changes, "name", &c.Name, p.Name)
 		setList("redirect_uris", &c.RedirectURIs, p.RedirectURIs)
 		setList("post_logout_uris", &c.PostLogoutURIs, p.PostLogoutURIs)
@@ -486,10 +434,6 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		setChange(changes, "ask_every_time", &c.AskEveryTime, p.AskEveryTime)
 		setChange(changes, "implicit_consent", &c.ImplicitConsent, p.ImplicitConsent)
 		setChange(changes, "require_pkce", &c.RequirePKCE, p.RequirePKCE)
-		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
-		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
-		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
-		setTTL("offline_max_ttl", &c.OfflineMaxTTL, p.OfflineMaxTTL)
 		setChange(changes, "require_second_factor", &c.Req.RequireSecondFactor, p.RequireSecondFactor)
 		setChange(changes, "require_user_verification", &c.Req.RequireUV, p.RequireUserVerification)
 		setChange(changes, "refuse_passkey_alone", &c.Req.RefusePasskeyAlone, p.RefusePasskeyAlone)
@@ -524,8 +468,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		}
 		if err := tx.Model(&clientRow{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&clientRow{
 			RedirectURIs: c.RedirectURIs, PostLogoutURIs: c.PostLogoutURIs, GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
-			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, RequirePKCE: c.RequirePKCE, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
-			OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
+			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, RequirePKCE: c.RequirePKCE,
 			RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
 			RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,
 			RefuseMailFallback: c.Req.RefuseMailFallback,
@@ -542,8 +485,9 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 	return c, nil
 }
 
-// changeLogo sets c.Logo to v ("" or a built-in name), deleting an uploaded logo it replaces and
-// recording the change. LogoUploadMarker keeps an upload and is invalid without one.
+// changeLogo removes the client's logo for v "", deleting an uploaded one and recording the change.
+// LogoUploadMarker keeps an upload and is invalid without one; any other value is invalid
+// (logo-catalogue-frontend design Decision 1).
 func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[string][2]any) error {
 	switch {
 	case v == LogoUploadMarker:
@@ -551,8 +495,8 @@ func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[strin
 			return invalid("logo", "the client has no uploaded logo; upload an image with PUT /api/clients/{id}/logo")
 		}
 		return nil
-	case v != "" && !applogos.Has(v):
-		return invalid("logo", "is not a built-in logo")
+	case v != "":
+		return invalid("logo", "is empty or upload; upload an image with PUT /api/clients/{id}/logo")
 	case v == c.Logo:
 		return nil
 	}
@@ -568,8 +512,8 @@ func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[strin
 	return nil
 }
 
-// oldLogo is the client's logo as the audit names it: "", a built-in name, or an upload by its
-// content type and byte size.
+// oldLogo is the client's logo as the audit names it: "" (or a name an earlier release stored), or
+// an upload by its content type and byte size.
 func (s *Service) oldLogo(tx *gorm.DB, c *Client) (any, error) {
 	if c.LogoDigest() == "" {
 		return c.Logo, nil
@@ -584,7 +528,7 @@ func (s *Service) oldLogo(tx *gorm.DB, c *Client) (any, error) {
 	return map[string]any{"content_type": l.ContentType, "bytes": len(l.Data)}, nil
 }
 
-// SetClientLogoImage replaces the client's logo, built-in or uploaded, with img, which
+// SetClientLogoImage replaces the client's logo with img, which
 // NormalizeClientLogo produced, and returns the client.
 func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.UUID, img ThemeImage) (Client, error) {
 	var c Client
@@ -619,9 +563,18 @@ func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.U
 	return c, nil
 }
 
-// ClientLogo returns the client's uploaded logo; ErrNotFound when the client has none (no logo, a
-// built-in one) or does not exist.
+// ClientLogo returns the client's uploaded logo; ErrNotFound when the client has none or does not
+// exist.
 func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, error) {
+	return s.clientLogo(ctx, id, "client_logos.*")
+}
+
+// ClientLogoHead is ClientLogo without the image's bytes: what a revalidation needs.
+func (s *Service) ClientLogoHead(ctx context.Context, id uuid.UUID) (ClientLogo, error) {
+	return s.clientLogo(ctx, id, "client_logos.client_id, client_logos.content_type, client_logos.digest, client_logos.updated_at")
+}
+
+func (s *Service) clientLogo(ctx context.Context, id uuid.UUID, cols string) (ClientLogo, error) {
 	var row struct {
 		ClientLogo
 		Logo string `gorm:"column:logo"`
@@ -630,7 +583,7 @@ func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, err
 		return ClientLogo{}, ErrNotFound
 	}
 	err := s.db.WithContext(ctx).Table("client_logos").
-		Select("client_logos.*, o.logo AS logo").
+		Select(cols+", o.logo AS logo").
 		Joins("JOIN directory_objects o ON o.id = client_logos.client_id").
 		Where("client_logos.client_id = ?", id).Take(&row).Error
 	if err != nil {

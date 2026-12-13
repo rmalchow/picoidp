@@ -1,6 +1,6 @@
 # Preconfigured settings: the file IDP_SETTINGS_FILE names. Every key is optional; a key left out
 # leaves its field to the administrators. A configured field is authoritative: it wins over what is
-# stored, the admin app shows it locked ("Set by the settings file"), the admin API refuses to
+# stored, the admin app shows it locked ("Set by configuration"), the admin API refuses to
 # change it (409 configured), and nothing about it is audited. The file is read once, at start;
 # change it and restart. Removing a key brings the stored value back.
 #
@@ -8,8 +8,9 @@
 # anchors, aliases, merge keys and tags all stop the start, naming the key and its line.
 # Quote a value starting with "#": in YAML, `accent: #0b5cad` is `accent:` followed by a comment.
 #
-# The default's scalar fields can also be set by IDP_SETTING_<FIELD> variables (IDP_SETTING_ACCENT,
-# IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey, IDP_SETTING_THEME_OVERRIDABLE=wordmark,heading, …), which win over this file.
+# Each key of default: can also be set by a variable IDP_SETTING_<KEY>, its value read as YAML just
+# as here (IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey], IDP_SETTING_ACCENT='"#0b5cad"'); a
+# variable wins over this file.
 # See deployment/README.md.
 
 default:

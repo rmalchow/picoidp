@@ -4,12 +4,15 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
+	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/i18n"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
@@ -35,6 +38,8 @@ type adminFlow struct {
 	State    string `json:"s"`
 	Verifier string `json:"v"`
 	Return   string `json:"r"`
+	// Made orders a browser's flows: only the newest earlier one is kept (admin-flow-cookies).
+	Made int64 `json:"m,omitempty"`
 }
 
 var b64 = base64.RawURLEncoding
@@ -104,7 +109,14 @@ func (h *handler) toAdminHost(w http.ResponseWriter, r *http.Request) {
 // adminLogin is GET /admin/login: the authorization-code flow with PKCE against the base host, for
 // the built-in admin client.
 func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
-	f := adminFlow{State: kek.Token(), Verifier: kek.Token(), Return: safeReturnOr(r.URL.Query().Get("return"), adminDefault)}
+	ret := safeReturnOr(r.URL.Query().Get("return"), adminDefault)
+	// Bounded as the sign-in flow's return is, so that a flow cookie stays far below the browser's
+	// 4 KB per cookie (admin-flow-cookies design.md Decision 1).
+	if b, err := json.Marshal(ret); err != nil || len(b) > auth.MaxFlowReturn {
+		ret = adminDefault
+	}
+	f := adminFlow{State: kek.Token(), Verifier: kek.Token(), Return: ret, Made: time.Now().UnixNano()}
+	h.expireAdminFlows(w, r)
 	if r.URL.Query().Get("restart") == "1" {
 		f.State += restartMark
 	}
@@ -120,6 +132,30 @@ func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {
 		"scope": {"openid"}, "state": {f.State}, "code_challenge": {b64.EncodeToString(challenge[:])},
 		"code_challenge_method": {"S256"},
 	}.Encode())
+}
+
+// expireAdminFlows expires the browser's earlier admin flow cookies but the newest one, so that
+// with the flow being started the browser holds two at most (admin-flow-cookies design.md
+// Decision 2): a page that opens /admin/login over and over can no longer fill the Cookie header.
+// Two tabs entering at once still both finish.
+func (h *handler) expireAdminFlows(w http.ResponseWriter, r *http.Request) {
+	keep, newest := "", int64(-1)
+	var names []string
+	for _, c := range r.Cookies() {
+		if !strings.HasPrefix(c.Name, adminFlowPrefix) || slices.Contains(names, c.Name) {
+			continue
+		}
+		names = append(names, c.Name)
+		var f adminFlow
+		if h.keys.Open(adminFlowPurpose, c.Value, &f) == nil && f.Made > newest {
+			keep, newest = c.Name, f.Made
+		}
+	}
+	for _, n := range names {
+		if n != keep {
+			cookie(w, n, "", -1, http.SameSiteLaxMode)
+		}
+	}
 }
 
 // adminCallback is GET /admin/login/callback: the flow's own cookie, its state and the issuer must
@@ -176,7 +212,7 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 // sign-in page for the administration. The browser's other sessions, My profile's included, stay,
 // and so does the idp session cookie.
 func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" && h.oidc != nil {
+	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" {
 		if err := h.oidc.AdminSignOut(r.Context(), c.Value); err != nil {
 			h.fail(w, r, err)
 			return

@@ -317,8 +317,8 @@ server-wide: one set of settings for every application. See [Self sign-up](/docs
 ## Settings fixed by configuration
 
 Your operator can fix every field of the server's setting and of the Admin app section in the idp's
-configuration (for example `IDP_SETTING_SECOND_FACTOR_METHODS=passkey`, or a settings file). Such a
-field shows a lock pill naming where it is set, and cannot be changed in the admin app until the
+configuration (for example `IDP_SETTING_SECOND_FACTOR_METHODS='[passkey]'`, or a settings file). Such a
+field shows a lock pill, "Set by configuration", and cannot be changed in the admin app until the
 operator removes it from the configuration; the value stored in the admin app then applies again.
 Configured values are not recorded in the audit log. An application's own requirement is never set by
 configuration: it is edited in the client editor only. See the

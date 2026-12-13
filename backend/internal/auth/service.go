@@ -106,27 +106,27 @@ type Service struct {
 	// Requirement, set by the web layer, is the effective requirement of the return target ret
 	// (sign-in-requirement design.md Decision 4): an authorization request's client's, with mfa
 	// from acr_values, else the server's setting. The second-factor step offers its methods and
-	// the enrolment step adds what it requires and the user lacks. Unset (tests), the server's
-	// methods count and nothing is required.
-	Requirement func(ctx context.Context, ret string) (directory.Requirement, error)
+	// the enrolment step adds what it requires and the user lacks. pol is the setting in force,
+	// already read by the caller.
+	Requirement func(ctx context.Context, ret string, pol directory.SignInPolicy) (directory.Requirement, error)
 	// App, set by the web layer, is the application of the return target ret (per-app-sign-ins
 	// design.md Decision 5): AppProfile, or the object id of the client an authorization request
-	// names. Every session write takes its application from it. Unset (auth's own tests),
-	// everything is My profile.
+	// names. Every session write takes its application from it.
 	App func(ctx context.Context, ret string) (string, error)
 	// Asks, set by the web layer, reports whether the return target ret is an authorization
 	// request that asks for the account (account-choice design.md Decision 8): the sign-in page
-	// never resumes the remembered sign-in by itself for it. Unset, no target asks.
+	// never resumes the remembered sign-in by itself for it.
 	Asks func(ctx context.Context, ret string) (bool, error)
 	// Chosen, set by the web layer, reports whether the return target ret carries a valid choice
-	// mark for userID (account-choice design.md Decision 4). Unset, none does.
+	// mark for userID (account-choice design.md Decision 4).
 	Chosen func(ret string, userID uuid.UUID) bool
 	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
 	// Decision 5). Unset (nil), nothing is counted.
 	Stats *stats.Counter
 
 	signupMails   signupMails
-	approvalMails approvalMails
+	approvalMails mailGap
+	signInMails   mailGap
 }
 
 // New returns the service and subscribes to dir's UserInactive (disabling a user ends their
@@ -351,12 +351,8 @@ type methods struct {
 // kinds: no code path may create one (sign-in-methods design.md Decision 2).
 var errNoFirstFactor = errors.New("auth: a sign-in without a first factor")
 
-// appOf is the application of the return target ret: the App hook's answer, My profile without
-// one.
+// appOf is the application of the return target ret: the App hook's answer.
 func (s *Service) appOf(ctx context.Context, ret string) (string, error) {
-	if s.App == nil {
-		return AppProfile, nil
-	}
 	return s.App(ctx, ret)
 }
 
@@ -689,16 +685,25 @@ func (s *Service) sessionValid(ctx context.Context, id uuid.UUID, app string) (b
 	return err == nil && u.Active(now), err
 }
 
-// UseSession is SessionValid for a use of the session by its user elsewhere (the admin host): it
-// checks the same rules, and that the session is for the application app, and refreshes
-// last_seen_at at most once a minute, as Session does.
-func (s *Service) UseSession(ctx context.Context, id uuid.UUID, app string) (bool, error) {
-	ok, err := s.sessionValid(ctx, id, app)
-	if err != nil || !ok {
+// UseSession is SessionValid for a use of the session by its user u elsewhere (the admin host),
+// the caller having read u and found it active: it checks that the session is u's, for the
+// application app and alive, and refreshes last_seen_at at most once a minute, as Session does.
+// The write is sent only when the minute has passed (on SQLite any UPDATE takes the writer's
+// lock); its condition keeps two requests at once from writing twice.
+func (s *Service) UseSession(ctx context.Context, id uuid.UUID, app string, u directory.User) (bool, error) {
+	var sess []Session
+	gdb := s.db.WithContext(ctx)
+	if err := gdb.Where("id = ?", id).Limit(1).Find(&sess).Error; err != nil || len(sess) == 0 {
 		return false, err
 	}
 	now := s.ts()
-	return true, s.db.WithContext(ctx).Model(&Session{}).
+	if sess[0].App != app || sess[0].UserID != u.ID || !s.alive(sess[0], now) || !u.Active(now) {
+		return false, nil
+	}
+	if sess[0].LastSeenAt.After(now.Add(-time.Minute)) {
+		return true, nil
+	}
+	return true, gdb.Model(&Session{}).
 		Where("id = ? AND last_seen_at <= ?", id, now.Add(-time.Minute)).Update("last_seen_at", now).Error
 }
 

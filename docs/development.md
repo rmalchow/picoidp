@@ -9,7 +9,7 @@ development/dev up        # start the stack; first start builds the dev image an
 development/dev status    # services, health, and where to reach them
 development/dev logs idp -f
 development/dev db        # a shell on the current development database (sqlite3, psql or mariadb)
-development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it
+development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it; --race: with the race detector
 development/dev check     # backend/scripts/check.sh (gofmt, vet, static build, migration parity, mod tidy)
 development/dev ui-check  # frontend/scripts/check.sh (ng build and ng test of both apps, astro build of the docs), as CI runs it
 development/dev seed      # add the sample directory (below); rerunnable
@@ -110,8 +110,8 @@ follows the floor. The tests use the
 software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` and the old
 `IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables and `IDP_SETTING_SIGN_IN` are gone:
 remove them from an old `development/.env` (a removed `IDP_SETTING_*` with a value stops the start,
-and so do `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN`, naming their
-replacements). Details: `deployment/README.md`.
+and so do `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN`). Their replacements:
+`deployment/README.md`.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
@@ -206,35 +206,6 @@ and the admins' direct members (the bootstrap admin) that password and marks the
 pass the idp's rule for every one of them (not a username or email), or the seed stops before
 writing anything.
 
-### Customers: a large directory
-
-`SEED_MODE=customers development/dev seed` builds a directory for trying the admin app and the
-listings at size, instead of the sample above (run both, in either order, to have both):
-
-- a root folder `Customers` with one folder per customer (`acme-0001`, `globex-0002`, …), each
-  holding the folders `users`, `groups` and `clients`;
-- `SEED_USERS` people (default 20,000) spread over `SEED_CUSTOMERS` customers (default 100), a few
-  big customers and many small ones, at least 5 each; usernames like `anna.schmidt042`, emails
-  `<username>@<customer>.$BASE_DOMAIN`;
-- about one group per five people per customer (`acme-0001-staff`, `acme-0001-engineering`, …,
-  `acme-0001-team-17`): the first holds about 60% of the customer's people, the k-th about 60%/k;
-- one or two clients per customer (`acme-0001-portal`, `acme-0001-crm`) admitting the biggest group
-  and up to two others;
-- per customer a delegated administrator `admin.<customer>` (in its `users` folder) holding
-  `write`, `members` and `credentials` recursively on the customer's folder.
-
-Names and sizes come from a fixed random seed: every run on an empty database builds the same
-directory (the ids aside). It is written in bulk, multi-row inserts in one transaction (about 5 s
-for the defaults on SQLite and PostgreSQL, 2 s on MariaDB), and audited by **one** event, the
-`folder.create` of `Customers`, whose detail counts what was created; the objects have no events of
-their own. It runs **once**: when a root folder `Customers` exists, it does nothing (delete the
-folder's contents, or `development/dev reset`, to build it again).
-
-With `SEED_PASSWORD` every customer user, the delegates included, gets that password and a verified
-email; it is hashed once and the hash shared, since hashing 20,000 times would take minutes.
-`SEED_PASSWORD_<USERNAME>` is refused in this mode. Without it, the users sign in by the code mailed
-to mailpit, as above.
-
 ## Preconfigured settings
 
 Theme, sign-in and sign-up settings can be fixed by configuration (deployment/README.md,
@@ -244,12 +215,12 @@ by default (nothing configured): `IDP_SETTINGS_FILE`, `IDP_SETTING_SECOND_FACTOR
 
 ```sh
 IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml   # the repository is mounted at /app
-IDP_SETTING_SECOND_FACTOR_METHODS=passkey
+IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]   # YAML, as in the settings file
 ```
 
 and run `development/dev up`, which recreates the idp service. The start log shows a line
 `settings configured` with the configured fields per scope, and a warning per client id or folder
-path that names nothing. On `/admin/settings` the configured rows show a lock and their source; the
+path that names nothing. On `/admin/settings` the configured rows show a lock and "Set by configuration"; the
 admin API answers 409 `configured` to a change. Uncomment the example's `clients:` block (it uses the
 seed's `crm`) to see a client's configured fields; copy the file elsewhere under the repository to
 experiment without touching the example. Other `IDP_SETTING_*` variables (`IDP_SETTING_ACCENT`, …)
@@ -321,14 +292,30 @@ file Traefik still routes, on a self-signed certificate. The issued certificate 
 ## Backend tests
 
 `development/dev test` starts `postgres-test` and `mariadb-test` and runs `backend/scripts/test.sh`
-(`go test -race -count=1 ./...`) in the `tools` container; CI runs the same script against
-`postgres:17-alpine` and `mariadb:11` services.
+(`go test -count=1 ./...`) in the `tools` container. CI runs the same script in three parallel jobs,
+one per database: `backend:test:sqlite`, `backend:test:postgres` (a `postgres:17-alpine` service) and
+`backend:test:mysql` (`mariadb:11`), each with `IDP_TEST_DIALECTS` set to its database. Every job
+runs every package; those without a database take seconds.
+
+- **The race detector runs for releases.** `development/dev test --race` (`test.sh --race`) adds
+  `-race`; CI runs that only in a release tag's pipeline (`backend:race`, before the images are
+  named). It is several times slower, mostly because the pure-Go SQLite runs instrumented too, which
+  is why merge requests and main go without it.
 
 - **Every store test on every database.** `dbtest.Each(t, func(t *testing.T, db *gorm.DB) {…})`
   (`backend/internal/db/dbtest`) runs its function as subtests `sqlite`, `postgres` and `mysql`, so a
   failure reads `TestCreateUser/mysql`. Each gets a fresh, migrated database: a file in `t.TempDir()`,
   or `CREATE DATABASE idp_t_<random>` on the server named by `IDP_TEST_POSTGRES_URL` /
   `IDP_TEST_MYSQL_URL` (MariaDB with `utf8mb4_nopad_bin`), dropped when the test ends.
+  `IDP_TEST_DIALECTS` (a comma list, e.g. `sqlite,postgres`) runs only those subtests.
+- **Migrated once per package.** The migrations run once per test binary and database, not per test:
+  a SQLite test gets a copy of a migrated file, a PostgreSQL test `CREATE DATABASE … TEMPLATE
+  idp_tmpl_<unix time>_<random>`. MariaDB has no template databases and migrates each one (about
+  40 ms). With no hook at the end of a test binary, every run drops the templates of earlier runs
+  that are older than an hour.
+- **Cheap password hashing.** The packages that hash call `auth.UseTestHashCost()` from a
+  `hashcost_test.go` (one pass of Argon2id over 64 KiB instead of two over 19 MiB);
+  `auth.TestHasher` keeps the production cost, and `check.sh` refuses any caller outside a test file.
 - **`IDP_TEST_REQUIRE=postgres,mysql`** (set by `dev test` and CI) turns an unset server URL into a
   failure. A plain `go test ./...` in `backend/` without any of these variables runs every test on
   SQLite and skips the rest, which keeps quick local checks quick.
@@ -352,7 +339,14 @@ the `golang` images; the generator reads `$(go env GOROOT)/LICENSE`, which some 
 Fedora's among them, move elsewhere, and then fails saying so) and commit `go-modules.txt`, or
 `dev check` fails.
 
-Adding a built-in application logo: see `backend/internal/applogos/NOTICE.md`.
+Adding a logo to the admin app's catalogue: see `frontend/projects/admin/src/app/app-logos/NOTICE.md`.
+
+## Releasing a minor version
+
+A minor release N.M.0 starts its migrations from one baseline per dialect: the migrations up to the
+last (N.M-1).x are folded into it, and upgrading to N.M requires (N.M-1).x. Fold them before tagging,
+as `backend/migrations/README.md` ("Folding the migrations at a minor release") describes, and verify
+the fold with `TestBaselineFold` on all three databases.
 
 ## The frontend
 

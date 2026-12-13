@@ -137,12 +137,6 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  wordmark: !!str ACME\n", []string{"line 2: default.wordmark: tags are not supported"}},
 		{"default:\n  wordmark: !secret ACME\n", []string{"default.wordmark: tags are not supported"}},
 		{"default:\n  second_factor_methods:\n", []string{"line 2: default.second_factor_methods: no value", `quote a value starting with "#"`}},
-		{"default:\n  second_factors:\n", []string{"line 2: default.second_factors: replaced by second_factor_required, second_factor_methods and mail_fallback"}},
-		{"default:\n  second_factors: []\n", []string{"line 2: default.second_factors: replaced: set default.second_factor_required: false instead"}},
-		{"default:\n  second_factors: [mail, totp]\n", []string{"default.second_factors: replaced: set default.second_factor_required: true, default.second_factor_methods: [totp] and default.mail_fallback: true instead"}},
-		{"default:\n  second_factors: [mail]\n", []string{"default.second_factors: replaced: set default.second_factor_required: true, default.second_factor_methods: [] and default.mail_fallback: true instead"}},
-		{"default:\n  second_factors: [totp, passkey]\n", []string{"default.second_factors: replaced: set default.second_factor_required: true and default.second_factor_methods: [totp, passkey] instead"}},
-		{"default:\n  passkey_sign_in: true\n", []string{"line 2: default.passkey_sign_in: replaced: set default.passkey_first_factor: true instead"}},
 		{"default:\n  heading: ~\n", []string{"default.heading: no value"}},
 		{"default:\n  accent: #0b5cad\n", []string{"line 2: default.accent: no value", `"#"`}},
 		{"default:\n  allow_signup: yes\n", []string{"line 2: default.allow_signup: must be true or false"}},
@@ -270,10 +264,10 @@ func TestSettingsWithOtherErrors(t *testing.T) {
 
 func TestSettingVariables(t *testing.T) {
 	c, err := loadFile(t, "default:\n  second_factor_methods: []\n  accent: \"#0b5cad\"\n",
-		"IDP_SETTING_SECOND_FACTOR_METHODS=passkey, totp", "IDP_SETTING_ACCENT=", "IDP_SETTING_WORDMARK=ACME",
-		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_FIRST_FACTOR=false",
+		"IDP_SETTING_SECOND_FACTOR_METHODS=[passkey, totp]", "IDP_SETTING_ACCENT=", "IDP_SETTING_Wordmark=ACME",
+		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=\"Line one\\nLine two\"", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_FIRST_FACTOR=false",
 		"IDP_SETTING_SECOND_FACTOR_REQUIRED=false", "IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=true", "IDP_SETTING_MAIL_FALLBACK=true",
-		"IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey",
+		"IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=[passkey]",
 		"IDP_SETTING_ADMIN_REQUIRE_USER_VERIFICATION=true", "IDP_SETTING_ADMIN_REFUSE_PASSKEY_ALONE=true", "IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK=true",
 		"IDP_SETTING_ALLOW_SIGNUP=true", "IDP_SETTING_REQUIRE_APPROVAL=true", "IDP_SETTING_SIGNUP_FOLDER=/signups",
 		"IDP_SETTING_FOO=")
@@ -296,7 +290,7 @@ func TestSettingVariables(t *testing.T) {
 	if d.Settings.Theme.Accent != "#0b5cad" || d.Source["accent"] != "IDP_SETTINGS_FILE" {
 		t.Errorf("empty variable: %+v", d)
 	}
-	if c, err := loadFile(t, "default:\n  second_factor_methods: [totp]\n", "IDP_SETTING_SECOND_FACTOR_METHODS=none"); err != nil ||
+	if c, err := loadFile(t, "default:\n  second_factor_methods: [totp]\n", "IDP_SETTING_SECOND_FACTOR_METHODS=[]"); err != nil ||
 		*c.Settings.Default.Settings.Policy.SecondFactorMethods != "" {
 		t.Errorf("none: %v", err)
 	}
@@ -312,23 +306,20 @@ func TestSettingVariables(t *testing.T) {
 	}{
 		{"IDP_SETTING_PASSKEY_FIRST_FACTOR=TRUE", "IDP_SETTING_PASSKEY_FIRST_FACTOR: must be true or false"},
 		{"IDP_SETTING_MAIL_FALLBACK=1", "IDP_SETTING_MAIL_FALLBACK: must be true or false"},
-		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,sms", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
-		{"IDP_SETTING_SECOND_FACTOR_METHODS=mail", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
-		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
-		{"IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=none", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
-		{"IDP_SETTING_SECOND_FACTORS=none", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=false instead"},
-		{"IDP_SETTING_SECOND_FACTORS=totp,passkey", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=true and IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey instead"},
-		{"IDP_SETTING_SECOND_FACTORS=totp,mail", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=true, IDP_SETTING_SECOND_FACTOR_METHODS=totp and IDP_SETTING_MAIL_FALLBACK=true instead"},
-		{"IDP_SETTING_SECOND_FACTORS=mail", "IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=true, IDP_SETTING_SECOND_FACTOR_METHODS=none and IDP_SETTING_MAIL_FALLBACK=true instead"},
-		{"IDP_SETTING_SECOND_FACTORS=sms", "IDP_SETTING_SECOND_FACTORS: replaced by second_factor_required, second_factor_methods and mail_fallback"},
-		{"IDP_SETTING_PASSKEY_SIGN_IN=true", "IDP_SETTING_PASSKEY_SIGN_IN: replaced: set IDP_SETTING_PASSKEY_FIRST_FACTOR=true instead"},
-		{"IDP_SETTING_PASSKEY_SIGN_IN=1", "IDP_SETTING_PASSKEY_SIGN_IN: replaced by passkey_first_factor"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=[totp, sms]", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=[mail]", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=[totp, totp]", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey", "IDP_SETTING_SECOND_FACTOR_METHODS: must be a list of methods, like [totp, passkey]; [] for none"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=none", "IDP_SETTING_SECOND_FACTOR_METHODS: must be a list of methods"},
+		{"IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=[totp", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: not valid YAML"},
+		{"IDP_SETTING_WORDMARK=[ACME]", "IDP_SETTING_WORDMARK: must be a text"},
+		{"IDP_SETTING_HEADING=*a", "IDP_SETTING_HEADING: "},
 		{"IDP_SETTING_SIGN_IN=passkey", "IDP_SETTING_SIGN_IN: unknown setting"},
 		{"IDP_SETTING_REQUIRE_MFA=true", "IDP_SETTING_REQUIRE_MFA: unknown setting"},
 		{"IDP_SETTING_OVERRIDABLE=allow_signup", "IDP_SETTING_OVERRIDABLE: unknown setting"},
 		{"IDP_SETTING_PASSKEY_KEY=none", "IDP_SETTING_PASSKEY_KEY: unknown setting"},
-		{"IDP_SETTING_second_factors=none", "IDP_SETTING_second_factors: unknown setting"},
-		{"IDP_SETTING_ACCENT=#f59e0", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
+		{"IDP_SETTING_ACCENT=\"#f59e0\"", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
+		{"IDP_SETTING_ACCENT=#f59e0b", `IDP_SETTING_ACCENT: no value; quote a value starting with "#"`},
 		{"IDP_SETTING_FONT=serif", "IDP_SETTING_FONT: must be one of roboto-condensed, noto-sans"},
 		{"IDP_SETTING_LOGO=logo.png", "IDP_SETTING_LOGO: must be an absolute path"},
 		{"IDP_SETTING_SIGNUP_FOLDER=signups", "IDP_SETTING_SIGNUP_FOLDER: must be a folder path"},
@@ -434,4 +425,28 @@ func pngHeader(w, h int) []byte {
 	be(20, h)
 	be(29, int(crc32.ChecksumIEEE(data[12:29])))
 	return data
+}
+
+// The value forms docs/admin/preconfigured-settings.md promises for the variables ("Writing values",
+// "Multi-valued settings").
+func TestSettingVarValueForms(t *testing.T) {
+	c, err := loadFile(t, "", "IDP_SETTING_SECOND_FACTOR_METHODS=- totp\n- passkey", `IDP_SETTING_ACCENT="#0b5cad"`, `IDP_SETTING_WORDMARK=""`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := c.Settings.Default
+	if *d.Settings.Policy.SecondFactorMethods != "totp,passkey" {
+		t.Errorf("block list: %q", *d.Settings.Policy.SecondFactorMethods)
+	}
+	if d.Settings.Theme.Accent != "#0b5cad" {
+		t.Errorf("quoted colour: %q", d.Settings.Theme.Accent)
+	}
+	if d.Source["wordmark"] != "IDP_SETTING_WORDMARK" || d.Settings.Theme.Wordmark != "" {
+		t.Errorf("empty text: %+v", d)
+	}
+	wantIn(t, refused(t, "", "IDP_SETTING_SECOND_FACTOR_METHODS=passkey"), "IDP_SETTING_SECOND_FACTOR_METHODS", "must be a list")
+	wantIn(t, refused(t, "", "IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey"), "must be a list")
+	if _, err := loadFile(t, "", "IDP_SETTING_ACCENT=#0b5cad"); err == nil {
+		t.Error("an unquoted # (a YAML comment) was accepted as a colour")
+	}
 }

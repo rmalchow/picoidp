@@ -8,20 +8,31 @@
 // SQLite always runs (a file in t.TempDir()). PostgreSQL runs when IDP_TEST_POSTGRES_URL is
 // set, MariaDB when IDP_TEST_MYSQL_URL is set: server URLs of a user allowed to create
 // databases. IDP_TEST_REQUIRE=postgres,mysql turns a missing URL into a failure instead of a
-// skip; `development/dev test` and CI set it.
+// skip; `development/dev test` and CI set it. IDP_TEST_DIALECTS (a comma list, e.g. postgres)
+// narrows the run to those dialects; CI runs one job per dialect that way.
+//
+// The migrations run once per test binary and dialect, not per test: SQLite and PostgreSQL copy
+// a migrated template (the file's bytes; CREATE DATABASE … TEMPLATE). MariaDB, which has no
+// template databases, migrates each database; that takes about 40 ms. A PostgreSQL template
+// is named idp_tmpl_<unix time>_<random>; with no hook at the end of a test binary, each run
+// drops the templates older than an hour that earlier runs left behind.
 package dbtest
 
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -54,7 +65,7 @@ var servers = map[string]server{
 // then, unless fn failed or skipped, checks the directory's consistency (Consistent).
 func Each(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 	t.Helper()
-	for _, dialect := range migrations.Dialects {
+	for _, dialect := range dialects(t) {
 		t.Run(dialect, func(t *testing.T) {
 			gdb := fresh(t, dialect)
 			fn(t, gdb)
@@ -66,7 +77,7 @@ func Each(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 // EachEmpty runs fn like Each, but on a database without any migration (the migration tests).
 func EachEmpty(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 	t.Helper()
-	for _, dialect := range migrations.Dialects {
+	for _, dialect := range dialects(t) {
 		t.Run(dialect, func(t *testing.T) {
 			fn(t, empty(t, dialect))
 		})
@@ -77,6 +88,25 @@ func EachEmpty(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 // skips (or fails, per IDP_TEST_REQUIRE) when the dialect's server is not configured.
 func fresh(t *testing.T, dialect string) *gorm.DB {
 	t.Helper()
+	switch dialect {
+	case "sqlite":
+		b, err := sqliteTemplate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(t.TempDir(), "test.db")
+		if err := os.WriteFile(file, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return opened(t, "sqlite:"+file)
+	case "postgres":
+		base := serverURL(t, dialect)
+		name, err := postgresTemplate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return create(t, dialect, base, "CREATE DATABASE %s TEMPLATE "+name)
+	}
 	gdb := empty(t, dialect)
 	if err := db.Migrate(context.Background(), gdb); err != nil {
 		t.Fatal(err)
@@ -84,39 +114,169 @@ func fresh(t *testing.T, dialect string) *gorm.DB {
 	return gdb
 }
 
+// dialects are the dialects Each and EachEmpty run: all, or those IDP_TEST_DIALECTS names.
+func dialects(t *testing.T) []string {
+	t.Helper()
+	v := os.Getenv("IDP_TEST_DIALECTS")
+	if v == "" {
+		return migrations.Dialects
+	}
+	var out []string
+	for d := range strings.SplitSeq(v, ",") {
+		if d = strings.TrimSpace(d); !slices.Contains(migrations.Dialects, d) {
+			t.Fatalf("IDP_TEST_DIALECTS: unknown dialect %q (sqlite, postgres, mysql)", d)
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// sqliteTemplate is a migrated SQLite database's bytes, written per test so each has its own file.
+var sqliteTemplate = sync.OnceValues(migratedSQLite)
+
+// migratedSQLite migrates a file, checkpoints its write-ahead log into it, closes it and returns
+// its bytes.
+func migratedSQLite() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "idp-dbtest-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "template.db")
+	gdb, err := openRaw("sqlite:" + file)
+	if err != nil {
+		return nil, err
+	}
+	err = db.Migrate(context.Background(), gdb)
+	if err == nil {
+		err = gdb.Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error
+	}
+	if cerr := closeRaw(gdb); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sqlite template: %w", err)
+	}
+	if fi, err := os.Stat(file + "-wal"); err == nil && fi.Size() > 0 {
+		return nil, errors.New("sqlite template: the write-ahead log was not checkpointed")
+	}
+	return os.ReadFile(file)
+}
+
+// postgresTemplate is the name of a migrated PostgreSQL database that per-test databases copy.
+var postgresTemplate = sync.OnceValues(func() (string, error) {
+	return migratedPostgres(os.Getenv(servers["postgres"].env))
+})
+
+// migratedPostgres drops the templates of earlier runs older than an hour, creates and migrates
+// this binary's, and closes every connection to it (CREATE DATABASE … TEMPLATE refuses a
+// template in use).
+func migratedPostgres(base string) (string, error) {
+	admin, err := openRaw(base)
+	if err != nil {
+		return "", err
+	}
+	defer closeRaw(admin)
+	var names []string
+	if err := admin.Raw("SELECT datname FROM pg_database WHERE datname LIKE 'idp_tmpl_%'").Scan(&names).Error; err != nil {
+		return "", err
+	}
+	for _, n := range names {
+		at, _, _ := strings.Cut(strings.TrimPrefix(n, "idp_tmpl_"), "_")
+		if sec, err := strconv.ParseInt(at, 10, 64); err == nil && time.Since(time.Unix(sec, 0)) > time.Hour {
+			_ = admin.Exec(fmt.Sprintf(servers["postgres"].drop, n)).Error
+		}
+	}
+	name := fmt.Sprintf("idp_tmpl_%d_%s", time.Now().Unix(), strings.ToLower(rand.Text()[:8]))
+	if err := admin.Exec("CREATE DATABASE " + name).Error; err != nil {
+		return "", err
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", err
+	}
+	u.Path = "/" + name
+	gdb, err := openRaw(u.String())
+	if err != nil {
+		return "", err
+	}
+	err = db.Migrate(context.Background(), gdb)
+	if cerr := closeRaw(gdb); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", fmt.Errorf("postgres template: %w", err)
+	}
+	return name, nil
+}
+
+func openRaw(raw string) (*gorm.DB, error) {
+	target, err := db.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	return db.Open(target, slog.New(slog.DiscardHandler))
+}
+
+func closeRaw(gdb *gorm.DB) error {
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.Close()
+}
+
+// serverURL is the dialect's server URL; it skips the test (or fails it, per IDP_TEST_REQUIRE)
+// when the server is not configured.
+func serverURL(t *testing.T, dialect string) string {
+	t.Helper()
+	srv := servers[dialect]
+	base := os.Getenv(srv.env)
+	if base == "" {
+		if slices.Contains(strings.Split(os.Getenv("IDP_TEST_REQUIRE"), ","), dialect) {
+			t.Fatalf("%s is not set, but IDP_TEST_REQUIRE requires %s", srv.env, dialect)
+		}
+		t.Skipf("%s not set", srv.env)
+	}
+	return base
+}
+
 // empty returns a fresh database of one dialect without any migration, removed when the test
 // ends; skipped (or failed) as fresh.
 func empty(t *testing.T, dialect string) *gorm.DB {
 	t.Helper()
-	log := slog.New(slog.DiscardHandler)
-	var raw string
 	if dialect == "sqlite" {
-		raw = "sqlite:" + filepath.Join(t.TempDir(), "test.db")
-	} else {
-		srv := servers[dialect]
-		base := os.Getenv(srv.env)
-		if base == "" {
-			if slices.Contains(strings.Split(os.Getenv("IDP_TEST_REQUIRE"), ","), dialect) {
-				t.Fatalf("%s is not set, but IDP_TEST_REQUIRE requires %s", srv.env, dialect)
-			}
-			t.Skipf("%s not set", srv.env)
-		}
-		admin := open(t, base, log)
-		name := "idp_t_" + strings.ToLower(rand.Text()[:12])
-		exec(t, admin, fmt.Sprintf(srv.create, name))
-		// Registered before the test's own pool is closed (cleanups run last-in, first-out).
-		t.Cleanup(func() {
-			exec(t, admin, fmt.Sprintf(srv.drop, name))
-			closeDB(t, admin)
-		})
-		u, err := url.Parse(base)
-		if err != nil {
-			t.Fatalf("%s: not a valid URL", srv.env)
-		}
-		u.Path = "/" + name
-		raw = u.String()
+		return opened(t, "sqlite:"+filepath.Join(t.TempDir(), "test.db"))
 	}
-	gdb := open(t, raw, log)
+	srv := servers[dialect]
+	return create(t, dialect, serverURL(t, dialect), srv.create)
+}
+
+// create makes a database on the dialect's server with the CREATE statement stmt (%s = name),
+// dropped when the test ends, and opens it.
+func create(t *testing.T, dialect, base, stmt string) *gorm.DB {
+	t.Helper()
+	srv := servers[dialect]
+	admin := open(t, base, slog.New(slog.DiscardHandler))
+	name := "idp_t_" + strings.ToLower(rand.Text()[:12])
+	exec(t, admin, fmt.Sprintf(stmt, name))
+	// Registered before the test's own pool is closed (cleanups run last-in, first-out).
+	t.Cleanup(func() {
+		exec(t, admin, fmt.Sprintf(srv.drop, name))
+		closeDB(t, admin)
+	})
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatalf("%s: not a valid URL", srv.env)
+	}
+	u.Path = "/" + name
+	return opened(t, u.String())
+}
+
+// opened opens raw for the test, closed when it ends.
+func opened(t *testing.T, raw string) *gorm.DB {
+	t.Helper()
+	gdb := open(t, raw, slog.New(slog.DiscardHandler))
 	t.Cleanup(func() { closeDB(t, gdb) })
 	return gdb
 }

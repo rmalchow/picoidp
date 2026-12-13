@@ -212,7 +212,7 @@ func (h *handler) returnClient(ctx context.Context, ret string) (c directory.Cli
 		return c, q, err == nil, err
 	}
 	id, isDevice := deviceTargetID(ret)
-	if !isDevice || h.oidc == nil {
+	if !isDevice {
 		return c, nil, false, nil
 	}
 	c, ok, err = h.oidc.DeviceClient(ctx, id)

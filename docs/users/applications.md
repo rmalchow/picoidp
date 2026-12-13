@@ -1,6 +1,6 @@
 ---
 title: "Applications (clients)"
-description: "Registering applications: public and confidential clients, redirect URIs, grant types, the groups claim, lifetimes and who may sign in."
+description: "Registering applications: public and confidential clients, redirect URIs, grant types, the groups claim, token lifetimes and who may sign in."
 order: 5
 ---
 
@@ -47,8 +47,7 @@ id and moving the configuration over.
 
 ## Settings on the Attributes tab
 
-The settings are grouped under **Identity**, **URLs**, **Protocol**, **Sign-in requirement** and
-**Lifetimes**.
+The settings are grouped under **Identity**, **URLs**, **Protocol** and **Sign-in requirement**.
 
 ### URLs
 
@@ -241,14 +240,13 @@ the client now asks. The API answer of a client carries the server's part read-o
 
 ### Lifetimes
 
-All four are in seconds; leave empty for the default.
+The same for every client:
 
-| Setting | Default | Allowed | Meaning |
-|---|---|---|---|
-| Access token | 300 (5 min) | 60 – 3600 | How long an access token and ID token stay valid. |
-| Online session | 28800 (8 h) | 300 – 86400 | How long a refresh token works when the app did **not** ask for `offline_access`. It also ends when the user's idp session ends (sign-out, idle timeout). |
-| Offline idle | 2592000 (30 d) | 3600 – 7776000 | With `offline_access`: a refresh token unused for this long expires. |
-| Offline maximum | 7776000 (90 d) | offline idle – 31536000 | With `offline_access`: the hard limit after the first sign-in, however often it is refreshed. |
+| What | Lifetime |
+|---|---|
+| Access token and ID token | 5 minutes |
+| Refresh token when the app did **not** ask for `offline_access` | 8 hours from the sign-in; it also ends when the user's idp session ends (sign-out, idle timeout) |
+| Refresh token with `offline_access` | expires when unused for 30 days, and at most 90 days after the first sign-in, however often it is refreshed |
 
 A refresh token is single-use: every refresh returns a new one. If an old one is presented again,
 the idp assumes it was stolen and revokes the whole sign-in.
@@ -312,20 +310,24 @@ secrets.
 
 ## Logo
 
-A client has **no logo**, one of the **built-in logos**, or an **uploaded image**. It is set in the
-**Logo** card on the Attributes tab (needs `write` on the client; with `read` you see it): **Change…**
-opens a grid of "None" and the built-in logos, filtered as you type (`home` finds Home Assistant),
-and **Upload image…**. Every choice applies at once and is recorded in the audit log as a change of
-the client's `logo`.
+A client's logo is its app icon: My apps, the sign-in pages beside the client's name and the admin
+Overview show it. It is set in the **App icon** card on the Attributes
+tab (needs `write` on the client; with `read` you see it): **Change…** opens an upload box beside the icon
+(**Upload image…**, or drop an image on it) and a grid of "None" and the logo catalogue, filtered as
+you type (`home` finds Home Assistant). Every choice applies at once, closes the choice, and is recorded in the audit log as a change of the client's `logo`.
 
-- **Built-in**: the marks of some 250 common self-hosted applications (Jellyfin, Nextcloud, Grafana,
-  Home Assistant, Immich, …), each on a white disc. Most come from
+- **From the catalogue**: the marks of some 250 common self-hosted applications (Jellyfin, Nextcloud,
+  Grafana, Home Assistant, Immich, …), each on a white disc. Picking one uploads it as a 256 × 256
+  image. Most come from
   [Simple Icons](https://simpleicons.org), a few from the projects' own files; the marks are trademarks
-  of their owners. Each logo's source and licence is listed on the idp's **Attributions** page
-  (`/attributions`, linked from the footer of the admin app and of My profile).
+  of their owners. Each logo's source and licence is listed on the catalogue's credits page, linked
+  under the grid and from the idp's **Attributions** page.
 - **Upload**: PNG, JPEG or WebP, at most 2 MiB; scaled down to fit 256 × 256. Use a square icon: the
   logo is shown in a circle, and a wide image is cut to its middle. SVG is not accepted.
 - **None**: a generic application icon (a plug on a grey disc) is shown instead.
+
+Up to 0.7, a catalogue logo was stored by its name. Since 0.8 such a client shows the generic icon
+until its logo is picked again.
 
 The logo is shown in **My apps**, on the admin Overview's **My applications**, and beside the client's
 name wherever the admin app names it (lists, search, who may sign in, the audit log, the client page's

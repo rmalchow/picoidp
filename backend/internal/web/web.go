@@ -148,7 +148,7 @@ type Deps struct {
 	Auth           *auth.Service
 	Dir            *directory.Service
 	Access         *access.Service
-	OIDC           *oidc.Service  // nil: no /oauth2/authorize, /oauth2/logout or /api/me/applications
+	OIDC           *oidc.Service  // required
 	TrustedProxies []netip.Prefix // IDP_TRUSTED_PROXIES
 	Log            *slog.Logger
 	BaseURL        string       // IDP_BASE_URL, the issuer
@@ -222,12 +222,10 @@ func Mount(d Deps) Mounts {
 	}
 	h.profileBuilt, h.adminBuilt = profile != nil, admin != nil
 	if d.Auth != nil {
-		d.Auth.Requirement = h.requirementOf
+		d.Auth.Requirement = h.requirementFor
 		d.Auth.App = h.appOf
-		if d.OIDC != nil {
-			d.Auth.Asks = d.OIDC.Asks
-			d.Auth.Chosen = d.OIDC.Chosen
-		}
+		d.Auth.Asks = d.OIDC.Asks
+		d.Auth.Chosen = d.OIDC.Chosen
 	}
 	site := d.Docs
 	if site == nil {
@@ -268,25 +266,21 @@ func Mount(d Deps) Mounts {
 			"POST /login/resume":        h.resume,
 			"POST /login/continue":      h.continueAs,
 			"POST /login/forget":        h.forget,
-		}
-		if h.oidc != nil {
-			routes["GET /oauth2/authorize"] = h.authorize
-			routes["GET /oauth2/logout"] = h.rpLogout
-			routes["POST /oauth2/logout"] = h.rpLogout
-			routes["POST /oauth2/consent"] = h.consent
-			routes["GET /device"] = h.deviceForm
-			routes["POST /device"] = h.device
-			routes["GET /device/confirm"] = h.deviceConfirmForm
-			routes["POST /device/confirm"] = h.deviceConfirm
+			"GET /oauth2/authorize":     h.authorize,
+			"GET /oauth2/logout":        h.rpLogout,
+			"POST /oauth2/logout":       h.rpLogout,
+			"POST /oauth2/consent":      h.consent,
+			"GET /device":               h.deviceForm,
+			"POST /device":              h.device,
+			"GET /device/confirm":       h.deviceConfirmForm,
+			"POST /device/confirm":      h.deviceConfirm,
 		}
 		for pattern, fn := range routes {
 			mux.Handle(pattern, cop.Handler(h.page(fn)))
 		}
-		if h.oidc != nil {
-			// Cross-site by design (OIDC Core 3.1.2.1): outside CrossOriginProtection, it only
-			// redirects to the GET (oidc-conformance design.md Decision 3).
-			mux.Handle("POST /oauth2/authorize", h.page(h.authorizePost))
-		}
+		// Cross-site by design (OIDC Core 3.1.2.1): outside CrossOriginProtection, it only
+		// redirects to the GET (oidc-conformance design.md Decision 3).
+		mux.Handle("POST /oauth2/authorize", h.page(h.authorizePost))
 		h.mountAPI(mux)
 		mux.Handle("GET /profile/{path...}", spa.Handler("profile", profile, h.gate))
 		// The documentation, public, on the base host only (docs-site design.md Decision 7).
@@ -325,15 +319,14 @@ func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.Re
 func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	var apps []appList
 	if !adminHost && h.profileBuilt {
-		apps = append(apps, appList{"profile", "/profile/3rdpartylicenses.txt"})
+		apps = append(apps, appList{Name: "profile", URL: "/profile/3rdpartylicenses.txt"})
 	}
 	if (adminHost || h.adminURL == "") && h.adminBuilt {
-		apps = append(apps, appList{"admin", "/admin/3rdpartylicenses.txt"})
+		apps = append(apps, appList{Name: "admin", URL: "/admin/3rdpartylicenses.txt", LogoCredits: "/admin/app-logo-credits.html"})
 	}
 	h.mountAttributions(mux, apps)
 	mux.HandleFunc("GET /avatars/{id}", h.avatar)
 	mux.HandleFunc("GET /client-logos/{id}", h.clientLogo)
-	mux.HandleFunc("GET /static/app-logos/{file}", h.appLogo)
 	// A wildcard fills a whole segment: /theme/{key}.css is no pattern, {name} is taken apart.
 	mux.HandleFunc("GET /theme/{name}", h.themeStylesheet)
 	mux.HandleFunc("GET /theme/{key}/logo", h.themeImage("logo"))
@@ -451,13 +444,7 @@ func (h *handler) lookup(r *http.Request, app string) (*state, error) {
 // in it (per-app-sign-ins design.md Decision 9). It reports whether the browser of cookie still
 // holds a valid session, so that the caller clears the cookie only when it holds none.
 func (h *handler) signOut(r *http.Request, userID, sessionID uuid.UUID, cookie string) (bool, error) {
-	var err error
-	if h.oidc != nil {
-		err = h.oidc.EndSession(r.Context(), userID, sessionID)
-	} else {
-		err = h.auth.EndSession(r.Context(), userID, sessionID)
-	}
-	if err != nil {
+	if err := h.oidc.EndSession(r.Context(), userID, sessionID); err != nil {
 		return false, err
 	}
 	return h.auth.BrowserHasSession(r.Context(), cookie)

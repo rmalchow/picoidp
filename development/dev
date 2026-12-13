@@ -96,13 +96,14 @@ usage: development/dev <command>
   status                services, health, and where to reach them
   logs <service> [-f]   a service's logs
   db [args]             a shell on the current development database (sqlite3, psql or mariadb)
-  test [go test args]   the test suite on all three databases, as CI runs it
-                        (starts its own postgres-test and mariadb-test)
+  test [--race] [go test args]
+                        the test suite on all three databases, as CI runs it (starts its own
+                        postgres-test and mariadb-test); --race adds the race detector, as the
+                        release pipeline does (several times slower)
   check                 the structural checks, as CI runs them
   ui-check              frontend build and unit tests, documentation build (frontend/scripts/check.sh),
                         as CI runs them
   seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
-                        (SEED_MODE=customers: 100 customers, 20,000 users, once)
 USAGE
 }
 
@@ -197,10 +198,10 @@ ui-check)
 seed)
 	prepare
 	# backend/scripts/seed: the database must be migrated and bootstrapped (dev up once).
-	# SEED_MODE, SEED_CUSTOMERS, SEED_USERS and SEED_PASSWORD are passed on from the caller's
-	# environment when set; SEED_PASSWORD takes the idp's pepper along (docs/development.md).
+	# SEED_PASSWORD is passed on from the caller's environment when set, and takes the idp's
+	# pepper along (docs/development.md).
 	set --
-	for v in SEED_MODE SEED_CUSTOMERS SEED_USERS SEED_PASSWORD; do
+	for v in SEED_PASSWORD; do
 		if eval "[ -n \"\${$v:-}\" ]"; then
 			export "$v"
 			set -- "$@" -e "$v"

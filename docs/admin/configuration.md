@@ -32,7 +32,7 @@ order: 3
 
 | Variable | Default | Required | Meaning |
 |---|---|---|---|
-| `IDP_BASE_URL` | none | **yes** | The issuer and the base of every absolute URL, e.g. `https://idp.example.com`. Scheme and host (optional port) only: no path, query, fragment, user info or trailing slash. `https`, except `http` for `localhost` or a loopback address. Formerly `IDP_PUBLIC_URL`: with only the old name set, the start stops and says it was renamed. |
+| `IDP_BASE_URL` | none | **yes** | The issuer and the base of every absolute URL, e.g. `https://idp.example.com`. Scheme and host (optional port) only: no path, query, fragment, user info or trailing slash. `https`, except `http` for `localhost` or a loopback address. Formerly `IDP_PUBLIC_URL`: rename it. |
 | `IDP_ADMIN_URL` | none | no | A separate host for the admin app and admin API, e.g. `https://admin.idp.example.com`. Same rules as `IDP_BASE_URL`; its host name must differ from the base URL's (a different port is not enough, since cookies are not isolated by port). Unset: the admin app lives at `<base>/admin/`. |
 | `IDP_DATABASE_URL` | none | **yes** | `sqlite:/path/to/idp.db`, `postgres://user:pass@host:5432/db?sslmode=require` (or `postgresql://`), or `mysql://user:pass@host:3306/db` (MariaDB 10.11+). `sqlite:` takes no query parameters and no in-memory database; a PostgreSQL URL takes no time zone parameter (`TimeZone`), as idp works in UTC; a `mysql://` URL sets no character set or collation variable (`character_set_*`, `collation_*`), as idp uses `utf8mb4`. **Secret** when it carries a password. |
 | `IDP_LISTEN_ADDR` | `:8080` | no | The main HTTP listener (everything but metrics), `host:port` or `:port`. The image's healthcheck probes `127.0.0.1:8080`. |
@@ -153,20 +153,20 @@ reached.
 > you cannot lock yourself out from the page. If administrators are locked out anyway (for example by
 > a configured value, or because they lost their factors), set
 > `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` (plus `IDP_SETTING_SECOND_FACTOR_METHODS` /
-> `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` where the methods are the problem), restart, repair the
+> `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` set to methods they hold, such as `[totp]`, where the methods are the problem), restart, repair the
 > setting in the admin app, remove the variables and restart again; see
 > [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
 
 **Upgrading:** `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN` (settings file:
-`default.second_factors`, `default.passkey_sign_in`) are gone. With a value they stop the start, and
-the message spells out the replacement of the value given:
+`default.second_factors`, `default.passkey_sign_in`) are gone. With a value they stop the start as
+unknown settings; what to set instead:
 
 | Former | Set instead |
 |---|---|
 | `IDP_SETTING_SECOND_FACTORS=none` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` |
-| `IDP_SETTING_SECOND_FACTORS=totp,passkey` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` |
-| `IDP_SETTING_SECOND_FACTORS=totp,mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp` and `IDP_SETTING_MAIL_FALLBACK=true` |
-| `IDP_SETTING_SECOND_FACTORS=mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=none` and `IDP_SETTING_MAIL_FALLBACK=true` |
+| `IDP_SETTING_SECOND_FACTORS=totp,passkey` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and `IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]` |
+| `IDP_SETTING_SECOND_FACTORS=totp,mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=[totp]` and `IDP_SETTING_MAIL_FALLBACK=true` |
+| `IDP_SETTING_SECOND_FACTORS=mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=[]` and `IDP_SETTING_MAIL_FALLBACK=true` |
 | `IDP_SETTING_PASSKEY_SIGN_IN=x` | `IDP_SETTING_PASSKEY_FIRST_FACTOR=x` |
 
 A setting **stored** in the admin app is carried over by the upgrade's migration, nothing to do: an
@@ -207,21 +207,7 @@ Details: [Mail](/docs/admin/mail/).
 | Variable | Default | Meaning |
 |---|---|---|
 | `IDP_SETTINGS_FILE` | none | Path of a YAML file fixing the sign-in and sign-up settings and the default theme, and theme fields per client. At most 64 KiB, read once at start. |
-| `IDP_SETTING_WORDMARK`, `IDP_SETTING_HEADING`, `IDP_SETTING_MESSAGE` | none | Texts of the default theme. |
-| `IDP_SETTING_ACCENT` | none | The default accent colour, `#rrggbb` (quote it in YAML/compose files). |
-| `IDP_SETTING_FONT` | none | The default font: `roboto-condensed` or `noto-sans`. |
-| `IDP_SETTING_CORNERS` | none | The default corners: `square`, `small`, `medium`, `large` or `round`. |
-| `IDP_SETTING_SHADOW` | none | The default card shadow: `none`, `soft` or `strong`. |
-| `IDP_SETTING_BACKGROUND_PRESET` | none | The default included background: `plain`, `aurora`, `gradient`, `dots`, `grid`, `spectrum` or `deep`. Not together with `IDP_SETTING_BACKGROUND`. |
-| `IDP_SETTING_LOGO`, `IDP_SETTING_BACKGROUND` | none | Absolute paths of image files (PNG, JPEG or WebP, at most 2 MiB). |
-| `IDP_SETTING_SECOND_FACTOR_METHODS` | none | The second-factor methods users may enrol and that count: a comma list of `totp`, `passkey`, or `none` for none ([how strongly users sign in](#how-strongly-users-sign-in)). |
-| `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` | none | The methods that count for the admin app, a comma list of `totp`, `passkey`; unset, the server's. One the server does not offer does not count. |
-| `IDP_SETTING_SECOND_FACTOR_REQUIRED`, `IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION`, `IDP_SETTING_MAIL_FALLBACK`, `IDP_SETTING_PASSKEY_FIRST_FACTOR` | none | Exactly `true` or `false`. |
-| `IDP_SETTING_ADMIN_REQUIRE_USER_VERIFICATION`, `IDP_SETTING_ADMIN_REFUSE_PASSKEY_ALONE`, `IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK` | none | Exactly `true` or `false`; they only tighten the admin app. |
-| `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR` | none (`true`) | Break-glass, configuration only: `false` lets the admin app accept what the server's floor accepts. The way back when administrators are locked out; remove it once repaired. |
-| `IDP_SETTING_ALLOW_SIGNUP`, `IDP_SETTING_REQUIRE_APPROVAL` | none | Exactly `true` or `false`. |
-| `IDP_SETTING_SIGNUP_FOLDER` | none | A folder path from the root, e.g. `/signups`. |
-| `IDP_SETTING_THEME_OVERRIDABLE` | none | Comma-separated theme fields clients may override, e.g. `wordmark, heading, message`; unset, every theme field is overridable unless an administrator locks it. |
+| `IDP_SETTING_<KEY>` | none | Sets the default's setting `<key>` (the name lower-cased: `IDP_SETTING_ACCENT` sets `accent`), overriding the file. The value is read as YAML, exactly as the file's value for that key, through the same checks: `true`, `[totp, passkey]`, `[]`, `/signups`, `'"#0b5cad"'` (a value starting with `#` is quoted, as in the file). The keys and their values are listed under [Preconfigured settings](/docs/admin/preconfigured-settings/#the-file); `admin_require_second_factor` is one more, the break-glass: `false` lets the admin app accept what the server's floor accepts. |
 
 A variable wins over the file; an empty variable configures nothing. Semantics, errors and caveats:
 [Preconfigured settings](/docs/admin/preconfigured-settings/).
@@ -232,7 +218,7 @@ These are fixed in the binary; they are listed so you don't look for a variable:
 
 | What | Value |
 |---|---|
-| Access and ID token lifetime | 5 minutes, unless a client sets its own in the admin app |
+| Access and ID token lifetime | 5 minutes |
 | Authorization code | 60 seconds, single use |
 | Refresh token without `offline_access` | while the idp session lives, at most 8 hours |
 | Refresh token with `offline_access` | 30 days after last use, at most 90 days |

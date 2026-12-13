@@ -108,6 +108,7 @@
   "mfa.confirm": "Confirme su identidad",
   "mfa.with_passkey": "Con su llave de acceso",
   "mfa.code_mail": "Código de su correo electrónico",
+  "mfa.first_by_mail": "El primer segundo factor se confirma con un código enviado a su correo electrónico, incluso justo después de iniciar sesión.",
   "mfa.code_totp": "Código de su aplicación de autenticación",
   "mfa.code_last": "Últimos 4 caracteres",
   "mfa.use_passkey": "Usar una llave de acceso",

@@ -406,8 +406,8 @@ in the profile app it SHALL do nothing.
 - **THEN** alice's list contains `wiki`
 
 #### Scenario: Client logo, not theme logo
-- **WHEN** alice may open `grafana`, which has the built-in logo `grafana`, and `wiki`, which has no logo while its login theme has one
-- **THEN** `grafana`'s entry carries `/static/app-logos/grafana.svg` and `wiki`'s carries no logo URL, and My apps shows the generic icon for `wiki`
+- **WHEN** alice may open `grafana`, which has an uploaded logo, and `wiki`, which has no logo while its login theme has one
+- **THEN** `grafana`'s entry carries `/client-logos/{grafana}?v=…` and `wiki`'s carries no logo URL, and My apps shows the generic icon for `wiki`
 
 #### Scenario: Filtered by URL
 - **WHEN** alice may open 8 applications and types `media.EXAMPLE` into the My apps filter, while only `jellyfin` has a launch URL on `media.example.org`
@@ -611,7 +611,8 @@ here and when adding an authenticator app, in six boxes of one digit as on the s
 show the sign-in pages' placeholders. A recovery code SHALL NOT be a proof here. A caller holding a second factor SHALL be
 refused the mailed code with 409 `has_second_factor`. A wrong proof SHALL be answered with 400
 `wrong_code`, throttled, counted and audited as the second-factor step (a mailed code as the code step).
-A proof SHALL answer until when it counts. The app SHALL start the proof with the factor the action
+A proof SHALL answer until when it counts and, for a mailed code, a mail proof: a token sealed for the
+session and its user, valid as long as the proof. The app SHALL start the proof with the factor the action
 does not concern when the caller holds both kinds, otherwise with the factor held, and with a mailed code
 for a caller holding none; it SHALL offer switching to the other held factor.
 
@@ -625,7 +626,7 @@ for a caller holding none; it SHALL offer switching to the other held factor.
 
 #### Scenario: Mailed code for a user holding nothing
 - **WHEN** bob, holding no second factor and no recent proof, asks to add an authenticator app
-- **THEN** a `confirm` code is mailed to him, and once he enters it his session counts as recently proved
+- **THEN** a `confirm` code is mailed to him, and once he enters it his session counts as recently proved and the answer carries a mail proof
 
 #### Scenario: No mailed code with a factor
 - **WHEN** alice, holding an authenticator app, posts to `POST /api/me/proof/mail`
@@ -641,8 +642,10 @@ code) with a state sealed for the caller's session, storing nothing; `POST /api/
 store it once a code is correct for it. `POST /api/me/mfa/passkeys/setup` SHALL return registration
 options with a state sealed for the session, asking user verification where My profile's requirement
 does; `POST /api/me/mfa/passkeys` SHALL verify the answer and store the passkey under the name given.
-A set-up SHALL be refused with 403 `proof_required` without a recent proof, the sign-in's included,
-and with 409 `method_off` while its method is not among the server's `second_factor_methods`; an
+A set-up SHALL be refused with 403 `proof_required` without a recent proof, the sign-in's included, and,
+for a caller holding no second factor, without the mail proof of the caller's session, which it SHALL
+take as `{"mail_proof": …}` (a sign-in with the password alone SHALL NOT add a first factor in My
+profile); it SHALL be refused with 409 `method_off` while its method is not among the server's `second_factor_methods`; an
 authenticator app SHALL be refused with 409 `totp_exists` while the caller has one. A state SHALL be
 accepted only for the session it was sealed for and within its lifetime, refused with 409 `expired`
 otherwise; a wrong code SHALL be answered with 400 `wrong_code`. Adding SHALL end the caller's other
@@ -651,8 +654,16 @@ caller that the sign-in settings changed, SHALL count as a proof of the session,
 first second factor SHALL issue and return a set of recovery codes.
 
 #### Scenario: First factor
-- **WHEN** bob, who just signed in with his password and holds no second factor, sets up an authenticator app and posts a correct code
+- **WHEN** bob, who holds no second factor, proves a mailed code, sets up an authenticator app with the answer's mail proof and posts a correct code
 - **THEN** the secret is stored, the response carries ten recovery codes, his other sessions have ended and he is mailed
+
+#### Scenario: First factor right after a password sign-in
+- **WHEN** bob, who just signed in with his password and holds no second factor, posts to `POST /api/me/mfa/totp/setup` or `POST /api/me/mfa/passkeys/setup` without a mail proof
+- **THEN** the response is 403 `proof_required`, nothing is stored, and the app asks for a code mailed to him
+
+#### Scenario: Mail proof of another session
+- **WHEN** a mail proof made for bob's session is posted with a set-up from carol's session
+- **THEN** the response is 403 `proof_required`
 
 #### Scenario: State of another session
 - **WHEN** a set-up state made for alice's session is posted with a correct code from another session

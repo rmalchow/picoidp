@@ -29,7 +29,11 @@ func (h *handler) sendSignIn(w http.ResponseWriter, r *http.Request, a adm) {
 		apiError(w, http.StatusConflict, "inactive", "the user is disabled, expired or awaiting approval", "")
 		return
 	}
-	if err := h.auth.SendSignIn(r.Context(), a.actor(), u.ID); err != nil {
+	if err := h.auth.SendSignIn(r.Context(), a.actor(), u.ID); errors.Is(err, auth.ErrSignInMailTooSoon) {
+		w.Header().Set("Retry-After", "60")
+		apiError(w, http.StatusTooManyRequests, "too_soon", err.Error(), "")
+		return
+	} else if err != nil {
 		h.adminFail(w, r, err)
 		return
 	}

@@ -23,13 +23,13 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
 
-// Default lifetimes in seconds, applied where a client's column is NULL.
+// The lifetimes of every client's tokens and grants (client-lifetimes design Decision 1).
 const (
-	defaultAccessTTL      = 300
-	defaultOnlineTTL      = 28800
-	defaultOfflineIdleTTL = directory.DefaultOfflineIdleTTL
-	defaultOfflineMaxTTL  = 7776000
-	codeTTL               = 60 * time.Second
+	accessTTL      = 5 * time.Minute     // an access token
+	onlineTTL      = 8 * time.Hour       // a sign-in without offline_access, from its start
+	offlineIdleTTL = 30 * 24 * time.Hour // an offline grant's refresh token, unused
+	offlineMaxTTL  = 90 * 24 * time.Hour // an offline grant, from its start
+	codeTTL        = 60 * time.Second
 )
 
 // Service is the provider.
@@ -96,11 +96,12 @@ func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Ke
 			}
 			var ids []uuid.UUID
 			for _, g := range gs {
-				// Offline sign-ins all go; admin sessions too, but those made in the session that
-				// makes the change and stays: only an admin-app session makes admin sessions
-				// (per-app-sign-ins design.md Decision 11), so a change in My profile keeps none.
-				admin := g.ClientID == directory.AdminClientID && (keep == nil || g.SessionID != *keep)
-				if g.offline() || admin {
+				// Offline sign-ins all go; online ones and admin sessions too, but those made in the
+				// session that makes the change and stays (the other sessions are ended with the
+				// change). Only an admin-app session makes admin sessions (per-app-sign-ins design.md
+				// Decision 11), so a change in My profile keeps none.
+				other := keep == nil || g.SessionID != *keep
+				if g.offline() || other {
 					ids = append(ids, g.ID)
 				}
 			}
@@ -126,15 +127,6 @@ func (s *Service) Client(ctx context.Context, clientID string) (directory.Client
 }
 
 func (s *Service) ts() time.Time { return db.UTC(s.now()) }
-
-func ttl(v *int, def int) time.Duration {
-	if v != nil {
-		return time.Duration(*v) * time.Second
-	}
-	return time.Duration(def) * time.Second
-}
-
-func accessTTL(c directory.Client) time.Duration { return ttl(c.AccessTokenTTL, defaultAccessTTL) }
 
 // grant is one sign-in of one user to one client: its code while fresh, then the hash of its
 // current refresh token. Its id is never exposed outside the refresh token (design.md Decision 8).

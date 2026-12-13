@@ -18,7 +18,7 @@ and is never configured. What these settings mean for users is in the
 An operator can instead **fix** any of these fields by configuration:
 
 - `IDP_SETTINGS_FILE`: a YAML file with the default's fields and per-client theme fields.
-- `IDP_SETTING_<FIELD>`: one variable per scalar field of the **default** (not per client).
+- `IDP_SETTING_<KEY>`: one variable per key of the **default** (not per client), its value read as YAML.
 
 Use it when the deployment should decide, not the administrators: a security baseline
 (`second_factor_methods: [passkey]`) that no administrator can weaken, branding kept in the same repository as
@@ -28,8 +28,8 @@ the compose file, or an immutable, reproducible setup.
 
 | Rule | What it means |
 |---|---|
-| **Authoritative** | A configured value wins over the stored one wherever settings are read. The admin app shows the field locked with its source ("Set by the settings file", "Set by configuration (IDP_SETTING_ACCENT)"); the admin API refuses to change it with 409 `configured`. |
-| **Variables win over the file** | `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` beats `second_factor_methods: [passkey]` in the file. An empty variable configures nothing (the file's value, if any, applies). |
+| **Authoritative** | A configured value wins over the stored one wherever settings are read. The admin app shows the field locked, "Set by configuration"; the admin API refuses to change it with 409 `configured`. |
+| **Variables win over the file** | `IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]` beats `second_factor_methods: [passkey]` in the file. An empty variable configures nothing (the file's value, if any, applies). |
 | **Read once, at start** | A changed file, image or variable applies after a restart. Images are read, validated and normalised at start and then held in memory: replacing the file on disk changes nothing until the restart. |
 | **Stored values are kept** | Nothing is written to the database at start, nothing deleted. A configured field hides its stored value; remove the field from the configuration and restart, and the stored value (possibly stale) applies again. |
 | **Not audited** | Configuration is the deployment, not an action through the idp. Keep its history with your deployment files (git). |
@@ -141,7 +141,8 @@ Each of these **stops the start**, naming the key and its line:
 > **Warning:** In YAML, `#` starts a comment. `accent: #0b5cad` is `accent:` with **no value**, and
 > the start stops with `IDP_SETTINGS_FILE: line 7: default.accent: no value; omit the key to leave it
 > unconfigured, and quote a value starting with "#"`. Write `accent: "#0b5cad"`. The same holds for
-> compose files: `IDP_SETTING_ACCENT: "#0b5cad"`.
+> the variables, whose values are YAML too: `IDP_SETTING_ACCENT='"#0b5cad"'` in a shell,
+> `IDP_SETTING_ACCENT: "'#0b5cad'"` in a compose file.
 
 Messages quote key paths, line numbers and the refused value of a known setting, never other
 content of the file. A file named by mistake (a secrets file, say) is reported as unknown keys
@@ -158,54 +159,120 @@ Two problems are logged as warnings and the start continues:
 
 ## The variables
 
-Every scalar field of the **default** has a variable, the field name upper-cased after
-`IDP_SETTING_`:
+Every key of the file's `default:` can also be set by an environment variable, without a settings
+file. This is handy for one or two values in a compose file, and it is the quickest way out of a
+lock-out (see [Configuration](/docs/admin/configuration/#how-strongly-users-sign-in)).
+
+**The name** is `IDP_SETTING_` followed by the key, conventionally in capitals:
+`second_factor_methods` becomes `IDP_SETTING_SECOND_FACTOR_METHODS`. The suffix is lower-cased
+before it is looked up, so any case works.
+
+**The value** is read as YAML, exactly as the text after `second_factor_methods:` in the file would
+be, and goes through the same checks. One rule covers every kind of value: write what you would
+write in the file, then quote it for wherever the variable is set (shell, compose file, Kubernetes
+manifest), so that this text reaches the idp unchanged.
+
+**Precedence.** A variable wins over the file for its key; the other keys still come from the file.
+An empty variable counts as not set, so the file's value (if any) applies. The admin app shows a
+configured field as **Set by configuration**, whichever of the two set it.
+
+### Writing values
+
+| Kind | In the file | Shell or `docker run -e` | compose `environment:` (map form) | Kubernetes `env:` / Helm `env:` |
+|---|---|---|---|---|
+| Text | `wordmark: ACME` | `IDP_SETTING_WORDMARK=ACME` | `IDP_SETTING_WORDMARK: ACME` | `value: "ACME"` |
+| Text with spaces | `heading: Sign in to ACME` | `IDP_SETTING_HEADING="Sign in to ACME"` | `IDP_SETTING_HEADING: Sign in to ACME` | `value: "Sign in to ACME"` |
+| Yes/no | `allow_signup: false` | `IDP_SETTING_ALLOW_SIGNUP=false` | `IDP_SETTING_ALLOW_SIGNUP: "false"` | `value: "false"` |
+| Colour (starts with `#`) | `accent: "#0b5cad"` | `IDP_SETTING_ACCENT='"#0b5cad"'` | `IDP_SETTING_ACCENT: "'#0b5cad'"` | `value: "'#0b5cad'"` |
+| Path or folder | `signup_folder: /signups` | `IDP_SETTING_SIGNUP_FOLDER=/signups` | `IDP_SETTING_SIGNUP_FOLDER: /signups` | `value: "/signups"` |
+| List | `second_factor_methods: [totp, passkey]` | `IDP_SETTING_SECOND_FACTOR_METHODS='[totp, passkey]'` | `IDP_SETTING_SECOND_FACTOR_METHODS: "[totp, passkey]"` | `value: "[totp, passkey]"` |
+| Empty list | `theme_overridable: []` | `IDP_SETTING_THEME_OVERRIDABLE='[]'` | `IDP_SETTING_THEME_OVERRIDABLE: "[]"` | `value: "[]"` |
+| Empty text | `wordmark: ""` | `IDP_SETTING_WORDMARK='""'` | `IDP_SETTING_WORDMARK: "''"` | `value: "''"` |
+
+Why the colour takes two pairs of quotes: in YAML an unquoted `#` starts a comment, so the idp must
+receive `"#0b5cad"` *with* its quotes, and the outer pair is only for the shell or the compose file.
+
+### Multi-valued settings (lists)
+
+Three settings hold a list: `second_factor_methods`, `admin_second_factor_methods` and
+`theme_overridable`. Write the list in brackets, items separated by commas:
+
+```sh
+IDP_SETTING_SECOND_FACTOR_METHODS='[totp, passkey]'   # two items
+IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS='[passkey]'   # one item: still in brackets
+IDP_SETTING_THEME_OVERRIDABLE='[]'                    # no item
+```
+
+- **Always the brackets**, even for one item. `passkey` alone, or the comma list `totp,passkey`
+  that versions up to 0.7 accepted, stops the start with `must be a list of …`.
+- **Quote the whole value** where it is set. In a shell, `[…]` unquoted is a file-name pattern. In a
+  compose file or a Kubernetes manifest, an unquoted `[totp, passkey]` is read as a list by *that*
+  file, not passed on as text, and compose or Kubernetes refuses it (a variable's value must be a
+  string there):
+
+  ```yaml
+  # compose.yml, map form
+  environment:
+    IDP_SETTING_SECOND_FACTOR_METHODS: "[totp, passkey]"
+  # compose.yml, list form: the whole line is one string, no extra quotes needed
+  environment:
+    - IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]
+  # Kubernetes container, or the chart's env: map
+  env:
+    - name: IDP_SETTING_SECOND_FACTOR_METHODS
+      value: "[totp, passkey]"
+  ```
+
+- **In an env file** (`env_file:` in compose, `docker run --env-file`), write the value bare:
+  `IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]`. `docker run --env-file` keeps quotes as part
+  of the value, so quoting there would break it.
+- YAML's other list form, one `- item` per line, is accepted too, but needs line breaks inside the
+  variable; the brackets are simpler everywhere.
+
+### Differences from the file
+
+- Variables cover the **default only**. Per-client theme fields need the file.
+- An unknown `IDP_SETTING_*` variable with a value stops the start
+  (`IDP_SETTING_SIGNIN: unknown setting`), and so does a removed one (`IDP_SETTING_REQUIRE_MFA`,
+  `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`,
+  `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`,
+  `IDP_SETTING_SIGN_IN`, `IDP_SETTING_SECOND_FACTORS`, `IDP_SETTING_PASSKEY_SIGN_IN`; in the file,
+  `sign_in`, `second_factors`, `passkey_sign_in`); see
+  [Upgrading](/docs/admin/configuration/#how-strongly-users-sign-in). A typo must not silently leave
+  a security switch at its built-in value.
+- A value that is not valid YAML stops the start with `IDP_SETTING_…: not valid YAML`.
+
+### All keys at a glance
 
 ```sh
 IDP_SETTING_WORDMARK=ACME
 IDP_SETTING_HEADING="Sign in to ACME"
 IDP_SETTING_MESSAGE="Use your company account."
-IDP_SETTING_ACCENT="#0b5cad"
+IDP_SETTING_ACCENT='"#0b5cad"'
 IDP_SETTING_LOGO=/config/logo.png
 IDP_SETTING_BACKGROUND=/config/background.jpg
 IDP_SETTING_SECOND_FACTOR_REQUIRED=true
-IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey
+IDP_SETTING_SECOND_FACTOR_METHODS='[totp, passkey]'
 IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=false
 IDP_SETTING_MAIL_FALLBACK=false
 IDP_SETTING_PASSKEY_FIRST_FACTOR=false
-IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey
+IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS='[passkey]'
 IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK=true
 IDP_SETTING_ALLOW_SIGNUP=false
 IDP_SETTING_REQUIRE_APPROVAL=true
 IDP_SETTING_SIGNUP_FOLDER=/signups
-IDP_SETTING_THEME_OVERRIDABLE="wordmark, heading, message"
+IDP_SETTING_THEME_OVERRIDABLE='[wordmark, heading, message]'
 ```
 
-Differences from the file:
-
-- Variables cover the **default only**. Per-client theme fields need the file.
-- An empty variable means "not configured". So a variable cannot fix an empty text (the file can:
-  `wordmark: ""`), and `IDP_SETTING_THEME_OVERRIDABLE` cannot fix "no field overridable" (the file
-  can: `theme_overridable: []`).
-- `IDP_SETTING_THEME_OVERRIDABLE` is comma-separated; an empty item (`wordmark,,accent`) is refused.
-- `IDP_SETTING_SECOND_FACTOR_METHODS` and `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` are
-  comma-separated too (`totp,passkey`); since an empty variable configures nothing, "no method" is
-  written `IDP_SETTING_SECOND_FACTOR_METHODS=none`. `mail` is not a method: use
-  `IDP_SETTING_MAIL_FALLBACK=true`.
-- Names are exact and upper-case. An unknown `IDP_SETTING_*` variable with a value stops the start
-  (`IDP_SETTING_SIGNIN: unknown setting`), and so does a removed one (`IDP_SETTING_REQUIRE_MFA`,
-  `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`,
-  `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`,
-  `IDP_SETTING_SIGN_IN`; in the file, `sign_in`). The former `IDP_SETTING_SECOND_FACTORS` and
-  `IDP_SETTING_PASSKEY_SIGN_IN` stop it too, the message saying what to set instead
-  (`IDP_SETTING_SECOND_FACTORS: replaced: set IDP_SETTING_SECOND_FACTOR_REQUIRED=false instead` for
-  `none`); see [Upgrading](/docs/admin/configuration/#how-strongly-users-sign-in).
+**Upgrading from 0.7.** Up to 0.7 the variables had a syntax of their own. Lists were comma lists
+(`totp,passkey`, now `[totp, passkey]`), `none` was the empty methods list (now `[]`), and the name
+had to be upper-case. A comma list or `none` now stops the start with `must be a list of …`.
 
 ## Caveats
 
 **Configured methods apply to the administrators at once.** The admin app requires a second factor
 of the server's methods (narrowed by `admin_second_factor_methods`). With
-`IDP_SETTING_SECOND_FACTOR_METHODS=passkey` or `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey`,
+`IDP_SETTING_SECOND_FACTOR_METHODS='[passkey]'` or `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS='[passkey]'`,
 every administrator without a passkey is stopped after the next start (the admin entry says
 "Administration requires a passkey.", or, to one who holds a passkey but did not
 use it, asks for it), and nobody can change it in the app. The page's **Add a passkey** runs the
@@ -216,12 +283,12 @@ sign-in for their account and adds one; otherwise change the configuration and r
 fallback, or admin app methods none of which the server offers, stops the start with `cannot start`
 and `the sign-in setting leaves … requirement unmeetable`, naming the configured fields. Example:
 `default.admin_second_factor_methods: [passkey]` in the file and
-`IDP_SETTING_SECOND_FACTOR_METHODS=totp`.
+`IDP_SETTING_SECOND_FACTOR_METHODS='[totp]'`.
 
 **The way back in.** When administrators are locked out (by a setting saved in the admin app, by
 configuration, or because they lost their factors), set `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false`
 (plus `IDP_SETTING_SECOND_FACTOR_METHODS` / `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` to methods they
-hold, where the methods are the problem), restart, repair the setting in the admin app, remove the
+hold, such as `'[totp]'`, where the methods are the problem), restart, repair the setting in the admin app, remove the
 variables and restart. See [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
 
 **Switching `passkey_first_factor` to `false` ends sessions.** Switched off here or in the admin app,

@@ -169,10 +169,6 @@ func TestDevicePages(t *testing.T) {
 		}
 
 		// A device target as a return target: kubectl's session, sign-out carries it.
-		h := &handler{dir: f.dir, oidc: nil}
-		if app, err := h.appOf(ctx, "/device/confirm?id="+uuid.NewString()); err != nil || app != "profile" {
-			t.Errorf("appOf without a provider: %q %v", app, err)
-		}
 		if got := (&view{Return: ret}).SignOutURL(); got != "/logout?return="+url.QueryEscape(ret) {
 			t.Errorf("SignOutURL: %q", got)
 		}

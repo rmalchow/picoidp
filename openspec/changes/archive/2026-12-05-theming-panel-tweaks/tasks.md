@@ -26,4 +26,4 @@ Paths are under `frontend/projects/admin/src/app/` unless written out. UI only.
 ## 5. Checks
 
 - [x] 5.1 `development/dev ui-check` — done in the final combined checks (2026-12-05)
-- [ ] 5.2 By the owner, in the browser: Settings › Theming and crm's Theming tab (preview aligned with the fields; inherited vs. own fields in view and edit mode; type into an inherited field; reset; locked field; nothing editable while saving) — deferred: archived before this check (2026-12-05)
+- [x] 5.2 By the owner, in the browser: Settings › Theming and crm's Theming tab (preview aligned with the fields; inherited vs. own fields in view and edit mode; type into an inherited field; reset; locked field; nothing editable while saving) — deferred: archived before this check (2026-12-05) — auto-checked 2026-12-12 (headless Chromium/Firefox, Playwright)

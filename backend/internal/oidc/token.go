@@ -178,7 +178,7 @@ func (s *Service) redeem(ctx context.Context, c directory.Client, g grant, now t
 	}
 	var refresh string
 	var refreshHash *string
-	exp, maxExp := now.Add(accessTTL(c)), now.Add(accessTTL(c))
+	exp, maxExp := now.Add(accessTTL), now.Add(accessTTL)
 	if c.Allows(directory.GrantRefreshToken) {
 		refresh = newRefreshToken(g.ID)
 		h := kek.Hash(refresh)
@@ -287,7 +287,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 func (s *Service) clientCredentials(ctx context.Context, c directory.Client) (tokenResponse, error) {
 	now := s.now()
 	empty := ""
-	ttl := accessTTL(c)
+	ttl := accessTTL
 	at, err := s.signToken(ctx, typAccess, claims{
 		Iss: s.issuer, Sub: c.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
 		ClientID: c.Slug, Scope: &empty, JTI: kek.Token(),
@@ -305,7 +305,7 @@ func (s *Service) userTokens(ctx context.Context, c directory.Client, g grant, s
 		return tokenResponse{}, err
 	}
 	now := s.now()
-	ttl := accessTTL(c)
+	ttl := accessTTL
 	base := claims{
 		Iss: s.issuer, Sub: u.ID.String(), Aud: c.Slug, Iat: now.Unix(), Exp: now.Add(ttl).Unix(),
 		AuthTime: g.AuthTime.Unix(), AMR: strings.Fields(g.AMR), ACR: g.acr(pol, c), SID: g.SessionID.String(),

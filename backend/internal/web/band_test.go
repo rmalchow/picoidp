@@ -28,7 +28,7 @@ import (
 
 const jellyfinCB = "https://jellyfin.example/sso/cb"
 
-// bandFixture is newThemedFixture with jellyfin (the built-in logo jellyfin) and sign-up open
+// bandFixture is newThemedFixture with jellyfin (an uploaded logo) and sign-up open
 // into the root folder. wiki ("Team wiki") has no logo; crm has a theme with a logo and an accent.
 type bandFixture struct {
 	*themedFixture
@@ -41,11 +41,14 @@ func newBandFixture(t *testing.T, gdb *gorm.DB) *bandFixture {
 	f := &bandFixture{themedFixture: newThemedFixture(t, gdb)}
 	var err error
 	if f.jellyfin, _, err = f.dir.CreateClient(ctx, directory.System, directory.RootID, directory.ClientInput{ImplicitConsent: implicitConsent,
-		Slug: "jellyfin", Name: "Jellyfin", Logo: "jellyfin", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{jellyfinCB},
+		Slug: "jellyfin", Name: "Jellyfin", GrantTypes: []string{"authorization_code"}, RedirectURIs: []string{jellyfinCB},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.dir.AddClientPrincipal(ctx, directory.System, f.jellyfin.ID, directory.RootID); err != nil {
+		t.Fatal(err)
+	}
+	if f.jellyfin, err = f.dir.SetClientLogoImage(ctx, directory.System, f.jellyfin.ID, clientLogoUpload(t)); err != nil {
 		t.Fatal(err)
 	}
 	root := directory.RootID
@@ -101,7 +104,7 @@ func TestBandClientWithLogo(t *testing.T) {
 		f := newBandFixture(t, gdb)
 		page := body(f.do(t, "GET", loginFor(jellyfinAuth()), "", nil))
 		b := wantBand(t, "jellyfin", page, "Signing in to", "Jellyfin")
-		if !strings.Contains(b, `<img src="/static/app-logos/jellyfin.svg" alt="">`) || !strings.Contains(b, `aria-hidden="true"`) ||
+		if !strings.Contains(b, `<img src="/client-logos/`+f.jellyfin.ID.String()+`?v=`) || !strings.Contains(b, `" alt="">`) || !strings.Contains(b, `aria-hidden="true"`) ||
 			strings.Contains(b, "<a ") {
 			t.Errorf("band: %s", b)
 		}

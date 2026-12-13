@@ -8,6 +8,12 @@ if [ -n "$unformatted" ]; then
 	echo "gofmt: these files need formatting:"; echo "$unformatted"; exit 1
 fi
 go vet ./...
+# The test suites' cheap password hashing never reaches the binary: only _test.go files may lower
+# the Argon2id cost.
+# find, not grep --include: the tools image's grep is BusyBox's.
+if find . -name '*.go' ! -name '*_test.go' ! -path './internal/auth/password.go' -exec grep -Hn 'UseTestHashCost()' {} + | grep .; then
+	echo "auth.UseTestHashCost: only test files may call it"; exit 1
+fi
 # The release build has no cgo: SQLite is pure Go (modernc), so one static binary serves all
 # three databases. A cgo dependency sneaking in fails here.
 CGO_ENABLED=0 go build -tags release -o /dev/null ./cmd/idp

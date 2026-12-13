@@ -69,7 +69,7 @@ func TestFS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := fs.Stat(fsys, "00001_baseline.sql"); err != nil {
+		if _, err := fs.Stat(fsys, "00015_baseline.sql"); err != nil {
 			t.Errorf("%s: %v", d, err)
 		}
 	}

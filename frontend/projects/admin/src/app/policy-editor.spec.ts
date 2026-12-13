@@ -257,7 +257,7 @@ describe('PolicyEditor', () => {
         ...POLICY, effective: { ...EFF, admin_require_second_factor: false }, configured: { admin_require_second_factor: 'IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR' },
       });
       expect(toggle(el, 'Admin app: Required').checked).toBe(false);
-      expect(text(row(el, 'admin_require_second_factor'))).toContain('Set by configuration (IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR)');
+      expect(text(row(el, 'admin_require_second_factor'))).toContain('Set by configuration');
     });
   });
 
@@ -268,7 +268,7 @@ describe('PolicyEditor', () => {
         configured: { second_factor_methods: 'IDP_SETTING_SECOND_FACTOR_METHODS' },
       };
       const { fixture, el, api } = await setup(policy);
-      expect(text(row(el, 'second_factor_methods'))).toContain('Set by configuration (IDP_SETTING_SECOND_FACTOR_METHODS)');
+      expect(text(row(el, 'second_factor_methods'))).toContain('Set by configuration');
       expect(row(el, 'second_factor_methods').querySelectorAll('.pill').length).toBe(1);
       expect(toggle(el, 'Passkey').checked).toBe(true); // what applies, not the stored value
       expect(toggle(el, 'Authenticator app').checked).toBe(false);
@@ -288,7 +288,7 @@ describe('PolicyEditor', () => {
       const { el } = await setup(policy);
       expect(button(section(el, 'sign-in'), 'Edit')).toBeUndefined();
       expect(button(section(el, 'sign-up'), 'Edit')).toBeTruthy();
-      expect(text(row(el, 'passkey_first_factor'))).toContain('Set by the settings file');
+      expect(text(row(el, 'passkey_first_factor'))).toContain('Set by configuration');
     });
   });
 

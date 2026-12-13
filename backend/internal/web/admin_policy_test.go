@@ -93,9 +93,11 @@ func TestPolicyAdmin(t *testing.T) {
 			t.Errorf("enrolment: %v", e)
 		}
 
-		// carol reads, may not patch.
+		// carol reads, may not patch, and does not see the counts: they are statistics (X-05).
 		if resp := f.req("GET", h, "/api/policy", nil, carol); resp.StatusCode != 200 {
 			t.Errorf("carol reads: %d", resp.StatusCode)
+		} else if p := jsonOf(t, resp); p["enrolment"] != nil {
+			t.Errorf("carol sees the enrolment counts: %v", p["enrolment"])
 		}
 		if resp := f.req("PATCH", h, "/api/policy", map[string]any{"allow_signup": true}, carol); resp.StatusCode != 403 {
 			t.Errorf("carol patches: %d", resp.StatusCode)

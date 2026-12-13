@@ -147,11 +147,7 @@ func Load(environ []string) (*Config, []string, error) {
 	c := &Config{ListenAddr: get("IDP_LISTEN_ADDR")}
 
 	if v := get("IDP_BASE_URL"); v == "" {
-		if slices.Contains(unknown, "IDP_PUBLIC_URL") {
-			bad("IDP_BASE_URL", "required (IDP_PUBLIC_URL was renamed to IDP_BASE_URL)")
-		} else {
-			bad("IDP_BASE_URL", "required")
-		}
+		bad("IDP_BASE_URL", "required")
 	} else {
 		for _, p := range urlProblems(v) {
 			bad("IDP_BASE_URL", "%s", p)

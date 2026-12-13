@@ -91,19 +91,13 @@ func (s *Service) recentCodeCounts(st flowState, p enrolPlan) bool {
 }
 
 // requirement is the effective requirement of the return target ret, with the setting in force:
-// the Requirement hook's answer (set by the web layer), and without the hook (tests) the server's
-// methods with nothing required.
+// the Requirement hook's answer (set by the web layer).
 func (s *Service) requirement(ctx context.Context, ret string) (directory.Requirement, directory.SignInPolicy, error) {
 	pol, err := s.dir.Policy(ctx)
 	if err != nil {
 		return directory.Requirement{}, pol, err
 	}
-	if s.Requirement == nil {
-		r := pol.Floor()
-		r.SecondFactor = false
-		return r, pol, nil
-	}
-	r, err := s.Requirement(ctx, ret)
+	r, err := s.Requirement(ctx, ret, pol)
 	return r, pol, err
 }
 

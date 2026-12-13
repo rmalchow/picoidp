@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -429,6 +430,15 @@ func TestAdminAPI(t *testing.T) {
 		ev = directory.AuditEvent{}
 		if err := gdb.Where("action = ? AND target_id = ?", "user.signin.mail", f.alice.ID).Take(&ev).Error; err != nil || ev.ActorName != "carol" {
 			t.Errorf("send sign-in event: %+v %v", ev, err)
+		}
+		// A second one within the minute is refused, mails nothing and records nothing (X-03).
+		resp = f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/sign-in-mail", nil, carol)
+		if code, _, _ := errOf(t, resp); resp.StatusCode != 429 || code != "too_soon" || resp.Header.Get("Retry-After") != "60" || len(f.mail.sent) != 1 {
+			t.Errorf("send sign-in again: %d %s, %d mails", resp.StatusCode, code, len(f.mail.sent))
+		}
+		var signInMails int64
+		if err := gdb.Model(&directory.AuditEvent{}).Where("action = ? AND target_id = ?", "user.signin.mail", f.alice.ID).Count(&signInMails).Error; err != nil || signInMails != 1 {
+			t.Errorf("events after a refused send: %d %v", signInMails, err)
 		}
 		if resp := f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/password-reset", nil, carol); resp.StatusCode != 404 && resp.StatusCode != 405 {
 			t.Errorf("retired password-reset: %d", resp.StatusCode)
@@ -2231,6 +2241,64 @@ func TestAuditAdminOnly(t *testing.T) {
 		}
 		if resp := f.req("GET", h, "/api/objects/"+f.wiki.ID.String(), nil, alice); resp.StatusCode != 200 {
 			t.Errorf("alice reads wiki: %d", resp.StatusCode)
+		}
+	})
+}
+
+// TestAdminFlowCookiesBounded: /admin/login keeps a browser's flow cookies at two (the newest earlier
+// one and its own), however often it is opened, and a return too long for a flow is replaced by the
+// admin app's start (admin-flow-cookies).
+func TestAdminFlowCookiesBounded(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, testAdminURL)
+		held := map[string]string{} // the browser's flow cookies
+		open := func(target string) string {
+			t.Helper()
+			var cs []string
+			for n, v := range held {
+				cs = append(cs, n+"="+v)
+			}
+			resp := f.req("GET", adminHost, target, nil, cs...)
+			loc, _ := url.Parse(resp.Header.Get("Location"))
+			if resp.StatusCode != 303 || loc.Host != baseHost {
+				t.Fatalf("start: %d %s", resp.StatusCode, loc)
+			}
+			for _, c := range resp.Cookies() {
+				if !strings.HasPrefix(c.Name, adminFlowPrefix) {
+					continue
+				}
+				if c.MaxAge < 0 {
+					delete(held, c.Name)
+				} else {
+					held[c.Name] = c.Value
+				}
+			}
+			return adminFlowPrefix + loc.Query().Get("state")[:8]
+		}
+		var names []string
+		for range 6 {
+			names = append(names, open("/admin/login"))
+			time.Sleep(time.Millisecond)
+		}
+		if len(held) != 2 || held[names[4]] == "" || held[names[5]] == "" {
+			t.Errorf("flow cookies after six starts: %v", slices.Collect(maps.Keys(held)))
+		}
+		// A cookie that does not open (another key, garbage) goes too.
+		held[adminFlowPrefix+"zzzzzzzz"] = "garbage"
+		last := open("/admin/login")
+		if len(held) != 2 || held[last] == "" || held[names[5]] == "" {
+			t.Errorf("after garbage: %v", slices.Collect(maps.Keys(held)))
+		}
+
+		long := "/admin/users?q=" + strings.Repeat("<", 400)
+		name := open("/admin/login?return=" + url.QueryEscape(long))
+		var fl adminFlow
+		if err := testKeys.Open(adminFlowPurpose, held[name], &fl); err != nil || fl.Return != adminDefault {
+			t.Errorf("long return: %q %v", fl.Return, err)
+		}
+		name = open("/admin/login?return=" + url.QueryEscape("/admin/users?q=x"))
+		if err := testKeys.Open(adminFlowPurpose, held[name], &fl); err != nil || fl.Return != "/admin/users?q=x" {
+			t.Errorf("short return: %q %v", fl.Return, err)
 		}
 	})
 }

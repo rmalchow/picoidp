@@ -107,6 +107,7 @@
   "mfa.confirm": "본인 확인",
   "mfa.with_passkey": "패스키로",
   "mfa.code_mail": "이메일로 받은 코드",
+  "mfa.first_by_mail": "첫 번째 2단계 인증 수단은 로그인 직후에도 이메일로 받은 코드로 확인합니다.",
   "mfa.code_totp": "인증 앱의 코드",
   "mfa.code_last": "마지막 4자",
   "mfa.use_passkey": "대신 패스키 사용",

@@ -3,7 +3,7 @@ import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
 import { type Key, T, t } from './i18n';
 import { Notices } from './notices';
-import { day, fromDateInput, fromLocalInput, numberOrNull, patchOf, toLocalInput } from './rules';
+import { day, fromDateInput, fromLocalInput, patchOf, toLocalInput } from './rules';
 
 type FormValue = string | boolean | string[];
 
@@ -15,7 +15,7 @@ type FormValue = string | boolean | string[];
 export interface Field {
   key: string;
   label: Key;
-  type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
+  type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'select' | 'multi';
   /**
    * A multi's options; `off` gives the reason an option cannot be chosen (shown off and disabled), or
    * null, from the object's values with the form's over them.
@@ -59,6 +59,18 @@ export interface Field {
    * its label in both modes, with its reason as tooltip; null: none.
    */
   mark?: (values: Record<string, unknown>) => (StateLook & { why: string }) | null;
+  /**
+   * A toggle kept in the form only, never sent: its value when the form opens, from the object's values
+   * (a client's "Use the server's", on while the client stores none of the fields that follow it).
+   */
+  local?: (values: Record<string, unknown>) => boolean;
+  /**
+   * The key of a local toggle: while it is on, this field shows `inherited`, faded and not operable,
+   * and is sent empty; switching that toggle off starts this field from `inherited`.
+   */
+  follows?: string;
+  /** What a following field shows while it follows (the server's setting). */
+  inherited?: (values: Record<string, unknown>) => boolean | string[];
 }
 
 /** A status pill's text and tone (the pill tones of styles.scss; '' is the neutral one). */
@@ -80,8 +92,6 @@ function toForm(f: Field, v: unknown): FormValue {
       return day(v as string | null);
     case 'lines':
       return [...((v as string[] | undefined) ?? [])];
-    case 'seconds':
-      return v == null ? '' : String(v);
     case 'multi':
       return [...((v as string[] | undefined) ?? [])];
     default:
@@ -97,8 +107,6 @@ function toApi(f: Field, v: FormValue): unknown {
       return fromDateInput(v as string);
     case 'lines':
       return (v as string[]).map((x) => x.trim()).filter(Boolean);
-    case 'seconds':
-      return numberOrNull(v as string);
     default:
       return v;
   }
@@ -150,6 +158,8 @@ function toApi(f: Field, v: FormValue): unknown {
                         <div class="adm-pair">
                           @if (f.forced?.(ctx()); as w) {
                             <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                          } @else if (following(f)) {
+                            <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else {
                             <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="(f.toggleLabel ?? f.label) | t" (changed)="setFlag(f.key, $event)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           }
@@ -183,6 +193,8 @@ function toApi(f: Field, v: FormValue): unknown {
                           @for (o of f.options; track o.value) {
                             @if (o.off?.(ctx()); as why) {
                               <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
+                            } @else if (following(f)) {
+                              <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
                             } @else {
                               <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label | t }}</idp-toggle></div>
                             }
@@ -193,7 +205,7 @@ function toApi(f: Field, v: FormValue): unknown {
                         <input
                           [id]="formId + f.key"
                           [required]="!!f.required"
-                          [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
+                          [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'"
                           [value]="form()[f.key]"
                           [attr.placeholder]="f.placeholder ? (f.placeholder | t) : null"
                           [attr.aria-invalid]="fieldError(f.key) ? true : null"
@@ -207,8 +219,10 @@ function toApi(f: Field, v: FormValue): unknown {
                         <div class="adm-pair">
                           @if (f.forced?.(ctx()); as w) {
                             <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                          } @else if (following(f)) {
+                            <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else {
-                            <div class="adm-box"><idp-toggle [checked]="!!value(f)" [readonly]="true" [label]="(f.toggleLabel ?? f.label) | t">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="adm-box"><idp-toggle [checked]="!!(f.local ? form()[f.key] : value(f))" [readonly]="true" [label]="(f.toggleLabel ?? f.label) | t">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           }
                           @if (pairOf(f); as c) {
                             <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label | t"><span class="adm-text">{{ optionLabel(c) }}</span></div>
@@ -231,6 +245,8 @@ function toApi(f: Field, v: FormValue): unknown {
                           @for (o of f.options; track o.value) {
                             @if (o.off?.(ctx()); as why) {
                               <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
+                            } @else if (following(f)) {
+                              <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
                             } @else {
                               <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label | t }}</idp-toggle></div>
                             }
@@ -331,7 +347,7 @@ export class AttrForm {
   });
   private readonly initial = computed(() => {
     const o = this.values();
-    return Object.fromEntries(this.fields().map((f) => [f.key, toForm(f, o[f.key])]));
+    return Object.fromEntries(this.fields().map((f) => [f.key, f.local ? f.local(o) : toForm(f, o[f.key])]));
   });
   protected readonly generalError = computed(() => {
     const e = this.error();
@@ -347,6 +363,20 @@ export class AttrForm {
   /** The select shown beside toggle f, if any. */
   protected pairOf(f: Field): Field | null {
     return f.pair ? (this.fields().find((x) => x.key === f.pair) ?? null) : null;
+  }
+
+  /** Whether f follows a local toggle that is on (it shows the inherited value, faded). */
+  protected following(f: Field): boolean {
+    return !!f.follows && !!this.form()[f.follows];
+  }
+
+  protected inherited(f: Field): boolean | string[] {
+    return f.inherited?.(this.values()) ?? false;
+  }
+
+  protected inheritedHas(f: Field, v: string): boolean {
+    const i = this.inherited(f);
+    return Array.isArray(i) && i.includes(v);
   }
 
   /** A state field's pill: text, tone and the reason as tooltip (null: none). */
@@ -367,8 +397,6 @@ export class AttrForm {
         return v ? new Date(v as string).toLocaleString() : '—';
       case 'date':
         return day(v as string) || '—';
-      case 'seconds':
-        return v == null ? t(f.placeholder ?? 'field.default') : `${v} s`;
       case 'select':
         return this.optionLabel(f);
       default:
@@ -443,7 +471,19 @@ export class AttrForm {
   }
 
   protected setFlag(key: string, on: boolean): void {
-    this.set(key, on);
+    const followers = this.fields().filter((f) => f.follows === key);
+    if (!followers.length) {
+      this.set(key, on);
+      return;
+    }
+    // On: the followers are sent empty. Off: they start from what they showed, except a locked one,
+    // which the server decides whatever the client stores.
+    const next: Record<string, FormValue> = { ...this.form(), [key]: on };
+    for (const f of followers) {
+      const empty = f.type === 'multi' ? [] : false;
+      next[f.key] = on || f.forced?.(this.ctx()) ? empty : (this.inherited(f) as FormValue);
+    }
+    this.draft.set(next);
   }
 
   protected has(key: string, v: string): boolean {
@@ -458,7 +498,7 @@ export class AttrForm {
   }
 
   private body(form: Record<string, FormValue>): Record<string, unknown> {
-    return Object.fromEntries(this.fields().filter((f) => !f.readonly).map((f) => [f.key, toApi(f, form[f.key])]));
+    return Object.fromEntries(this.fields().filter((f) => !f.readonly && !f.local).map((f) => [f.key, toApi(f, form[f.key])]));
   }
 
   protected async save(e: Event): Promise<void> {

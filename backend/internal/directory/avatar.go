@@ -103,6 +103,15 @@ func (s *Service) RemoveAvatar(ctx context.Context, actor Actor, userID uuid.UUI
 // Avatar returns the avatar of an active user; ErrNotFound when there is none, the user is
 // inactive or unknown.
 func (s *Service) Avatar(ctx context.Context, userID uuid.UUID) (Avatar, error) {
+	return s.avatar(ctx, userID, "avatars.*")
+}
+
+// AvatarHead is Avatar without the image's bytes: what a revalidation needs.
+func (s *Service) AvatarHead(ctx context.Context, userID uuid.UUID) (Avatar, error) {
+	return s.avatar(ctx, userID, "avatars.user_id, avatars.content_type, avatars.digest, avatars.updated_at")
+}
+
+func (s *Service) avatar(ctx context.Context, userID uuid.UUID, cols string) (Avatar, error) {
 	var row struct {
 		Avatar
 		Enabled    bool       `gorm:"column:enabled"`
@@ -110,7 +119,7 @@ func (s *Service) Avatar(ctx context.Context, userID uuid.UUID) (Avatar, error) 
 		ApprovedAt *time.Time `gorm:"column:approved_at"`
 	}
 	err := s.db.WithContext(ctx).Table("avatars").
-		Select("avatars.*, o.enabled AS enabled, o.expires_at AS expires_at, o.approved_at AS approved_at").
+		Select(cols+", o.enabled AS enabled, o.expires_at AS expires_at, o.approved_at AS approved_at").
 		Joins("JOIN directory_objects o ON o.id = avatars.user_id").
 		Where("avatars.user_id = ?", userID).Take(&row).Error
 	if err != nil {

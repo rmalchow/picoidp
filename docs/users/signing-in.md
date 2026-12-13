@@ -227,7 +227,9 @@ combination of:
 **Confirm it's you.** Adding, removing and new recovery codes need a proof from the last 5 minutes;
 signing in counts. Otherwise the form asks for it first: with both an authenticator app and a
 passkey, the one you are *not* changing (removing the app asks for your passkey), with a link to use
-the other; with neither, a code mailed to you. When your browser takes over for a passkey, a panel
+the other; with neither, a code mailed to you. Your **first** second factor always takes that mailed
+code, even right after signing in: whoever has only your password cannot bind a factor of their own
+to your account in My profile. When your browser takes over for a passkey, a panel
 "Use your passkey" covers the page until it answers; **Cancel** there cancels the browser's prompt.
 
 | Factor | What it is | Good for |

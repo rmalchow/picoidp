@@ -6,7 +6,18 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.7.1] - 2026-12-13
+## [0.8.0] - 2026-12-13
+
+### Upgrading
+
+- **Upgrading to 0.8 requires 0.7.x.** The migrations of 0.3–0.7 are folded into one baseline per
+  database (`00015_baseline.sql`, the schema of 0.7.x). A database of 0.7.x upgrades as before; one of
+  an earlier release is refused at start, untouched: start the newest 0.7.x on it once, then 0.8.
+- **Before the upgrade, check the environment** (each point is detailed below): an `IDP_SETTING_*` list
+  written comma-separated (`totp,passkey`) or as `none` stops the start; rewrite it as YAML
+  (`[totp, passkey]`, `[]`). Per-client token lifetimes are dropped. A client logo picked from the
+  built-in catalogue shows the generic icon until it is picked again.
+- 0.7.1 was never tagged; its changes ship in this release.
 
 ### Added
 
@@ -23,12 +34,76 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Changed
 
+- **The application logo catalogue moved into the admin app.** Picking one of the 251 logos in a
+  client's Logo card now uploads it as a 256 × 256 image, like any other logo; the catalogue loads only
+  when the choice opens (one compressed download of about 60 KB instead of 251 requests). Its credits
+  are a page of the admin app, linked from `/attributions`. Each logo is kept simplified (390 KB of SVG
+  became 165 KB), and Open WebUI's mark is drawn as plain shapes.
+  **Breaking:** a client whose logo was picked from the catalogue before shows the generic icon until
+  its logo is picked again; the admin API refuses a logo given by name (`{"logo": "jellyfin"}`), and
+  `/static/app-logos/…` and `/attributions/licenses/…` are gone.
+
+- **`IDP_SETTING_<KEY>` values are YAML, read exactly as the settings file's value for that key.**
+  **Breaking** for lists: `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` is now `[totp, passkey]`,
+  `none` is now `[]`, `IDP_SETTING_THEME_OVERRIDABLE=wordmark, heading` is now `[wordmark, heading]`;
+  the old forms stop the start with `must be a list of …`. A value starting with `#` is quoted inside
+  the variable (`IDP_SETTING_ACCENT='"#0b5cad"'`). Booleans, texts and paths are unchanged, so the
+  lock-out recipe `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` still works. The admin app's lock
+  now says "Set by configuration" for every configured field.
+
+- **App icon and organisation logo are told apart.** A client's Attributes card is now "App icon",
+  its Theming row "Organisation logo", each with a line saying where it shows. **Change…** opens an upload
+  box beside the icon that also takes a dropped image, the catalogue below; a choice applies and closes it.
+  The Theming logo and background boxes take a dropped image while editing.
+
+- **The client editor's Sign-in requirement reads in rows.** Each setting has its label on the left;
+  a first row, **Use the server's**, shows the server's setting faded while the client stores none of
+  its own, and switching it off makes the five the client's own, starting from the server's. The hints
+  under the Methods and Groups claim fields are gone.
+
 - **No PIN prompt for a passkey after the password.** The second step asks the passkey with user
   verification `discouraged`, so a security key with a PIN is touched instead of asked its PIN on
   every sign-in; where an application requires user verification it is still asked.
 - **The built-in background is Aurora.** A theme without a background image now shows its accent and the
   accent's opposite colour glowing on a sky of a third colour instead of the plain page; choose Plain
   to keep the 0.7.0 look.
+
+### Removed
+
+- **Per-client token lifetimes.** The access token, online session, offline idle and offline maximum
+  settings are gone from clients, the admin API (`access_token_ttl`, `online_ttl`, `offline_idle_ttl`,
+  `offline_max_ttl`) and the admin app; every client uses the former defaults (5 minutes; 8 hours; 30
+  days unused, 90 days at most). Migration 00016 drops the columns.
+
+- **Upgrade hints from 0.6.** The former sign-in settings `second_factors` / `passkey_sign_in`
+  (`IDP_SETTING_SECOND_FACTORS`, `IDP_SETTING_PASSKEY_SIGN_IN`) still stop the start, now as unknown
+  settings without the replacement spelled out (the table is in `deployment/README.md`); a start with
+  only `IDP_PUBLIC_URL` stops for the missing `IDP_BASE_URL`.
+
+### Fixed
+
+- **A save in the admin app can no longer undo a disable.** Saving a user reads them under the row's
+  lock, so a disable made meanwhile by someone else stays.
+
+### Security
+
+- **Access tokens end with their session.** Userinfo and introspection refuse an access token whose
+  session has ended, by idle or maximum age as well as by sign-out, unless it was signed in with
+  `offline_access`; a new password, or a factor added or removed, also ends the sign-ins made in the
+  other sessions it ends, at once instead of at the next hourly purge.
+- **The admin entry no longer piles up cookies.** Each start of `/admin/login` expires the browser's
+  earlier admin sign-in flows but the newest, and its return target is bounded like the sign-in flow's:
+  a page opening the entry over and over could otherwise fill the browser's cookies for the idp host
+  (behind an 8 KB header limit, every request then failed for 10 minutes).
+- **Enrolment counts only for administrators.** The sign-in setting's answer gives how many users hold
+  which second factor only to callers who may read the sign-in statistics; any other reader, every group
+  member among them, gets `null`.
+- **A first second factor in My profile needs a code by mail.** Signing in with the password alone no
+  longer lets My profile add an authenticator app or passkey to an account that holds none: the code
+  mailed to the account's address comes first, as in the sign-in. Whoever has only a password cannot
+  bind a factor of their own.
+- **"Send sign-in" at most once a minute per user.** A second mail to the same user within a minute is
+  refused (429), so a delegate holding `credentials` cannot flood a mailbox from the idp's sender.
 
 ## [0.7.0] - 2026-12-12
 

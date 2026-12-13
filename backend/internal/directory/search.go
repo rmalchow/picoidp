@@ -63,6 +63,8 @@ type ObjectQuery struct {
 	Allowed     *Condition
 	After       *uuid.UUID
 	Limit       int
+	// noTotal: the page alone, Total left 0 (Items, whose callers want the rows by id).
+	noTotal bool
 }
 
 // Record is a directory object's list record, its common row: everything a listing searches,
@@ -282,13 +284,17 @@ func find(tx *gorm.DB, q ObjectQuery, now time.Time) (Page, error) {
 		return Page{}, err
 	}
 	page := Page{Items: []Item{}}
-	if err := objects(tx).Where(c.sql(), c.args...).Count(&page.Total).Error; err != nil {
-		return Page{}, err
+	total := int64(len(q.IDs)) // without the count, at most the ids asked for
+	if !q.noTotal {
+		if err := objects(tx).Where(c.sql(), c.args...).Count(&page.Total).Error; err != nil {
+			return Page{}, err
+		}
+		total = page.Total
 	}
-	if q.Limit <= 0 || page.Total == 0 {
+	if q.Limit <= 0 || total == 0 {
 		return page, nil
 	}
-	p, err := q.where(now, kindFilter(q, page.Total))
+	p, err := q.where(now, kindFilter(q, total))
 	if err != nil {
 		return Page{}, err
 	}
@@ -399,7 +405,7 @@ func (s *Service) Items(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Ite
 	tx := s.db.WithContext(ctx)
 	out := map[uuid.UUID]Item{}
 	for chunk := range slices.Chunk(ids, idChunk) {
-		page, err := find(tx, ObjectQuery{IDs: chunk, Allowed: Unrestricted(), Limit: len(chunk)}, s.now())
+		page, err := find(tx, ObjectQuery{IDs: chunk, Allowed: Unrestricted(), Limit: len(chunk), noTotal: true}, s.now())
 		if err != nil {
 			return nil, err
 		}
