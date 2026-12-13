@@ -52,6 +52,7 @@
   "api.no_password": "该用户没有密码。",
   "api.public_client": "公共客户端没有密钥。",
   "api.inactive": "该用户已停用。",
+  "api.too_soon": "不到一分钟前已发送过登录邮件。请一分钟后再试。",
   "api.username_taken": "此用户名已被占用。",
   "api.email_taken": "此电子邮件属于另一个账户。",
   "api.name_taken": "此名称已被占用。",

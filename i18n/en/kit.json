@@ -52,6 +52,7 @@
   "api.no_password": "The user has no password.",
   "api.public_client": "A public client has no secret.",
   "api.inactive": "The user is disabled.",
+  "api.too_soon": "A sign-in mail was sent less than a minute ago. Try again in a minute.",
   "api.username_taken": "This username is taken.",
   "api.email_taken": "This email belongs to another account.",
   "api.name_taken": "This name is taken.",

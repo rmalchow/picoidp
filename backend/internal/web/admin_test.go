@@ -431,6 +431,15 @@ func TestAdminAPI(t *testing.T) {
 		if err := gdb.Where("action = ? AND target_id = ?", "user.signin.mail", f.alice.ID).Take(&ev).Error; err != nil || ev.ActorName != "carol" {
 			t.Errorf("send sign-in event: %+v %v", ev, err)
 		}
+		// A second one within the minute is refused, mails nothing and records nothing (X-03).
+		resp = f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/sign-in-mail", nil, carol)
+		if code, _, _ := errOf(t, resp); resp.StatusCode != 429 || code != "too_soon" || resp.Header.Get("Retry-After") != "60" || len(f.mail.sent) != 1 {
+			t.Errorf("send sign-in again: %d %s, %d mails", resp.StatusCode, code, len(f.mail.sent))
+		}
+		var signInMails int64
+		if err := gdb.Model(&directory.AuditEvent{}).Where("action = ? AND target_id = ?", "user.signin.mail", f.alice.ID).Count(&signInMails).Error; err != nil || signInMails != 1 {
+			t.Errorf("events after a refused send: %d %v", signInMails, err)
+		}
 		if resp := f.req("POST", h, "/api/users/"+f.alice.ID.String()+"/password-reset", nil, carol); resp.StatusCode != 404 && resp.StatusCode != 405 {
 			t.Errorf("retired password-reset: %d", resp.StatusCode)
 		}

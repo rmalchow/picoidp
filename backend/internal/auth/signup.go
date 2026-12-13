@@ -30,6 +30,9 @@ const (
 	signupMailCap = 30
 	// approvalMailGap is the least time between two approval mails to one approver (Decision 11).
 	approvalMailGap = time.Hour
+	// signInMailGap is the least time between two "Send sign-in" mails to one user (finding X-03):
+	// a delegate with credentials on users cannot flood a mailbox from the idp's sender.
+	signInMailGap = time.Minute
 )
 
 // signupState is a pending sign-up as the flow uses it: what the user typed and the id the user
@@ -101,29 +104,30 @@ func (c *signupMails) take(now time.Time) (ok, warn bool) {
 	return true, false
 }
 
-// approvalMails remembers when each approver was last sent an approval mail.
-type approvalMails struct {
+// mailGap remembers when each recipient was last sent a mail of one kind, in memory: approval
+// mails (an hour apart per approver), "Send sign-in" mails (a minute apart per user).
+type mailGap struct {
 	mu   sync.Mutex
 	last map[uuid.UUID]time.Time
 }
 
-// take reports whether approver may be mailed at now, recording it; it forgets entries older
-// than the gap.
-func (a *approvalMails) take(approver uuid.UUID, now time.Time) bool {
+// take reports whether id may be mailed at now, gap after its last mail, recording it; it
+// forgets entries older than the gap.
+func (a *mailGap) take(id uuid.UUID, now time.Time, gap time.Duration) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.last == nil {
 		a.last = map[uuid.UUID]time.Time{}
 	}
 	for k, t := range a.last {
-		if now.Sub(t) >= approvalMailGap {
+		if now.Sub(t) >= gap {
 			delete(a.last, k)
 		}
 	}
-	if _, ok := a.last[approver]; ok {
+	if _, ok := a.last[id]; ok {
 		return false
 	}
-	a.last[approver] = now
+	a.last[id] = now
 	return true
 }
 

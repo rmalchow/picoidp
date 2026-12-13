@@ -21,6 +21,9 @@ func (s *Service) SendSignIn(ctx context.Context, actor directory.Actor, userID 
 	if err != nil {
 		return err
 	}
+	if !s.signInMails.take(userID, s.now(), signInMailGap) {
+		return ErrSignInMailTooSoon
+	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		window := s.ts().Add(directory.CodeWindow)
 		if err := directory.SetCodeWindow(tx, userID, &window); err != nil {

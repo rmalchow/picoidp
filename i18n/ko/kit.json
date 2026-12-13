@@ -52,6 +52,7 @@
   "api.no_password": "사용자에게 비밀번호가 없습니다.",
   "api.public_client": "공개 클라이언트에는 시크릿이 없습니다.",
   "api.inactive": "사용자가 비활성화되어 있습니다.",
+  "api.too_soon": "1분 이내에 로그인 메일을 이미 보냈습니다. 1분 후에 다시 시도하세요.",
   "api.username_taken": "이미 사용 중인 사용자 이름입니다.",
   "api.email_taken": "이 이메일은 다른 계정에서 사용 중입니다.",
   "api.name_taken": "이미 사용 중인 이름입니다.",

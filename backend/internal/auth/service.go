@@ -125,7 +125,8 @@ type Service struct {
 	Stats *stats.Counter
 
 	signupMails   signupMails
-	approvalMails approvalMails
+	approvalMails mailGap
+	signInMails   mailGap
 }
 
 // New returns the service and subscribes to dir's UserInactive (disabling a user ends their

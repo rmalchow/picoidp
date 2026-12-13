@@ -52,6 +52,7 @@
   "api.no_password": "La cuenta no tiene contraseña.",
   "api.public_client": "Un cliente público no tiene secreto.",
   "api.inactive": "La cuenta está desactivada.",
+  "api.too_soon": "Se envió un correo de inicio de sesión hace menos de un minuto. Vuelva a intentarlo en un minuto.",
   "api.username_taken": "Este nombre de usuario ya está en uso.",
   "api.email_taken": "Este correo electrónico pertenece a otra cuenta.",
   "api.name_taken": "Este nombre ya está en uso.",

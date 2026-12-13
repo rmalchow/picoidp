@@ -18,7 +18,7 @@ import (
 // gives a message's data for its recipient. Logged by template and user id, never by address.
 func (s *Service) mailDeciders(ctx context.Context, ids []uuid.UUID, template string, data func(a directory.User) map[string]any) {
 	for _, id := range ids {
-		if !s.approvalMails.take(id, s.now()) {
+		if !s.approvalMails.take(id, s.now(), approvalMailGap) {
 			continue
 		}
 		a, err := s.dir.User(ctx, id)
