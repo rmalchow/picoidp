@@ -18,6 +18,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:   # manual run from main: same as a push
 
 env:
   GOTOOLCHAIN: local
@@ -129,7 +130,7 @@ jobs:
       - name: Register QEMU (linux/arm64 under emulation)
         run: docker run --privileged --rm tonistiigi/binfmt --install arm64
       - name: Log in to git.rand0m.me
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           REGISTRY_USER: ${{ vars.REGISTRY_USER }}
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
@@ -138,8 +139,8 @@ jobs:
         env:
           REGISTRY: git.rand0m.me/share
           PLATFORMS: linux/amd64,linux/arm64
-          PUSH: ${{ github.event_name == 'push' && '1' || '0' }}
-          LATEST: ${{ github.event_name == 'push' && '1' || '0' }}
+          PUSH: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+          LATEST: ${{ github.event_name != 'pull_request' && '1' || '0' }}
         run: |
           set -eu
           export TAG="${GITHUB_SHA:0:8}" CI_JOB_ID="${{ github.run_id }}"
