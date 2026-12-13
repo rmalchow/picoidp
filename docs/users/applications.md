@@ -1,6 +1,6 @@
 ---
 title: "Applications (clients)"
-description: "Registering applications: public and confidential clients, redirect URIs, grant types, the groups claim, lifetimes and who may sign in."
+description: "Registering applications: public and confidential clients, redirect URIs, grant types, the groups claim, token lifetimes and who may sign in."
 order: 5
 ---
 
@@ -47,8 +47,7 @@ id and moving the configuration over.
 
 ## Settings on the Attributes tab
 
-The settings are grouped under **Identity**, **URLs**, **Protocol**, **Sign-in requirement** and
-**Lifetimes**.
+The settings are grouped under **Identity**, **URLs**, **Protocol** and **Sign-in requirement**.
 
 ### URLs
 
@@ -241,14 +240,13 @@ the client now asks. The API answer of a client carries the server's part read-o
 
 ### Lifetimes
 
-All four are in seconds; leave empty for the default.
+The same for every client:
 
-| Setting | Default | Allowed | Meaning |
-|---|---|---|---|
-| Access token | 300 (5 min) | 60 – 3600 | How long an access token and ID token stay valid. |
-| Online session | 28800 (8 h) | 300 – 86400 | How long a refresh token works when the app did **not** ask for `offline_access`. It also ends when the user's idp session ends (sign-out, idle timeout). |
-| Offline idle | 2592000 (30 d) | 3600 – 7776000 | With `offline_access`: a refresh token unused for this long expires. |
-| Offline maximum | 7776000 (90 d) | offline idle – 31536000 | With `offline_access`: the hard limit after the first sign-in, however often it is refreshed. |
+| What | Lifetime |
+|---|---|
+| Access token and ID token | 5 minutes |
+| Refresh token when the app did **not** ask for `offline_access` | 8 hours from the sign-in; it also ends when the user's idp session ends (sign-out, idle timeout) |
+| Refresh token with `offline_access` | expires when unused for 30 days, and at most 90 days after the first sign-in, however often it is refreshed |
 
 A refresh token is single-use: every refresh returns a new one. If an old one is presented again,
 the idp assumes it was stolen and revokes the whole sign-in.

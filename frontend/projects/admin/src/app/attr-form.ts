@@ -3,7 +3,7 @@ import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type DirObject } from './admin-api';
 import { type Key, T, t } from './i18n';
 import { Notices } from './notices';
-import { day, fromDateInput, fromLocalInput, numberOrNull, patchOf, toLocalInput } from './rules';
+import { day, fromDateInput, fromLocalInput, patchOf, toLocalInput } from './rules';
 
 type FormValue = string | boolean | string[];
 
@@ -15,7 +15,7 @@ type FormValue = string | boolean | string[];
 export interface Field {
   key: string;
   label: Key;
-  type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'seconds' | 'select' | 'multi';
+  type?: 'text' | 'email' | 'url' | 'toggle' | 'state' | 'datetime' | 'date' | 'lines' | 'select' | 'multi';
   /**
    * A multi's options; `off` gives the reason an option cannot be chosen (shown off and disabled), or
    * null, from the object's values with the form's over them.
@@ -80,8 +80,6 @@ function toForm(f: Field, v: unknown): FormValue {
       return day(v as string | null);
     case 'lines':
       return [...((v as string[] | undefined) ?? [])];
-    case 'seconds':
-      return v == null ? '' : String(v);
     case 'multi':
       return [...((v as string[] | undefined) ?? [])];
     default:
@@ -97,8 +95,6 @@ function toApi(f: Field, v: FormValue): unknown {
       return fromDateInput(v as string);
     case 'lines':
       return (v as string[]).map((x) => x.trim()).filter(Boolean);
-    case 'seconds':
-      return numberOrNull(v as string);
     default:
       return v;
   }
@@ -193,7 +189,7 @@ function toApi(f: Field, v: FormValue): unknown {
                         <input
                           [id]="formId + f.key"
                           [required]="!!f.required"
-                          [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'seconds' ? 'number' : f.type === 'email' ? 'email' : 'text'"
+                          [type]="f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'"
                           [value]="form()[f.key]"
                           [attr.placeholder]="f.placeholder ? (f.placeholder | t) : null"
                           [attr.aria-invalid]="fieldError(f.key) ? true : null"
@@ -367,8 +363,6 @@ export class AttrForm {
         return v ? new Date(v as string).toLocaleString() : '—';
       case 'date':
         return day(v as string) || '—';
-      case 'seconds':
-        return v == null ? t(f.placeholder ?? 'field.default') : `${v} s`;
       case 'select':
         return this.optionLabel(f);
       default:

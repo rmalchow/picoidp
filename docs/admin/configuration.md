@@ -232,7 +232,7 @@ These are fixed in the binary; they are listed so you don't look for a variable:
 
 | What | Value |
 |---|---|
-| Access and ID token lifetime | 5 minutes, unless a client sets its own in the admin app |
+| Access and ID token lifetime | 5 minutes |
 | Authorization code | 60 seconds, single use |
 | Refresh token without `offline_access` | while the idp session lives, at most 8 hours |
 | Refresh token with `offline_access` | 30 days after last use, at most 90 days |

@@ -90,12 +90,12 @@ describe('AttrForm', () => {
     expect([...cell().querySelectorAll('button')].map((b) => b.getAttribute('title'))).toEqual(['Remove', 'Remove', 'Add']);
   });
 
-  it('groups a client as Identity, URLs, Protocol, Sign-in requirement, Lifetimes; Groups format is disabled while groups are not sent', () => {
+  it('groups a client as Identity, URLs, Protocol, Sign-in requirement; Groups format is disabled while groups are not sent', () => {
     const { el, edit, fixture } = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: false, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: false, groups_format: 'name' });
-    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Sign-in requirement', 'Lifetimes']);
+    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Sign-in requirement']);
     // Each group's first label; Protocol opens with Grant types, labelled like Groups claim below it.
     const heads = [...el.querySelectorAll('.adm-fields')].flatMap((g) => g.querySelector('.adm-label')?.textContent?.trim() ?? []);
-    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Second factor', 'Access token (s)']);
+    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Second factor']);
     // Groups claim: one cell holding the switch and the format, no cell of its own for the format
     const labels = [...el.querySelectorAll('.adm-label')].map((l) => l.textContent!.trim());
     expect(labels).toContain('Groups claim');

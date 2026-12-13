@@ -29,15 +29,9 @@ const (
 
 var grantTypes = []string{GrantAuthorizationCode, GrantRefreshToken, GrantClientCredentials, GrantDeviceCode}
 
-// Lifetime bounds in seconds (design.md Decision 3). The defaults are applied by oidc.
 const (
-	minAccessTTL, maxAccessTTL     = 60, 3600
-	minOnlineTTL, maxOnlineTTL     = 300, 86400
-	minOfflineIdle, maxOfflineIdle = 3600, 7776000
-	maxOfflineMax                  = 31536000
-	DefaultOfflineIdleTTL          = 2592000
-	maxURIs, MaxURILen             = 20, 512
-	MaxSlug                        = 64
+	maxURIs, MaxURILen = 20, 512
+	MaxSlug            = 64
 )
 
 // Client is an OIDC client. Slug is the protocol's client_id; ID is the object id. Slug and
@@ -63,15 +57,11 @@ type Client struct {
 	ImplicitConsent bool
 	// RequirePKCE: its authorization requests must carry a code challenge; false only for a
 	// confidential client (oidc-conformance design.md Decision 1).
-	RequirePKCE    bool
-	AccessTokenTTL *int
-	OnlineTTL      *int
-	OfflineIdleTTL *int
-	OfflineMaxTTL  *int
-	Logo           string            // "" or LogoUpload + digest; a name an earlier release stored counts as ""
-	Req            ClientRequirement // its sign-in requirement; Methods nil for the server's
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	RequirePKCE bool
+	Logo        string            // "" or LogoUpload + digest; a name an earlier release stored counts as ""
+	Req         ClientRequirement // its sign-in requirement; Methods nil for the server's
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 func (Client) TableName() string { return "use directory loaders: Client" }
@@ -143,10 +133,6 @@ type ClientInput struct {
 	ImplicitConsent *bool
 	RequirePKCE     *bool
 	Logo            string // must be ""; a logo is uploaded after creation
-	AccessTokenTTL  *int
-	OnlineTTL       *int
-	OfflineIdleTTL  *int
-	OfflineMaxTTL   *int
 	// The sign-in requirement; SecondFactorMethods empty for the server's.
 	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback bool
 	SecondFactorMethods                                                                  []string
@@ -169,10 +155,6 @@ type ClientPatch struct {
 	ImplicitConsent *bool
 	RequirePKCE     *bool
 	Logo            *string // "" (removes the logo) or LogoUploadMarker (keeps an upload)
-	AccessTokenTTL  Change[int]
-	OnlineTTL       Change[int]
-	OfflineIdleTTL  Change[int]
-	OfflineMaxTTL   Change[int]
 	// The sign-in requirement.
 	RequireSecondFactor, RequireUserVerification, RefusePasskeyAlone, RefuseMailFallback *bool
 	SecondFactorMethods                                                                  *[]string
@@ -251,13 +233,6 @@ func validateURIs(field string, vs []string) error {
 	return nil
 }
 
-func validateTTL(field string, v *int, lo, hi int) error {
-	if v != nil && (*v < lo || *v > hi) {
-		return invalid(field, "out of bounds")
-	}
-	return nil
-}
-
 // validateClient checks a client row as it will be stored.
 func validateClient(c *Client) error {
 	if err := ValidateSlug(c.Slug); err != nil {
@@ -292,29 +267,13 @@ func validateClient(c *Client) error {
 	if c.GroupsFormat != "name" && c.GroupsFormat != "path" {
 		return invalid("groups_format", `must be "name" or "path"`)
 	}
-	if err := validateTTL("access_token_ttl", c.AccessTokenTTL, minAccessTTL, maxAccessTTL); err != nil {
-		return err
-	}
-	if err := validateTTL("online_ttl", c.OnlineTTL, minOnlineTTL, maxOnlineTTL); err != nil {
-		return err
-	}
-	if err := validateTTL("offline_idle_ttl", c.OfflineIdleTTL, minOfflineIdle, maxOfflineIdle); err != nil {
-		return err
-	}
-	idle := DefaultOfflineIdleTTL
-	if c.OfflineIdleTTL != nil {
-		idle = *c.OfflineIdleTTL
-	}
-	if err := validateTTL("offline_max_ttl", c.OfflineMaxTTL, idle, maxOfflineMax); err != nil {
-		return err
-	}
 	return nil
 }
 
 // clientSettingsCols are the client-row columns UpdateClient writes; the slug never changes.
 var clientSettingsCols = []string{
 	"redirect_uris", "post_logout_uris", "grant_types", "send_groups",
-	"groups_format", "ask_every_time", "implicit_consent", "require_pkce", "access_token_ttl", "online_ttl", "offline_idle_ttl", "offline_max_ttl",
+	"groups_format", "ask_every_time", "implicit_consent", "require_pkce",
 	"require_second_factor", "second_factor_methods", "require_user_verification", "refuse_passkey_alone",
 	"refuse_mail_fallback",
 }
@@ -348,8 +307,7 @@ func clientAttrs(c *Client) map[string]any {
 		"redirect_uris": c.RedirectURIs, "post_logout_uris": c.PostLogoutURIs, "grant_types": c.GrantTypes,
 		"launch_url": c.LaunchURL, "send_groups": c.SendGroups, "groups_format": c.GroupsFormat,
 		"ask_every_time": c.AskEveryTime, "implicit_consent": c.ImplicitConsent, "require_pkce": c.RequirePKCE,
-		"access_token_ttl": c.AccessTokenTTL, "online_ttl": c.OnlineTTL,
-		"offline_idle_ttl": c.OfflineIdleTTL, "offline_max_ttl": c.OfflineMaxTTL, "folder_id": c.FolderID,
+		"folder_id":             c.FolderID,
 		"logo":                  c.LogoName(),
 		"require_second_factor": c.Req.RequireSecondFactor, "second_factor_methods": orEmpty(c.Req.Methods),
 		"require_user_verification": c.Req.RequireUV, "refuse_passkey_alone": c.Req.RefusePasskeyAlone,
@@ -383,8 +341,7 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 		AskEveryTime:    in.AskEveryTime != nil && *in.AskEveryTime,
 		ImplicitConsent: in.ImplicitConsent != nil && *in.ImplicitConsent,
 		RequirePKCE:     in.RequirePKCE == nil || *in.RequirePKCE,
-		AccessTokenTTL:  in.AccessTokenTTL, OnlineTTL: in.OnlineTTL,
-		OfflineIdleTTL: in.OfflineIdleTTL, OfflineMaxTTL: in.OfflineMaxTTL, Logo: in.Logo,
+		Logo:            in.Logo,
 		Req: ClientRequirement{
 			RequireSecondFactor: in.RequireSecondFactor, RequireUV: in.RequireUserVerification,
 			RefusePasskeyAlone: in.RefusePasskeyAlone, RefuseMailFallback: in.RefuseMailFallback,
@@ -464,15 +421,6 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 				*dst = orEmpty(*v)
 			}
 		}
-		setTTL := func(name string, dst **int, v Change[int]) {
-			if !v.Set {
-				return
-			}
-			if (v.Value == nil) != (*dst == nil) || (v.Value != nil && *v.Value != **dst) {
-				changes[name] = [2]any{*dst, v.Value}
-				*dst = v.Value
-			}
-		}
 		setChange(changes, "name", &c.Name, p.Name)
 		setList("redirect_uris", &c.RedirectURIs, p.RedirectURIs)
 		setList("post_logout_uris", &c.PostLogoutURIs, p.PostLogoutURIs)
@@ -486,10 +434,6 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		setChange(changes, "ask_every_time", &c.AskEveryTime, p.AskEveryTime)
 		setChange(changes, "implicit_consent", &c.ImplicitConsent, p.ImplicitConsent)
 		setChange(changes, "require_pkce", &c.RequirePKCE, p.RequirePKCE)
-		setTTL("access_token_ttl", &c.AccessTokenTTL, p.AccessTokenTTL)
-		setTTL("online_ttl", &c.OnlineTTL, p.OnlineTTL)
-		setTTL("offline_idle_ttl", &c.OfflineIdleTTL, p.OfflineIdleTTL)
-		setTTL("offline_max_ttl", &c.OfflineMaxTTL, p.OfflineMaxTTL)
 		setChange(changes, "require_second_factor", &c.Req.RequireSecondFactor, p.RequireSecondFactor)
 		setChange(changes, "require_user_verification", &c.Req.RequireUV, p.RequireUserVerification)
 		setChange(changes, "refuse_passkey_alone", &c.Req.RefusePasskeyAlone, p.RefusePasskeyAlone)
@@ -524,8 +468,7 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 		}
 		if err := tx.Model(&clientRow{}).Where("id = ?", c.ID).Select(clientSettingsCols).Updates(&clientRow{
 			RedirectURIs: c.RedirectURIs, PostLogoutURIs: c.PostLogoutURIs, GrantTypes: c.GrantTypes, SendGroups: c.SendGroups,
-			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, RequirePKCE: c.RequirePKCE, AccessTokenTTL: c.AccessTokenTTL, OnlineTTL: c.OnlineTTL,
-			OfflineIdleTTL: c.OfflineIdleTTL, OfflineMaxTTL: c.OfflineMaxTTL,
+			GroupsFormat: c.GroupsFormat, AskEveryTime: c.AskEveryTime, ImplicitConsent: c.ImplicitConsent, RequirePKCE: c.RequirePKCE,
 			RequireSecondFactor: c.Req.RequireSecondFactor, SecondFactorMethods: FormatMethods(c.Req.Methods),
 			RequireUserVerification: c.Req.RequireUV, RefusePasskeyAlone: c.Req.RefusePasskeyAlone,
 			RefuseMailFallback: c.Req.RefuseMailFallback,

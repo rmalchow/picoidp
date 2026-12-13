@@ -132,10 +132,6 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
     forced: (v) => (v['confidential'] === false ? { on: true, why: t('field.pkce_public') } : null),
   },
   ...CLIENT_REQUIREMENT,
-  { key: 'access_token_ttl', label: 'field.access_token_ttl', type: 'seconds', placeholder: 'field.default', group: 'field.lifetimes' },
-  { key: 'online_ttl', label: 'field.online_ttl', type: 'seconds', placeholder: 'field.default' },
-  { key: 'offline_idle_ttl', label: 'field.offline_idle_ttl', type: 'seconds', placeholder: 'field.default' },
-  { key: 'offline_max_ttl', label: 'field.offline_max_ttl', type: 'seconds', placeholder: 'field.default' },
 ];
 
 /** A client's one attribute card (design Decision 14): identity and protocol together. */

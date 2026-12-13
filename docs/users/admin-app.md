@@ -197,7 +197,7 @@ Clients:
   every time**, in the same place viewed and edited (saved with the rest under Edit/Save). On, every
   sign-in to the client asks which account to use; see
   [Applications](/docs/users/applications/#asking-which-account).
-- **Sign-in requirement**, a group of the client's settings between Protocol and Lifetimes (edited
+- **Sign-in requirement**, a group of the client's settings after Protocol (edited
   with the rest under Edit/Save): **Second factor** (Require), **Methods** (Authenticator app,
   Passkey; none on: the server's), **Passkeys** (Only with PIN or biometric), **Passkey alone**
   (Refuse) and **Code by mail** (Refuse). Each only tightens the server's setting. A toggle the server

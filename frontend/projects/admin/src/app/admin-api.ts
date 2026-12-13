@@ -116,10 +116,6 @@ export interface ClientObj extends Common {
   implicit_consent: boolean;
   /** Authorization requests must carry a PKCE code challenge; always true for a public client. */
   require_pkce: boolean;
-  access_token_ttl: number | null;
-  online_ttl: number | null;
-  offline_idle_ttl: number | null;
-  offline_max_ttl: number | null;
   /** The logo: '' (none), a built-in logo's name, or 'upload' for an uploaded image. */
   logo: string;
   /** Host-relative URL of the logo, `null` without one. */

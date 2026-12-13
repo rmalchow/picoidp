@@ -19,6 +19,11 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ### Removed
 
+- **Per-client token lifetimes.** The access token, online session, offline idle and offline maximum
+  settings are gone from clients, the admin API (`access_token_ttl`, `online_ttl`, `offline_idle_ttl`,
+  `offline_max_ttl`) and the admin app; every client uses the former defaults (5 minutes; 8 hours; 30
+  days unused, 90 days at most). Migration 00016 drops the columns.
+
 - **Upgrade hints from 0.6.** The former sign-in settings `second_factors` / `passkey_sign_in`
   (`IDP_SETTING_SECOND_FACTORS`, `IDP_SETTING_PASSKEY_SIGN_IN`) still stop the start, now as unknown
   settings without the replacement spelled out (the table is in `deployment/README.md`); a start with

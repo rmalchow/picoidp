@@ -9,7 +9,7 @@ const client = (launch_url = '') =>
     id: 'wiki', kind: 'client', name: 'wiki', client_id: 'wiki', display_name: 'Wiki', confidential: false,
     folder_id: null, permissions: ['read', 'write'], created_at: '', updated_at: '', redirect_uris: [],
     post_logout_redirect_uris: [], grant_types: ['authorization_code'], launch_url, send_groups: true, ask_every_time: false, implicit_consent: false, require_pkce: true,
-    groups_format: 'name', access_token_ttl: null, online_ttl: null, offline_idle_ttl: null, offline_max_ttl: null,
+    groups_format: 'name',
     logo: '', logo_url: null, require_second_factor: false, second_factor_methods: [], require_user_verification: false,
     refuse_passkey_alone: false, refuse_mail_fallback: false,
     server_requirement: { second_factor_required: true, second_factor_methods: ['totp', 'passkey'], second_factor_user_verification: false, passkey_first_factor: false, mail_fallback: false },

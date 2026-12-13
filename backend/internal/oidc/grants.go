@@ -99,14 +99,14 @@ func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (
 // refreshExpiry is the end of a refresh token issued now for g.
 func refreshExpiry(c directory.Client, g grant, now time.Time) (exp, maxExp time.Time) {
 	if !g.offline() {
-		end := g.CreatedAt.Add(ttl(c.OnlineTTL, defaultOnlineTTL))
+		end := g.CreatedAt.Add(onlineTTL)
 		return end, end
 	}
 	maxExp = g.MaxExpiresAt
 	if g.CodeUsedAt == nil {
-		maxExp = now.Add(ttl(c.OfflineMaxTTL, defaultOfflineMaxTTL))
+		maxExp = now.Add(offlineMaxTTL)
 	}
-	exp = now.Add(ttl(c.OfflineIdleTTL, defaultOfflineIdleTTL))
+	exp = now.Add(offlineIdleTTL)
 	if exp.After(maxExp) {
 		exp = maxExp
 	}

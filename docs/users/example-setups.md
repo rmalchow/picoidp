@@ -234,8 +234,8 @@ must not be enough, while the other applications keep taking an authenticator ap
 **finance-tool › Sign-in requirement**: Second factor **Require**, Methods **Passkey** only, and
 optionally Passkeys **Only with PIN or biometric** and Code by mail **Refuse** (it is off on the
 server anyway). A sign-in to finance-tool is then a password and a passkey; an authenticator code
-does not count there. Optionally shorten finance-tool's **access token** and **online session**
-lifetimes, and do not give it `refresh_token`, so that every access goes back to the idp.
+does not count there. Optionally do not give it `refresh_token`, so that every access after the
+5-minute access token goes back to the idp.
 
 **Before narrowing the methods**: make sure the finance team has registered a passkey: they add one in My
 profile › Security (**+** under Passkeys, confirmed with their authenticator code), or you send them
