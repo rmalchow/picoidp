@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -2231,6 +2232,64 @@ func TestAuditAdminOnly(t *testing.T) {
 		}
 		if resp := f.req("GET", h, "/api/objects/"+f.wiki.ID.String(), nil, alice); resp.StatusCode != 200 {
 			t.Errorf("alice reads wiki: %d", resp.StatusCode)
+		}
+	})
+}
+
+// TestAdminFlowCookiesBounded: /admin/login keeps a browser's flow cookies at two (the newest earlier
+// one and its own), however often it is opened, and a return too long for a flow is replaced by the
+// admin app's start (admin-flow-cookies).
+func TestAdminFlowCookiesBounded(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
+		f := newAdminFixture(t, gdb, testAdminURL)
+		held := map[string]string{} // the browser's flow cookies
+		open := func(target string) string {
+			t.Helper()
+			var cs []string
+			for n, v := range held {
+				cs = append(cs, n+"="+v)
+			}
+			resp := f.req("GET", adminHost, target, nil, cs...)
+			loc, _ := url.Parse(resp.Header.Get("Location"))
+			if resp.StatusCode != 303 || loc.Host != baseHost {
+				t.Fatalf("start: %d %s", resp.StatusCode, loc)
+			}
+			for _, c := range resp.Cookies() {
+				if !strings.HasPrefix(c.Name, adminFlowPrefix) {
+					continue
+				}
+				if c.MaxAge < 0 {
+					delete(held, c.Name)
+				} else {
+					held[c.Name] = c.Value
+				}
+			}
+			return adminFlowPrefix + loc.Query().Get("state")[:8]
+		}
+		var names []string
+		for range 6 {
+			names = append(names, open("/admin/login"))
+			time.Sleep(time.Millisecond)
+		}
+		if len(held) != 2 || held[names[4]] == "" || held[names[5]] == "" {
+			t.Errorf("flow cookies after six starts: %v", slices.Collect(maps.Keys(held)))
+		}
+		// A cookie that does not open (another key, garbage) goes too.
+		held[adminFlowPrefix+"zzzzzzzz"] = "garbage"
+		last := open("/admin/login")
+		if len(held) != 2 || held[last] == "" || held[names[5]] == "" {
+			t.Errorf("after garbage: %v", slices.Collect(maps.Keys(held)))
+		}
+
+		long := "/admin/users?q=" + strings.Repeat("<", 400)
+		name := open("/admin/login?return=" + url.QueryEscape(long))
+		var fl adminFlow
+		if err := testKeys.Open(adminFlowPurpose, held[name], &fl); err != nil || fl.Return != adminDefault {
+			t.Errorf("long return: %q %v", fl.Return, err)
+		}
+		name = open("/admin/login?return=" + url.QueryEscape("/admin/users?q=x"))
+		if err := testKeys.Open(adminFlowPurpose, held[name], &fl); err != nil || fl.Return != "/admin/users?q=x" {
+			t.Errorf("short return: %q %v", fl.Return, err)
 		}
 	})
 }

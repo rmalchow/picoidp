@@ -49,6 +49,10 @@ All notable changes to PicoIDP are recorded here. The format follows
   session has ended, by idle or maximum age as well as by sign-out, unless it was signed in with
   `offline_access`; a new password, or a factor added or removed, also ends the sign-ins made in the
   other sessions it ends, at once instead of at the next hourly purge.
+- **The admin entry no longer piles up cookies.** Each start of `/admin/login` expires the browser's
+  earlier admin sign-in flows but the newest, and its return target is bounded like the sign-in flow's:
+  a page opening the entry over and over could otherwise fill the browser's cookies for the idp host
+  (behind an 8 KB header limit, every request then failed for 10 minutes).
 
 ## [0.7.1] - 2026-12-13
 
