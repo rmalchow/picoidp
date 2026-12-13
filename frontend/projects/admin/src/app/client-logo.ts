@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { AppLogo, Icon } from '@idp/kit';
 import { AdminApi, type ClientObj } from './admin-api';
-import { APP_LOGOS } from './app-logos';
+import { loadCatalogue, pngOf, type CatalogueLogo } from './logo-catalogue';
 import { T, t } from './i18n';
 import { Action, Notices } from './notices';
 import { can } from './rules';
@@ -10,8 +10,9 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /**
  * A client's Logo card (client-logos design Decision 8): the current logo and what it is; for a
- * caller holding `write`, a searchable grid of "None" and the built-in logos and an upload, each
- * choice applied at once and answered with the client.
+ * caller holding `write`, a searchable grid of "None" and the logo catalogue and an upload, each
+ * choice applied at once and answered with the client. A catalogue logo is uploaded as a PNG
+ * (logo-catalogue-frontend design Decision 1).
  */
 @Component({
   selector: 'idp-client-logo',
@@ -22,7 +23,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
       <div class="kit-section-head">
         <h2>{{ 'logo.title' | t }}</h2>
         @if (can(obj(), 'write')) {
-          <button type="button" class="ghost" [attr.aria-expanded]="open()" (click)="open.set(!open())">
+          <button type="button" class="ghost" [attr.aria-expanded]="open()" (click)="toggle()">
             @if (open()) { <idp-icon name="x" /> {{ 'common.close' | t }} } @else { <idp-icon name="edit" /> {{ 'logo.change' | t }} }
           </button>
         }
@@ -43,18 +44,22 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
             </label>
           </div>
           <div class="grid" role="group" [attr.aria-label]="'logo.logos' | t">
-            <button type="button" class="cell" [attr.aria-pressed]="obj().logo === ''" [disabled]="busy()" (click)="pick('', '')">
+            <button type="button" class="cell" [attr.aria-pressed]="obj().logo === ''" [disabled]="busy()" (click)="pick()">
               <idp-app-logo [src]="null" /><span>{{ 'logo.none' | t }}</span>
             </button>
-            @for (l of shown(); track l.name) {
-              <button type="button" class="cell" [attr.aria-pressed]="obj().logo === l.name" [disabled]="busy()" (click)="pick(l.name, l.title)">
-                <idp-app-logo [src]="'/static/app-logos/' + l.name + '.svg'" /><span>{{ l.title }}</span>
-              </button>
-            } @empty {
-              <p class="muted">{{ 'logo.no_match' | t }}</p>
+            @if (catalogue()) {
+              @for (l of shown(); track l.name) {
+                <button type="button" class="cell" [disabled]="busy()" (click)="pick(l)">
+                  <idp-app-logo [src]="l.src" /><span>{{ l.title }}</span>
+                </button>
+              } @empty {
+                <p class="muted">{{ 'logo.no_match' | t }}</p>
+              }
+            } @else {
+              <p class="muted">{{ 'logo.loading' | t }}</p>
             }
           </div>
-          <p class="muted small">{{ 'logo.formats' | t }}</p>
+          <p class="muted small">{{ 'logo.formats' | t }} <a href="app-logo-credits.html" target="_blank" rel="noopener">{{ 'logo.credits' | t }}</a></p>
         </div>
       }
     </section>
@@ -88,25 +93,31 @@ export class ClientLogo {
   protected readonly busy = this.action.busy;
   protected readonly query = signal('');
   protected readonly error = this.action.error;
+  protected readonly catalogue = signal<readonly CatalogueLogo[] | null>(null);
 
-  /** The built-in logos whose title or name contains the search, case ignored. */
+  /** The catalogue's logos whose title or name contains the search, case ignored. */
   protected readonly shown = computed(() => {
+    const all = this.catalogue() ?? [];
     const q = this.query().trim().toLowerCase();
-    return q ? APP_LOGOS.filter((l) => l.title.toLowerCase().includes(q) || l.name.includes(q)) : APP_LOGOS;
+    return q ? all.filter((l) => l.title.toLowerCase().includes(q) || l.name.includes(q)) : all;
   });
 
-  /** What the current logo is: "‹title› · built-in", "Uploaded image" or "No logo". */
-  protected readonly what = computed(() => {
-    const logo = this.obj().logo ?? '';
-    if (logo === '') return t('logo.no_logo');
-    if (logo === 'upload') return t('logo.uploaded');
-    return t('logo.builtin', { title: APP_LOGOS.find((l) => l.name === logo)?.title ?? logo });
-  });
+  /** What the current logo is: "Uploaded image" or "No logo". */
+  protected readonly what = computed(() => (this.obj().logo === 'upload' ? t('logo.uploaded') : t('logo.no_logo')));
 
-  protected pick(name: string, title: string): Promise<void> {
+  /** Opens or closes the choice; opening loads the catalogue the first time. */
+  protected toggle(): void {
+    this.open.set(!this.open());
+    if (this.open() && !this.catalogue()) {
+      void this.action.run(async () => this.catalogue.set(await loadCatalogue()));
+    }
+  }
+
+  /** "None": removes the logo. */
+  protected pick(l?: CatalogueLogo): Promise<void> {
     const c = this.obj();
-    const done = name ? t('logo.now_builtin', { client: c.name, title }) : t('logo.removed', { client: c.name });
-    return this.apply(() => this.api.setClientLogo(c.id, name), done);
+    if (!l) return this.apply(() => this.api.setClientLogo(c.id, ''), t('logo.removed', { client: c.name }));
+    return this.apply(async () => this.api.uploadClientLogo(c.id, await pngOf(l.svg)), t('logo.picked', { client: c.name, title: l.title }));
   }
 
   protected upload(e: Event): void {

@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"gitlab.rand0m.me/share/idp/backend/internal/applogos"
 	"gitlab.rand0m.me/share/idp/backend/internal/db"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
@@ -69,7 +68,7 @@ type Client struct {
 	OnlineTTL      *int
 	OfflineIdleTTL *int
 	OfflineMaxTTL  *int
-	Logo           string            // "", a built-in logo's name, or LogoUpload + digest
+	Logo           string            // "" or LogoUpload + digest; a name an earlier release stored counts as ""
 	Req            ClientRequirement // its sign-in requirement; Methods nil for the server's
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
@@ -92,13 +91,14 @@ func (c Client) LogoDigest() string {
 	return ""
 }
 
-// LogoName is the client's logo as the admin API and the audit name it: "", a built-in name, or
-// LogoUploadMarker for an upload (the digest stays in the URL; client-logos design.md Decision 10).
+// LogoName is the client's logo as the admin API names it: LogoUploadMarker for an upload (the
+// digest stays in the URL; client-logos design.md Decision 10), else "": a built-in name an earlier
+// release stored counts as no logo (logo-catalogue-frontend design Decision 4).
 func (c Client) LogoName() string {
 	if c.LogoDigest() != "" {
 		return LogoUploadMarker
 	}
-	return c.Logo
+	return ""
 }
 
 // ClientLogo is a client's uploaded logo, re-encoded by NormalizeClientLogo.
@@ -142,7 +142,7 @@ type ClientInput struct {
 	AskEveryTime    *bool
 	ImplicitConsent *bool
 	RequirePKCE     *bool
-	Logo            string // "" or a built-in name; an upload is set after creation
+	Logo            string // must be ""; a logo is uploaded after creation
 	AccessTokenTTL  *int
 	OnlineTTL       *int
 	OfflineIdleTTL  *int
@@ -168,7 +168,7 @@ type ClientPatch struct {
 	AskEveryTime    *bool
 	ImplicitConsent *bool
 	RequirePKCE     *bool
-	Logo            *string // "", a built-in name, or LogoUploadMarker (keeps an upload)
+	Logo            *string // "" (removes the logo) or LogoUploadMarker (keeps an upload)
 	AccessTokenTTL  Change[int]
 	OnlineTTL       Change[int]
 	OfflineIdleTTL  Change[int]
@@ -393,8 +393,8 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 	if err := validateClient(&c); err != nil {
 		return Client{}, "", err
 	}
-	if c.Logo != "" && !applogos.Has(c.Logo) {
-		return Client{}, "", invalid("logo", "is not a built-in logo")
+	if c.Logo != "" {
+		return Client{}, "", invalid("logo", "upload an image with PUT /api/clients/{id}/logo")
 	}
 	var secret string
 	if c.Confidential {
@@ -542,8 +542,9 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 	return c, nil
 }
 
-// changeLogo sets c.Logo to v ("" or a built-in name), deleting an uploaded logo it replaces and
-// recording the change. LogoUploadMarker keeps an upload and is invalid without one.
+// changeLogo removes the client's logo for v "", deleting an uploaded one and recording the change.
+// LogoUploadMarker keeps an upload and is invalid without one; any other value is invalid
+// (logo-catalogue-frontend design Decision 1).
 func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[string][2]any) error {
 	switch {
 	case v == LogoUploadMarker:
@@ -551,8 +552,8 @@ func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[strin
 			return invalid("logo", "the client has no uploaded logo; upload an image with PUT /api/clients/{id}/logo")
 		}
 		return nil
-	case v != "" && !applogos.Has(v):
-		return invalid("logo", "is not a built-in logo")
+	case v != "":
+		return invalid("logo", "is empty or upload; upload an image with PUT /api/clients/{id}/logo")
 	case v == c.Logo:
 		return nil
 	}
@@ -568,8 +569,8 @@ func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[strin
 	return nil
 }
 
-// oldLogo is the client's logo as the audit names it: "", a built-in name, or an upload by its
-// content type and byte size.
+// oldLogo is the client's logo as the audit names it: "" (or a name an earlier release stored), or
+// an upload by its content type and byte size.
 func (s *Service) oldLogo(tx *gorm.DB, c *Client) (any, error) {
 	if c.LogoDigest() == "" {
 		return c.Logo, nil
@@ -584,7 +585,7 @@ func (s *Service) oldLogo(tx *gorm.DB, c *Client) (any, error) {
 	return map[string]any{"content_type": l.ContentType, "bytes": len(l.Data)}, nil
 }
 
-// SetClientLogoImage replaces the client's logo, built-in or uploaded, with img, which
+// SetClientLogoImage replaces the client's logo with img, which
 // NormalizeClientLogo produced, and returns the client.
 func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.UUID, img ThemeImage) (Client, error) {
 	var c Client
@@ -619,8 +620,8 @@ func (s *Service) SetClientLogoImage(ctx context.Context, actor Actor, id uuid.U
 	return c, nil
 }
 
-// ClientLogo returns the client's uploaded logo; ErrNotFound when the client has none (no logo, a
-// built-in one) or does not exist.
+// ClientLogo returns the client's uploaded logo; ErrNotFound when the client has none or does not
+// exist.
 func (s *Service) ClientLogo(ctx context.Context, id uuid.UUID) (ClientLogo, error) {
 	return s.clientLogo(ctx, id, "client_logos.*")
 }

@@ -6,6 +6,17 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The application logo catalogue moved into the admin app.** Picking one of the 251 logos in a
+  client's Logo card now uploads it as a 256 × 256 image, like any other logo; the catalogue loads only
+  when the choice opens (one compressed download of about 60 KB instead of 251 requests). Its credits
+  are a page of the admin app, linked from `/attributions`. Each logo is kept simplified (390 KB of SVG
+  became 165 KB), and Open WebUI's mark is drawn as plain shapes.
+  **Breaking:** a client whose logo was picked from the catalogue before shows the generic icon until
+  its logo is picked again; the admin API refuses a logo given by name (`{"logo": "jellyfin"}`), and
+  `/static/app-logos/…` and `/attributions/licenses/…` are gone.
+
 ### Removed
 
 - **Upgrade hints from 0.6.** The former sign-in settings `second_factors` / `passkey_sign_in`

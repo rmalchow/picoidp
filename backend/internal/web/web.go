@@ -319,15 +319,14 @@ func (h *handler) mountAdminApp(mux *http.ServeMux, app fs.FS, gate func(http.Re
 func (h *handler) mountShared(mux *http.ServeMux, adminHost bool) {
 	var apps []appList
 	if !adminHost && h.profileBuilt {
-		apps = append(apps, appList{"profile", "/profile/3rdpartylicenses.txt"})
+		apps = append(apps, appList{Name: "profile", URL: "/profile/3rdpartylicenses.txt"})
 	}
 	if (adminHost || h.adminURL == "") && h.adminBuilt {
-		apps = append(apps, appList{"admin", "/admin/3rdpartylicenses.txt"})
+		apps = append(apps, appList{Name: "admin", URL: "/admin/3rdpartylicenses.txt", LogoCredits: "/admin/app-logo-credits.html"})
 	}
 	h.mountAttributions(mux, apps)
 	mux.HandleFunc("GET /avatars/{id}", h.avatar)
 	mux.HandleFunc("GET /client-logos/{id}", h.clientLogo)
-	mux.HandleFunc("GET /static/app-logos/{file}", h.appLogo)
 	// A wildcard fills a whole segment: /theme/{key}.css is no pattern, {name} is taken apart.
 	mux.HandleFunc("GET /theme/{name}", h.themeStylesheet)
 	mux.HandleFunc("GET /theme/{key}/logo", h.themeImage("logo"))

@@ -5,32 +5,6 @@
 <p>PicoIDP is licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Copyright 2026 Ruben Malchow.
 The favicon and the PicoIDP logo are PicoIDP's own. It carries the work of others, credited below.</p>
 
-<h2 id="logos">Application logos</h2>
-<p>The marks are trademarks of their respective owners; their use here identifies the applications and implies no endorsement.
-Logos marked "Own terms" are used under terms their owners publish themselves; follow the link for them.
-Logos marked "unaltered" are drawn exactly as published, on a white background, as their terms require.</p>
-<table class="credits">
-<thead><tr><th>Logo</th><th>Licence</th><th>Source</th><th>Credit</th></tr></thead>
-<tbody>
-{{- range .Logos}}
-<tr id="logo-{{.Name}}">
-<td class="logo"><img src="/static/app-logos/{{.Name}}.svg" alt="" width="24" height="24" loading="lazy"> {{.Title}}</td>
-<td><a href="{{.LicenseURL}}">{{.LicenseLabel}}</a></td>
-<td><a href="{{.Source}}">source</a></td>
-<td>
-{{- if .Attribution}}{{.Attribution}}{{else if .Credit}}{{.Credit}}, from <a href="{{.From}}">{{.FromHost}}</a>{{with .Via}}, via {{.}}{{end}}. {{.Change}}{{end}}
-{{- if .SameLicence}} This rendering is licensed {{.License}}.{{end}}
-{{- if .Custom}} Used under its owner's own terms.{{end}}
-{{- if .OwnSource}} The logo file is its own source.{{end}}
-{{- with .TextURL}} Licence text: <a href="{{.}}">{{.}}</a>.{{end}}
-{{- if .Notice}}
-<details><summary>Licence text</summary><pre>{{.Notice}}</pre></details>{{end}}
-</td>
-</tr>
-{{- end}}
-</tbody>
-</table>
-
 <h2 id="font">Fonts</h2>
 <p>The fonts the sign-in pages, the web apps and the documentation use, served by the idp from one copy (only the upright slices named in <a href="/static/fonts/fonts.css"><code>fonts.css</code></a>, unaltered), each under the SIL Open Font License 1.1:</p>
 <ul>
@@ -54,6 +28,9 @@ the web apps use it too, and their package lists below carry its licence again.<
 <ul>
 {{- range .Apps}}
 <li>Packages bundled into the {{.Name}} app: <a href="{{.URL}}">{{.URL}}</a></li>
+{{- with .LogoCredits}}
+<li id="logos">The application logos the admin app offers for a client's logo, with their licences and credits: <a href="{{.}}">{{.}}</a></li>
+{{- end}}
 {{- end}}
 </ul>
 {{- else}}

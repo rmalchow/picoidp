@@ -323,7 +323,7 @@ the `golang` images; the generator reads `$(go env GOROOT)/LICENSE`, which some 
 Fedora's among them, move elsewhere, and then fails saying so) and commit `go-modules.txt`, or
 `dev check` fails.
 
-Adding a built-in application logo: see `backend/internal/applogos/NOTICE.md`.
+Adding a logo to the admin app's catalogue: see `frontend/projects/admin/src/app/app-logos/NOTICE.md`.
 
 ## The frontend
 

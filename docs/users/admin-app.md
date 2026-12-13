@@ -207,7 +207,7 @@ Clients:
   method the server no longer offers is marked **No longer counts**. See
   [Applications](/docs/users/applications/#sign-in-requirement).
 - **Logo** card (needs `write` to change): **Change…** opens a searchable grid of "None" and the
-  built-in logos, and **Upload image…** takes a PNG, JPEG or WebP. Each choice applies at once, without
+  logo catalogue (a pick is uploaded as an image), and **Upload image…** takes a PNG, JPEG or WebP. Each choice applies at once, without
   Edit/Save; see [Applications](/docs/users/applications/#logo).
 
 ## Members and memberships

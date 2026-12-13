@@ -67,10 +67,11 @@ host, preconfigured themes and sign-in policy, backups, upgrades): `deployment/R
 
 [Apache License 2.0](LICENSE). Copyright 2026 Ruben Malchow.
 
-The built-in application logos come from [Simple Icons](https://simpleicons.org) and, for a few, from
-the projects' own files, each under the licence it declares: CC0 for most; CC BY, CC BY-SA, MIT, BSD,
-Apache-2.0, GPL-family licences and a few owners' own terms for the rest; never a non-commercial one.
-Each logo's source and licence is recorded in `backend/internal/applogos/logos.json`. The marks are
+The admin app's application logo catalogue comes from [Simple Icons](https://simpleicons.org) and, for
+a few, from the projects' own files, each under the licence it declares: CC0 for most; CC BY, CC BY-SA,
+MIT, BSD, Apache-2.0, GPL-family licences and a few owners' own terms for the rest; never a
+non-commercial one. Each logo's source and licence is recorded in
+`frontend/projects/admin/src/app/app-logos/logos.json`. The marks are
 trademarks of their respective owners. Their use here identifies the applications and implies no
 endorsement.
 

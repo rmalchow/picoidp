@@ -19,7 +19,7 @@ describe('Apps filter', () => {
     client_id: `c${i}`,
     name: `app ${i}`,
     launch_url: `https://app${i}.example.org/`,
-    ...(i % 2 ? { logo_url: `/static/app-logos/a${i}.svg` } : {}),
+    ...(i % 2 ? { logo_url: `/client-logos/a${i}?v=1` } : {}),
   }));
 
   it('styles only its no-match line, never a logo-less application logo', async () => {

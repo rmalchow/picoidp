@@ -116,6 +116,7 @@
               "browser": ""
             },
             "tsConfig": "projects/admin/tsconfig.app.json",
+            "assets": [{ "glob": "**/*", "input": "projects/admin/public" }],
             "inlineStyleLanguage": "scss",
             "stylePreprocessorOptions": {
               "includePaths": [

@@ -312,20 +312,23 @@ secrets.
 
 ## Logo
 
-A client has **no logo**, one of the **built-in logos**, or an **uploaded image**. It is set in the
-**Logo** card on the Attributes tab (needs `write` on the client; with `read` you see it): **Change…**
-opens a grid of "None" and the built-in logos, filtered as you type (`home` finds Home Assistant),
-and **Upload image…**. Every choice applies at once and is recorded in the audit log as a change of
-the client's `logo`.
+A client has **no logo** or an **uploaded image**. It is set in the **Logo** card on the Attributes
+tab (needs `write` on the client; with `read` you see it): **Change…** opens a grid of "None" and the
+logo catalogue, filtered as you type (`home` finds Home Assistant), and **Upload image…**. Every
+choice applies at once and is recorded in the audit log as a change of the client's `logo`.
 
-- **Built-in**: the marks of some 250 common self-hosted applications (Jellyfin, Nextcloud, Grafana,
-  Home Assistant, Immich, …), each on a white disc. Most come from
+- **From the catalogue**: the marks of some 250 common self-hosted applications (Jellyfin, Nextcloud,
+  Grafana, Home Assistant, Immich, …), each on a white disc. Picking one uploads it as a 256 × 256
+  image, so afterwards the card says "Uploaded image". Most come from
   [Simple Icons](https://simpleicons.org), a few from the projects' own files; the marks are trademarks
-  of their owners. Each logo's source and licence is listed on the idp's **Attributions** page
-  (`/attributions`, linked from the footer of the admin app and of My profile).
+  of their owners. Each logo's source and licence is listed on the catalogue's credits page, linked
+  under the grid and from the idp's **Attributions** page.
 - **Upload**: PNG, JPEG or WebP, at most 2 MiB; scaled down to fit 256 × 256. Use a square icon: the
   logo is shown in a circle, and a wide image is cut to its middle. SVG is not accepted.
 - **None**: a generic application icon (a plug on a grey disc) is shown instead.
+
+Up to 0.7, a catalogue logo was stored by its name. Since 0.8 such a client shows the generic icon
+until its logo is picked again.
 
 The logo is shown in **My apps**, on the admin Overview's **My applications**, and beside the client's
 name wherever the admin app names it (lists, search, who may sign in, the audit log, the client page's
