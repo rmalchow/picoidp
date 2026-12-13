@@ -6,11 +6,31 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
 ### Upgrading
 
 - **Upgrading to 0.8 requires 0.7.x.** The migrations of 0.3–0.7 are folded into one baseline per
   database (`00015_baseline.sql`, the schema of 0.7.x). A database of 0.7.x upgrades as before; one of
   an earlier release is refused at start, untouched: start the newest 0.7.x on it once, then 0.8.
+- **Before the upgrade, check the environment** (each point is detailed below): an `IDP_SETTING_*` list
+  written comma-separated (`totp,passkey`) or as `none` stops the start; rewrite it as YAML
+  (`[totp, passkey]`, `[]`). Per-client token lifetimes are dropped. A client logo picked from the
+  built-in catalogue shows the generic icon until it is picked again.
+- 0.7.1 was never tagged; its changes ship in this release.
+
+### Added
+
+- **A light and dark switch on the sign-in pages.** A moon or sun button in the top bar of every
+  server-rendered page switches the scheme at once; the choice is shared with My profile's and the
+  admin app's Dark mode / Light mode on the same host and applies before the page is drawn. The pages
+  now allow the idp's own scripts everywhere (still no inline script).
+
+- **Included backgrounds, corners and shadow for the sign-in pages.** A theme's background is now either
+  one of seven included backgrounds drawn in its accent colour (Plain, Aurora, Gradient, Dots, Grid, Spectrum, Deep) or an
+  uploaded image; choosing one replaces the other. Corners (square to round) and the card's shadow (none,
+  soft, strong) are two new theme fields, shown in the admin app's preview. Settings
+  `IDP_SETTING_BACKGROUND_PRESET`, `IDP_SETTING_CORNERS`, `IDP_SETTING_SHADOW`.
 
 ### Changed
 
@@ -31,6 +51,18 @@ All notable changes to PicoIDP are recorded here. The format follows
   lock-out recipe `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` still works. The admin app's lock
   now says "Set by configuration" for every configured field.
 
+- **The client editor's Sign-in requirement reads in rows.** Each setting has its label on the left;
+  a first row, **Use the server's**, shows the server's setting faded while the client stores none of
+  its own, and switching it off makes the five the client's own, starting from the server's. The hints
+  under the Methods and Groups claim fields are gone.
+
+- **No PIN prompt for a passkey after the password.** The second step asks the passkey with user
+  verification `discouraged`, so a security key with a PIN is touched instead of asked its PIN on
+  every sign-in; where an application requires user verification it is still asked.
+- **The built-in background is Aurora.** A theme without a background image now shows its accent and the
+  accent's opposite colour glowing on a sky of a third colour instead of the plain page; choose Plain
+  to keep the 0.7.0 look.
+
 ### Removed
 
 - **Per-client token lifetimes.** The access token, online session, offline idle and offline maximum
@@ -42,6 +74,11 @@ All notable changes to PicoIDP are recorded here. The format follows
   (`IDP_SETTING_SECOND_FACTORS`, `IDP_SETTING_PASSKEY_SIGN_IN`) still stop the start, now as unknown
   settings without the replacement spelled out (the table is in `deployment/README.md`); a start with
   only `IDP_PUBLIC_URL` stops for the missing `IDP_BASE_URL`.
+
+### Fixed
+
+- **A save in the admin app can no longer undo a disable.** Saving a user reads them under the row's
+  lock, so a disable made meanwhile by someone else stays.
 
 ### Security
 
@@ -62,30 +99,6 @@ All notable changes to PicoIDP are recorded here. The format follows
   bind a factor of their own.
 - **"Send sign-in" at most once a minute per user.** A second mail to the same user within a minute is
   refused (429), so a delegate holding `credentials` cannot flood a mailbox from the idp's sender.
-
-## [0.7.1] - 2026-12-13
-
-### Added
-
-- **A light and dark switch on the sign-in pages.** A moon or sun button in the top bar of every
-  server-rendered page switches the scheme at once; the choice is shared with My profile's and the
-  admin app's Dark mode / Light mode on the same host and applies before the page is drawn. The pages
-  now allow the idp's own scripts everywhere (still no inline script).
-
-- **Included backgrounds, corners and shadow for the sign-in pages.** A theme's background is now either
-  one of seven included backgrounds drawn in its accent colour (Plain, Aurora, Gradient, Dots, Grid, Spectrum, Deep) or an
-  uploaded image; choosing one replaces the other. Corners (square to round) and the card's shadow (none,
-  soft, strong) are two new theme fields, shown in the admin app's preview. Settings
-  `IDP_SETTING_BACKGROUND_PRESET`, `IDP_SETTING_CORNERS`, `IDP_SETTING_SHADOW`.
-
-### Changed
-
-- **No PIN prompt for a passkey after the password.** The second step asks the passkey with user
-  verification `discouraged`, so a security key with a PIN is touched instead of asked its PIN on
-  every sign-in; where an application requires user verification it is still asked.
-- **The built-in background is Aurora.** A theme without a background image now shows its accent and the
-  accent's opposite colour glowing on a sky of a third colour instead of the plain page; choose Plain
-  to keep the 0.7.0 look.
 
 ## [0.7.0] - 2026-12-12
 
