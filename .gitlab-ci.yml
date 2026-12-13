@@ -109,9 +109,10 @@ backend:test:
     IDP_TEST_MYSQL_URL: mysql://root:idp-ci@mariadb:3306/idp
     IDP_TEST_REQUIRE: postgres,mysql
   script:
-    # The runner is slower than a laptop and shared; a timeout above Go's default keeps a slow
-    # day from failing the job.
-    - backend/scripts/test.sh -timeout 30m
+    # The runner is slower than a laptop and shared: on a busy day it runs about half as fast, and
+    # the web package alone took over 30 minutes under -race (v0.7.1). 55 minutes per package keeps
+    # a slow day from failing the job and stays under the project's 60-minute job timeout.
+    - backend/scripts/test.sh -timeout 55m
 
 # Build and unit-test every web app (frontend/scripts/check.sh), on the image `dev ui-check` uses.
 frontend:check:
