@@ -87,7 +87,7 @@ func (o offer) accepts(method string) bool {
 // held is what the user's held-factor step accepts under the return target's requirement req
 // (sign-in-requirement design.md Decision 7): the factors the user holds of req's methods, or,
 // when they hold none of those, every factor they hold; recovery codes while any remain; passkeys
-// asked with user verification preferred. A step-up (enabledOnly) accepts only factors that count:
+// asked with user verification discouraged, or preferred where req asks it. A step-up (enabledOnly) accepts only factors that count:
 // those of req's methods, recovery codes while totp is among them, passkeys asked with user
 // verification required where req asks it.
 func (s *Service) held(ctx context.Context, userID uuid.UUID, req directory.Requirement, enabledOnly bool) (offer, error) {
@@ -108,6 +108,9 @@ func (s *Service) held(ctx context.Context, userID uuid.UUID, req directory.Requ
 	o := offer{TOTP: totp, Passkey: passkey, Recovery: left > 0 && (req.Has(directory.MethodTOTP) || !enabledOnly), uv: uvSecondFactor}
 	if !enabledOnly && !totp && !passkey {
 		o.TOTP, o.Passkey = n > 0, keys
+	}
+	if !enabledOnly && req.UV {
+		o.uv = uvSecondFactorAsked
 	}
 	if enabledOnly {
 		o.uv = uvStepUp

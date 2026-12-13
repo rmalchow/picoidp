@@ -126,7 +126,7 @@ func TestSignInFactors(t *testing.T) {
 		if err != nil || p.Passkey == nil || p.PasskeyOnly || p.Name != "alice" {
 			t.Fatalf("pending: %+v %v", p, err)
 		}
-		if got := requestedUV(t, p.Passkey.JSON); got != string(protocol.VerificationPreferred) {
+		if got := requestedUV(t, p.Passkey.JSON); got != string(protocol.VerificationDiscouraged) {
 			t.Errorf("second factor requests %q", got)
 		}
 		out, _, err = f.s.SecondFactor(ctx, o.Flow, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, false)}, requester, "")

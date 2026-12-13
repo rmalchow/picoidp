@@ -130,6 +130,10 @@ func TestUserVerificationRequired(t *testing.T) {
 		if err != nil || p.Passkey == nil {
 			t.Fatalf("held step: %+v %v", p, err)
 		}
+		// Asked, not required: the PIN-less key still answers, and the sign-in leads to enrolment.
+		if got := requestedUV(t, p.Passkey.JSON); got != string(protocol.VerificationPreferred) {
+			t.Errorf("held step requests %q", got)
+		}
 		out, _, err := f.s.SecondFactor(ctx, o.Flow, Factor{Method: MethodPasskey, State: p.Passkey.State, Credential: k.Assert(p.Passkey.JSON, false)}, requester, "")
 		if err != nil || out.Next != NextEnrol {
 			t.Fatalf("passkey without user verification: %+v %v", out, err)

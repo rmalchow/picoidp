@@ -32,16 +32,19 @@ func kindOf(p Passkey, uv bool) directory.PasskeyKind { return directory.KindOf(
 
 // The user verification each ceremony requests (one-sign-in-setting design.md Decision 6): a
 // passkey sign-in without a password needs it, since it counts as both factors; at the second
-// step after the password any passkey counts, so it is not asked for; a registration prefers it,
-// so that a key with a PIN can later sign in alone.
+// step after the password any passkey counts, so it is not asked for (discouraged: a key with a
+// PIN is touched, not asked its PIN every time; passkey-uv-discouraged design.md); a registration
+// prefers it, so that a key with a PIN can later sign in alone.
 // Where the target's requirement asks user verification of a passkey (sign-in-requirement
-// design.md Decision 7), the second-factor step still prefers it (a PIN-less key answers by touch
-// and the enrolment step then offers what counts), while the step-up and registration require it.
+// design.md Decision 7), the second-factor step prefers it (uvSecondFactorAsked: a PIN-less key
+// still answers by touch and the enrolment step then offers what counts), while the step-up and
+// registration require it.
 const (
-	uvPasswordless = protocol.VerificationRequired
-	uvSecondFactor = protocol.VerificationPreferred
-	uvStepUp       = protocol.VerificationDiscouraged
-	uvRegister     = protocol.VerificationPreferred
+	uvPasswordless      = protocol.VerificationRequired
+	uvSecondFactor      = protocol.VerificationDiscouraged
+	uvSecondFactorAsked = protocol.VerificationPreferred
+	uvStepUp            = protocol.VerificationDiscouraged
+	uvRegister          = protocol.VerificationPreferred
 )
 
 // verified reports a passkey answer of kind k that carried user verification.
