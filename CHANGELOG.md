@@ -53,6 +53,9 @@ All notable changes to PicoIDP are recorded here. The format follows
   earlier admin sign-in flows but the newest, and its return target is bounded like the sign-in flow's:
   a page opening the entry over and over could otherwise fill the browser's cookies for the idp host
   (behind an 8 KB header limit, every request then failed for 10 minutes).
+- **Enrolment counts only for administrators.** The sign-in setting's answer gives how many users hold
+  which second factor only to callers who may read the sign-in statistics; any other reader, every group
+  member among them, gets `null`.
 
 ## [0.7.1] - 2026-12-13
 

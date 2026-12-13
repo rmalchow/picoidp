@@ -399,7 +399,7 @@ export interface Policy extends PolicyValues {
   signup_clients: Ref[];
   /** The existing folders the answer names, by id; a folder id not here names a deleted folder. */
   refs: Record<string, Ref>;
-  enrolment: Enrolment;
+  enrolment: Enrolment | null; // null unless the caller may read the statistics
 }
 
 /** A write of the setting: `null` unsets. */

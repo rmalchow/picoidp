@@ -56,7 +56,7 @@ type policyOut struct {
 	Configured                   map[string]string            `json:"configured"`
 	SignupClients                []map[string]any             `json:"signup_clients"`
 	Refs                         map[uuid.UUID]map[string]any `json:"refs"`
-	Enrolment                    auth.Enrolment               `json:"enrolment"`
+	Enrolment                    *auth.Enrolment              `json:"enrolment"` // null unless the caller may read the statistics
 }
 
 // storedMethods is a stored list of methods as the answer gives it: null while unset.
@@ -113,9 +113,16 @@ func (h *handler) policyOf(ctx context.Context, a adm, def directory.Settings) (
 	if err != nil {
 		return policyOut{}, err
 	}
-	counts, err := h.auth.EnrolmentCounts(ctx)
-	if err != nil {
+	// The counts are statistics: only for those who may read /api/statistics (finding X-05).
+	var counts *auth.Enrolment
+	if ok, err := h.access.CanRecursively(ctx, a.id(), access.Admin, directory.RootID); err != nil {
 		return policyOut{}, err
+	} else if ok {
+		c, err := h.auth.EnrolmentCounts(ctx)
+		if err != nil {
+			return policyOut{}, err
+		}
+		counts = &c
 	}
 	folders := map[uuid.UUID]map[string]any{}
 	for _, f := range ids {
