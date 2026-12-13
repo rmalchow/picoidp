@@ -103,7 +103,7 @@ func TestBaselineFold(t *testing.T) {
 	if old == "" {
 		t.Skip()
 	}
-	const baseline = 15 // the new baseline's version
+	const baseline = 14 // the new baseline's version
 	var dumps = map[string][2]string{}
 	for i, which := range []string{"old", "new"} {
 		dbtest.EachEmpty(t, func(t *testing.T, gdb *gorm.DB) {

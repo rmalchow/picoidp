@@ -135,14 +135,14 @@ func TestMigrateRefusesBeforeBaseline(t *testing.T) {
 		for _, q := range []string{
 			"CREATE TABLE goose_db_version (id INTEGER NOT NULL, version_id BIGINT NOT NULL, is_applied BOOLEAN NOT NULL)",
 			"CREATE TABLE directory_objects (id CHAR(36) NOT NULL)",
-			"INSERT INTO goose_db_version (id, version_id, is_applied) VALUES (1, 0, TRUE), (2, 1, TRUE), (3, 14, TRUE)",
+			"INSERT INTO goose_db_version (id, version_id, is_applied) VALUES (1, 0, TRUE), (2, 1, TRUE), (3, 13, TRUE)",
 		} {
 			if err := gdb.Exec(q).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
 		err := db.Migrate(ctx, gdb)
-		want := "database schema is at version 14, older than the last 0.7.x (version 15): upgrade to the newest 0.7.x first, start it once, then start this version"
+		want := "database schema is at version 13, older than the last 0.7.x (version 14): upgrade to the newest 0.7.x first, start it once, then start this version"
 		if err == nil || err.Error() != want {
 			t.Fatalf("got %v, want %s", err, want)
 		}
@@ -152,7 +152,7 @@ func TestMigrateRefusesBeforeBaseline(t *testing.T) {
 	})
 }
 
-// TestMigrateFromBaseline: a database at the last 0.7.x (version 15 applied, as an old one records
+// TestMigrateFromBaseline: a database at the last 0.7.x (version 14 applied, as an old one records
 // it) gets only the migrations after the baseline.
 func TestMigrateFromBaseline(t *testing.T) {
 	dbtest.EachEmpty(t, func(t *testing.T, gdb *gorm.DB) {
@@ -164,8 +164,8 @@ func TestMigrateFromBaseline(t *testing.T) {
 		if err := gdb.Table("goose_db_version").Where("version_id > 0").Order("version_id").Pluck("version_id", &versions).Error; err != nil {
 			t.Fatal(err)
 		}
-		if len(versions) == 0 || versions[0] != 15 {
-			t.Errorf("applied %v, want the baseline 15 first", versions)
+		if len(versions) == 0 || versions[0] != 14 {
+			t.Errorf("applied %v, want the baseline 14 first", versions)
 		}
 		if gdb.Migrator().HasColumn("clients", "access_token_ttl") {
 			t.Error("00016 not applied")

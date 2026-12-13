@@ -6,12 +6,23 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-13
+
+### Fixed
+
+- **0.8.0 refused every 0.7.0 database** ("database schema is at version 14, older than the last
+  0.7.x (version 15)"), untouched. Its baseline held the schema of 0.7.1, which was never released.
+  The baseline is now 0.7.0's (`00014_baseline.sql`), and 0.7.1's background presets, corners and
+  shadow are migration `00015_theme_looks` on top. Upgrade from 0.7.0 straight to 0.8.1; skip 0.8.0.
+  A database that 0.8.0 created empty is refused by 0.8.1 (goose finds version 14 missing): create
+  it again with 0.8.1.
+
 ## [0.8.0] - 2026-12-13
 
 ### Upgrading
 
 - **Upgrading to 0.8 requires 0.7.x.** The migrations of 0.3–0.7 are folded into one baseline per
-  database (`00015_baseline.sql`, the schema of 0.7.x). A database of 0.7.x upgrades as before; one of
+  database (`00014_baseline.sql`, the schema of 0.7.0; in 0.8.0 wrongly 0.7.1's, see 0.8.1). A database of 0.7.x upgrades as before; one of
   an earlier release is refused at start, untouched: start the newest 0.7.x on it once, then 0.8.
 - **Before the upgrade, check the environment** (each point is detailed below): an `IDP_SETTING_*` list
   written comma-separated (`totp,passkey`) or as `none` stops the start; rewrite it as YAML

@@ -1,6 +1,6 @@
--- The baseline of the 0.8 series: the whole schema as of the last 0.7.x (migrations 00001-00015
--- of 0.3-0.7 folded into one file), carrying version 15 so that a database already at 15 skips it.
--- A database not at 15 is refused before goose runs (internal/db.Migrate); see ../README.md.
+-- The baseline of the 0.8 series: the whole schema as of 0.7.0, the last 0.7.x released (migrations 00001-00014
+-- of 0.3-0.7 folded into one file), carrying version 14 so that a database already at 14 skips it.
+-- A database not at 14 is refused before goose runs (internal/db.Migrate); see ../README.md.
 --
 -- MariaDB commits every DDL statement at once, so this file is re-runnable instead of
 -- transactional: every table IF NOT EXISTS with its indexes inline, the one key added later
@@ -279,10 +279,7 @@ CREATE TABLE IF NOT EXISTS settings (
   admin_second_factor_methods VARCHAR(32),
   admin_require_user_verification BOOLEAN,
   admin_refuse_passkey_alone BOOLEAN,
-  admin_refuse_mail_fallback BOOLEAN,
-  background_preset VARCHAR(16) NOT NULL DEFAULT '',  -- '' = inherit
-  corners           VARCHAR(16) NOT NULL DEFAULT '',  -- '' = inherit
-  shadow            VARCHAR(16) NOT NULL DEFAULT ''  -- '' = inherit
+  admin_refuse_mail_fallback BOOLEAN
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 
 CREATE TABLE IF NOT EXISTS pending_signups (

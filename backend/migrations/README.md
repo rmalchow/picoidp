@@ -5,8 +5,8 @@ the binary and applied at start, before the listener opens (`internal/db.Migrate
 applied versions in its table `goose_db_version`.
 
 ```
-sqlite/00015_baseline.sql  postgres/00015_baseline.sql  mysql/00015_baseline.sql  the whole schema as of the last 0.7.x, the root folder, the admin client
-sqlite/00016_….sql         postgres/00016_….sql         mysql/00016_….sql         the 0.8 series' changes
+sqlite/00014_baseline.sql  postgres/00014_baseline.sql  mysql/00014_baseline.sql  the whole schema as of 0.7.0, the root folder, the admin client
+sqlite/00015_….sql         postgres/00015_….sql         mysql/00015_….sql         the 0.8 series' changes
 ```
 
 - **One directory per dialect, same file names.** A migration is added to all three or to none.
@@ -24,9 +24,10 @@ sqlite/00016_….sql         postgres/00016_….sql         mysql/00016_….sql 
   replicas starting at once apply each migration once. SQLite is one file on one host and takes none.
 - **One baseline per minor release.** Each minor release N.M.0 starts from one baseline per dialect
   holding the complete schema of the last (N.M-1).x, numbered with the version of the last migration
-  it folds; the M series' migrations go on top. `00015_baseline.sql` is the schema of 0.7.x (the
-  former 00001-00015). A database of 0.7.x is at version 15 already and skips the baseline; an empty
-  one applies it and is then at 15 too. A database with applied versions below the baseline's is
+  it folds; the M series' migrations go on top. `00014_baseline.sql` is the schema of 0.7.0 (the
+  former 00001-00014). A database of 0.7.0 is at version 14 already and skips the baseline; an empty
+  one applies it and is then at 14 too. "The last (N.M-1).x" is the last one **tagged**: 0.8.0 folded
+  0.7.1's 00015, which was never released, and so refused every 0.7.0 database (fixed in 0.8.1). A database with applied versions below the baseline's is
   **refused** before goose runs, untouched, saying to upgrade to the newest (N.M-1).x first
   (`internal/db.Migrate`, `baselineVersion`): MariaDB commits each DDL statement at once, so a
   refused start must not have begun migrating. A database of the 0.2.x series (applied versions but
@@ -35,7 +36,8 @@ sqlite/00016_….sql         postgres/00016_….sql         mysql/00016_….sql 
 
 ## Folding the migrations at a minor release
 
-Before tagging N.M.0, with the last (N.M-1).x released:
+Before tagging N.M.0, with the last (N.M-1).x released (tagged: a migration of an untagged patch
+is not folded but stays on top as the M series' first):
 
 1. Copy the migration directories aside: `cp -r backend/migrations/{sqlite,postgres,mysql} /tmp/old/`.
 2. Per dialect, fold every file up to the last migration of (N.M-1).x into `<last>_baseline.sql`
