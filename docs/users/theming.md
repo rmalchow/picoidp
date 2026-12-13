@@ -1,6 +1,6 @@
 ---
 title: "Theming"
-description: "Branding the sign-in pages: wordmark, heading, message, accent colour, font, logo and background, by default and per application."
+description: "Branding the sign-in pages: wordmark, heading, message, accent colour, font, corners, shadow, logo and background, by default and per application."
 order: 9
 ---
 
@@ -18,8 +18,10 @@ share one top bar: the logo on the left (on a phone the logo alone), and once si
 | Message | Under the heading on the sign-in page, line breaks kept; shown as written in every language | Plain text, at most 500 characters |
 | Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours My profile and the administration (from their next load) | `#` and six hex digits; any colour |
 | Font | The text of every page: **Roboto Condensed** (the built-in font) or **Noto Sans**, wider and rounder. The default theme's font is also the apps' | One of the two |
+| Corners | How round the card, fields and buttons of the sign-in pages are: **Square**, **Small**, **Medium** (built-in), **Large** or **Round** (pill-shaped fields and buttons). The apps keep their own | One of the five |
+| Shadow | The sign-in card's shadow: **None**, **Soft** (built-in) or **Strong** | One of the three |
 | Logo | The top bar, in place of the built-in logo, at most 2rem high and 10rem wide; in dark mode on a light plate. The default theme's logo also heads the apps' top bar. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
-| Background | Fills the page behind the sign-in card (darkened in dark mode) | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
+| Background | Fills the page behind the sign-in card: either one of the included backgrounds, drawn in the accent colour (**Plain**, **Aurora** (built-in: the accent and its opposite colour glowing on a sky of a third colour), **Gradient**, **Dots**, **Grid**, and the bolder **Spectrum**, a rainbow from the accent to its opposite colour, and **Deep**, dark in both schemes). **Dots** and **Grid** have patches of brighter dots or lines that seem to stand off the page, arranged differently on every page load; or your own image, shown as it is, with a soft glow under the card (darker in light mode, lighter in dark mode). Choosing one replaces the other | An included background, or PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
 
 **Languages.** Both fonts cover Latin (with Central European and Vietnamese letters), Cyrillic and
 Greek. Hebrew is drawn in Noto Sans Hebrew whichever font is chosen; a browser downloads only the
@@ -72,7 +74,7 @@ Example, as the development data sets it up:
 | Message | `Use your company account.` | — | `Use your company account.` |
 | Accent | `#0b5cad` | `#c2410c` | orange `#c2410c` |
 | Logo | blue ACME logo | orange logo | crm's logo |
-| Background | — | — | none |
+| Background | — | — | Aurora, in orange |
 
 ### Which pages get a client's theme
 
@@ -96,7 +98,8 @@ client (its client id and one of its redirect URIs), never just because a page u
 The Theming section shows each field in the same place whether you view or edit it, so nothing moves
 when you click Edit, and a live **preview** of the sign-in card as it will look, merged with the
 default. A client's preview also shows the client's logo and name at the top of the card,
-as its users see it; the default theme's preview does not.
+as its users see it; the default theme's preview does not. **Light** and **Dark** below the preview
+switch it between the two colour schemes; it starts in the one the admin app shows.
 
 - **Every change goes through Edit, Save (or Cancel)**, images included. The swatch next to the
   accent opens a choice of colours: one click picks a colour and closes it (so do Escape and a click
@@ -115,6 +118,10 @@ as its users see it; the default theme's preview does not.
 - **A locked field** (one the default does not let clients override) shows the default's value in the
   same following look on the client, cannot be changed, and has a lock right of it. A value the
   client kept from before the lock is named under the row; while editing, **Clear** empties it on Save.
+- **Corners and shadow** are rows of buttons, like the font: the chosen one is marked.
+- **Background** shows the seven included backgrounds as tiles, drawn in the accent being edited,
+  above the image's box. Choosing a tile drops the uploaded image on Save, and uploading an image
+  deselects the tiles.
 - **Logo and background** are shown as thumbnails, each in a box as wide as the text fields, with
   Upload (and, on the default, Remove) inside it while editing. A client removes its own image with
   the reset button. A picked image shows at once in the thumbnail and the preview but is sent only on

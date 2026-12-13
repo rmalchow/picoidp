@@ -78,6 +78,15 @@ switches the app at once, makes the choice your language (for your emails) and k
 browser's pick in the same way, so the sign-in pages follow it. (With the admin app on its own host,
 the pick there is that host's; the sign-in pages keep the pick made on them.)
 
+### Light or dark
+
+The sign-in pages follow your system's light or dark setting. The round button in the top bar,
+beside the language menu, switches them: a moon for **Dark mode**, a sun for **Light mode**. The
+choice is kept in this browser and shared with My profile's **Dark mode** / **Light mode** in the
+account menu, so choosing in either changes both. (With the admin app on its own host, its choice
+is that host's.) In a browser that runs no scripts the button is not shown and the pages follow the
+system.
+
 ### Codes by email
 
 Some sign-ins send a **code** to your email address, eight letters and digits such as `kp7m-x2ae`

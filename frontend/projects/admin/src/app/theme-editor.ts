@@ -3,15 +3,19 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { type ApiError, Dismiss, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type ClientObj, type LoginTheme, type ThemeField, type ThemeImage, type ThemeImageField, type ThemeText, type ThemeValuesOf } from './admin-api';
 import { T, type Key, t } from './i18n';
-import { BUILT_IN, FONTS, THEME_TEXTS, fontStack, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
+import { BACKGROUND_PRESETS, BUILT_IN, CORNERS, FONTS, SHADOWS, THEME_TEXTS, fontStack, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
 import { Notices } from './notices';
 import { patchOf } from './rules';
-import { ThemePreview } from './theme-preview';
+import { PRESET_STYLES, ThemePreview } from './theme-preview';
 
 /** A field's label, and its name in running text ("heading"; in German the label). */
 const LABEL = (k: ThemeField): Key => `theme.field.${k}`;
 const NAME = (k: ThemeField): Key => `theme.name.${k}`;
-const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'logo', 'background'];
+const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'logo', 'background'];
+/** The rows of the string fields: the background preset is part of the background's row (theme-looks). */
+const TEXT_ROWS = THEME_TEXTS.filter((k): k is Exclude<ThemeText, 'background_preset'> => k !== 'background_preset');
+/** The choices' levels, in order (theme-looks design Decision 4). */
+const LEVELS: Partial<Record<ThemeText, readonly string[]>> = { corners: CORNERS, shadow: SHADOWS };
 const IMAGES: readonly ThemeImageField[] = ['logo', 'background'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 /** The image endpoints' body limit (admin-api "Theme administration"), checked when a file is picked. */
@@ -26,7 +30,10 @@ const PRESETS = [
 type Staged = { file: File; url: string } | 'remove';
 
 function valuesOf(t: LoginTheme | null): ThemeValues {
-  return { wordmark: t?.wordmark ?? '', heading: t?.heading ?? '', message: t?.message ?? '', accent: t?.accent ?? '', font: t?.font ?? '' };
+  return {
+    wordmark: t?.wordmark ?? '', heading: t?.heading ?? '', message: t?.message ?? '', accent: t?.accent ?? '', font: t?.font ?? '',
+    corners: t?.corners ?? '', shadow: t?.shadow ?? '', background_preset: t?.background_preset ?? '',
+  };
 }
 
 /** Same members, any order. */
@@ -131,6 +138,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                       }
                     </div>
                   }
+                  @case ('corners') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
+                  @case ('shadow') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
                   @default {
                     <input type="text" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
                       [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
@@ -144,7 +153,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
           }
           @for (w of images; track w) {
             @let lock = locked(w);
-            @let conf = lock ? null : configTag(w);
+            @let conf = lock ? null : (configTag(w) ?? (w === 'background' ? configTag('background_preset') : null));
             @let img = imageShown(w);
             <div class="row">
               <div class="lbl">
@@ -152,6 +161,17 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                 @if (conf) { <span><span class="pill" [id]="uid + 'tag-' + w"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
               </div>
               <div class="val">
+                @if (w === 'background') {
+                  <!-- The presets, each drawn in the theme's accent; choosing one drops an uploaded image (theme-looks). -->
+                  <div class="tiles" role="radiogroup" [attr.aria-label]="'theme.presets' | t" [class.inh]="imageFollows(w)" [style.--accent]="preview().accent">
+                    @for (o of bgPresets; track o) {
+                      <button type="button" role="radio" class="tile" [attr.aria-checked]="presetShown() === o" [class.on]="presetShown() === o"
+                        [disabled]="ro() || lock || !!conf" (click)="pickBgPreset(o)">
+                        <span [class]="'sw bg-' + o" aria-hidden="true"></span><span class="tl">{{ presetLabel(o) | t }}</span>
+                      </button>
+                    }
+                  </div>
+                }
                 <div class="thumb-box" [class.inherit]="imageFollows(w)" [attr.aria-describedby]="conf ? uid + 'tag-' + w : null">
                   @if (imageFollows(w)) { <span class="visually-hidden">{{ 'theme.follows' | t }}</span> }
                   @if (img) {
@@ -187,6 +207,17 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       </form>
     }
 
+    <!-- A choice among levels (corners, shadow; theme-looks), drawn like the font's. -->
+    <ng-template #levels let-k="k" let-inh="inh" let-desc="desc" let-conf="conf" let-off="off">
+      <div class="levels" role="radiogroup" [attr.aria-label]="label(k) | t" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc"
+        [attr.aria-describedby]="conf ? uid + 'tag-' + k : null">
+        @for (o of levelsOf(k); track o) {
+          <button type="button" role="radio" [attr.aria-checked]="choiceShown(k) === o" [class.on]="choiceShown(k) === o"
+            [disabled]="ro() || off" (click)="pickChoice(k, o)">{{ levelLabel(k, o) | t }}</button>
+        }
+      </div>
+    </ng-template>
+
     <!-- The right column: the default's override toggle; a client's reset (an own value, while editing) or lock. -->
     <ng-template #right let-k="k">
       <div class="side">
@@ -217,7 +248,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       </div>
     </ng-template>
   `,
-  styles: `
+  styles: [`
     form { display: flex; flex-direction: column; gap: var(--space-4); }
     .intro { margin: calc(-1 * var(--space-2)) 0 var(--space-4); font-size: var(--font-size-s); }
     /* label | value | right: a client's right column is one icon wide, the default's as wide as its header. */
@@ -244,13 +275,13 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     textarea:disabled { color: var(--color-disabled-text); background-color: var(--color-disabled-bg); border-color: var(--color-disabled-border); cursor: not-allowed; }
     .accent { position: relative; display: flex; gap: var(--space-2); }
     /* The font choice: two options, each in its font (theme-fonts). */
-    .fonts { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-pill, 999px); background: var(--color-surface-hover); }
-    .fonts button { border: 0; border-radius: var(--radius-pill, 999px); padding: 0.3rem 0.9rem; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-m); }
-    .fonts button.on { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-1); }
-    .fonts button:disabled { cursor: default; }
-    .fonts button.on:disabled { color: var(--color-text); }
-    .fonts.inh { border-style: dashed; }
-    .fonts.inh button.on { color: var(--color-text-muted); box-shadow: none; }
+    .fonts, .levels { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-pill, 999px); background: var(--color-surface-hover); }
+    .fonts button, .levels button { border: 0; border-radius: var(--radius-pill, 999px); padding: 0.3rem 0.9rem; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-m); }
+    .fonts button.on, .levels button.on { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-1); }
+    .fonts button:disabled, .levels button:disabled { cursor: default; }
+    .fonts button.on:disabled, .levels button.on:disabled { color: var(--color-text); }
+    .fonts.inh, .levels.inh { border-style: dashed; }
+    .fonts.inh button.on, .levels.inh button.on { color: var(--color-text-muted); box-shadow: none; }
     .accent input { flex: 1 1 auto; min-width: 0; }
     idp-icon.lock { width: 1rem; height: 1rem; color: var(--color-text-muted); }
     .pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
@@ -286,7 +317,16 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       .kept { grid-column: 1 / -1; margin-top: 0; }
       .thumb.logo { max-width: 100%; }
     }
-  `,
+    /* The background presets as tiles above the upload box (theme-looks). */
+    .tiles { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+    .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; padding: 3px; border: 1px solid var(--color-border);
+      border-radius: var(--radius-m); background: var(--color-surface); color: var(--color-text-muted); font-size: var(--font-size-xs); cursor: pointer; }
+    .tile .sw { display: block; width: 4.5rem; height: 2.75rem; border-radius: 4px; }
+    .tile.on { border-color: var(--color-primary); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-primary); }
+    .tile:disabled { cursor: default; }
+    .tiles.inh .tile.on { border-style: dashed; box-shadow: none; color: var(--color-text-muted); }
+    .tiles.inh .tile.on .sw { opacity: 0.6; }
+  `, PRESET_STYLES],
 })
 export class ThemeEditor {
   private readonly api = inject(AdminApi);
@@ -297,7 +337,8 @@ export class ThemeEditor {
   readonly editable = input(false);
   protected readonly uid = `theme-${++ThemeEditor.seq}-`;
   protected readonly label = LABEL;
-  protected readonly texts = THEME_TEXTS;
+  protected readonly texts = TEXT_ROWS;
+  protected readonly bgPresets = BACKGROUND_PRESETS;
   protected readonly images = IMAGES;
   protected readonly presets = PRESETS;
   protected readonly fonts = FONTS;
@@ -418,7 +459,7 @@ export class ThemeEditor {
   }
 
   /** A configured field's tag, naming its source (settings-provisioning design Decision 14); null when not configured. */
-  protected configTag(k: ThemeField | 'overridable'): string | null {
+  protected configTag(k: ThemeField | 'background_preset' | 'overridable'): string | null {
     const src = this.loaded()?.configured?.[k];
     if (!src) return null;
     return src === 'IDP_SETTINGS_FILE' ? t('settings.by_file') : t('settings.by_config', { src });
@@ -430,8 +471,8 @@ export class ThemeEditor {
   }
 
   /** On a client: the default does not let clients override k. */
-  protected locked(k: ThemeField): boolean {
-    return this.lockedList().includes(k);
+  protected locked(k: ThemeField | 'background_preset'): boolean {
+    return this.lockedList().includes(k === 'background_preset' ? 'background' : k);
   }
 
   /** What field k shows instead of an own value: the default's on a client, else the built-in one. */
@@ -466,6 +507,7 @@ export class ThemeEditor {
   /** The reset button: an own value, while editing, on a field neither locked nor configured. */
   protected resettable(k: ThemeField): boolean {
     if (!this.editing() || this.locked(k) || this.configTag(k)) return false;
+    if (k === 'background') return !!this.ownImage(k) || !!this.form().background_preset;
     return (THEME_TEXTS as readonly string[]).includes(k) ? !this.inherits(k as ThemeText) : !!this.ownImage(k as ThemeImageField);
   }
 
@@ -493,7 +535,41 @@ export class ThemeEditor {
   }
 
   protected imageFollows(w: ThemeImageField): boolean {
-    return !!this.client() && (this.locked(w) || !this.ownImage(w));
+    return !!this.client() && (this.locked(w) || (!this.ownImage(w) && !(w === 'background' && this.form().background_preset)));
+  }
+
+  protected presetLabel(o: string): Key {
+    return `theme.preset.${o}` as Key;
+  }
+
+  protected levelLabel(k: ThemeText, o: string): Key {
+    return `theme.${k}.${o}` as Key;
+  }
+
+  protected levelsOf(k: ThemeText): readonly string[] {
+    return LEVELS[k] ?? [];
+  }
+
+  /** The level a choice shows as chosen: the own, inherited or built-in one. */
+  protected choiceShown(k: ThemeText): string {
+    return this.shownValue(k) || BUILT_IN[k];
+  }
+
+  /** A level chosen: on the default the built-in one is '' (theme-looks design Decision 5). */
+  protected pickChoice(k: ThemeText, v: string): void {
+    this.setValue(k, !this.client() && v === BUILT_IN[k] ? '' : v);
+  }
+
+  /** The preset the tiles show as chosen: the one that applies, none where an image does. */
+  protected presetShown(): string {
+    const p = this.preview();
+    return p.background ? '' : p.background_preset;
+  }
+
+  /** A preset chosen: drops the theme's own image, picked or stored (theme-looks design Decision 2). */
+  protected pickBgPreset(v: string): void {
+    this.setValue('background_preset', !this.client() && v === BUILT_IN.background_preset ? '' : v);
+    if (this.ownImage('background')) this.stage('background', this.loaded()?.background ? 'remove' : undefined);
   }
 
   protected overridable(k: ThemeField): boolean {
@@ -578,6 +654,7 @@ export class ThemeEditor {
     }
     const w = k as ThemeImageField;
     this.stage(w, this.loaded()?.[w] ? 'remove' : undefined);
+    if (w === 'background' && this.form().background_preset) this.setValue('background_preset', '');
   }
 
   private stage(w: ThemeImageField, s: Staged | undefined): void {
@@ -607,6 +684,7 @@ export class ThemeEditor {
       return;
     }
     this.stage(w, { file, url: URL.createObjectURL(file) });
+    if (w === 'background' && this.form().background_preset) this.setValue('background_preset', '');
   }
 
   /**

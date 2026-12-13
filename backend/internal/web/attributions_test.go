@@ -52,8 +52,8 @@ func TestAttributionsPage(t *testing.T) {
 					t.Errorf("%s: page lacks %q", host, s)
 				}
 			}
-			if strings.Contains(b, "<script") {
-				t.Errorf("%s: page holds a script", host)
+			if strings.Count(b, "<script") != 1 || !strings.Contains(b, `<script src="/static/scheme.js"></script>`) {
+				t.Errorf("%s: page holds a script but the scheme switch's", host)
 			}
 			pages[host] = b
 		}

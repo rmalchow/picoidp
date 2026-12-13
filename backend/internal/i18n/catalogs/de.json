@@ -64,6 +64,8 @@
   "lang.label": "Sprache",
   "lang.menu": "Sprache: {name}",
   "layout.account_menu": "{name}, Kontomenü",
+  "layout.scheme_dark": "Dunkles Design",
+  "layout.scheme_light": "Helles Design",
   "layout.home": "{name}, Startseite",
   "login.another": "Anderes Konto",
   "login.continue_as": "Weiter als {name}",

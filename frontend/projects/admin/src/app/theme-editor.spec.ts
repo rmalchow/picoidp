@@ -6,7 +6,7 @@ import { AdminApi, type ClientObj, type LoginTheme } from './admin-api';
 import { Notices } from './notices';
 import { ThemeEditor } from './theme-editor';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
 const acmeLogo = { url: '/theme/def/logo?v=1', content_type: 'image/png' };
 const crmLogo = { url: '/theme/crm/logo?v=2', content_type: 'image/png' };
 const DEF: LoginTheme = { ...empty, wordmark: 'ACME', heading: 'Sign in to ACME', message: 'Use your company account.', accent: '#0b5cad', logo: acmeLogo };
@@ -23,15 +23,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const ALL = ['wordmark', 'heading', 'message', 'accent', 'font', 'logo', 'background'] as const;
+const ALL = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'logo', 'background'] as const;
 
 /** The answer GET would give for id: the default's with its override list, a client's with the default's values and its locks. */
 function answer(themes: Record<string, LoginTheme>, id: string | null): LoginTheme {
   const def = themes['def'] ?? empty;
   if (id === null) return structuredClone({ overridable: [...ALL], ...def });
   const own = themes[id] ?? empty;
-  const { wordmark, heading, message, accent, font, logo, background } = def;
-  return structuredClone({ locked: [], ...own, default: { wordmark, heading, message, accent, font, logo, background } });
+  const { wordmark, heading, message, accent, font, corners, shadow, background_preset, logo, background } = def;
+  return structuredClone({ locked: [], ...own, default: { wordmark, heading, message, accent, font, corners, shadow, background_preset, logo, background } });
 }
 
 async function setup(c: ClientObj | null, themes: Record<string, LoginTheme> = { def: DEF, crm: CRM }, editable = true) {
@@ -96,6 +96,8 @@ describe('ThemeEditor', () => {
       ['Message', ''],
       ['Accent', ''],
       ['Font', ''],
+      ['Corners', ''],
+      ['Shadow', ''],
       ['Logo', ''],
       ['Background', ''],
     ]);
@@ -115,6 +117,8 @@ describe('ThemeEditor', () => {
       ['Message', ''],
       ['Accent', ''],
       ['Font', ''],
+      ['Corners', ''],
+      ['Shadow', ''],
       ['Logo', 'reset'],
       ['Background', ''],
     ]);
@@ -126,7 +130,7 @@ describe('ThemeEditor', () => {
     expect(field(el, 'heading').value).toBe('');
     expect(field(el, 'heading').placeholder).toBe('Sign in');
     expect(el.querySelector('.colhead')!.textContent).toContain('Clients may override');
-    expect(rows(el).map((r) => r[1])).toEqual(['toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle']);
+    expect(rows(el).map((r) => r[1])).toEqual(['toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle', 'toggle']);
     expect(switchOf(el, 'Clients may override the logo').checked).toBe(true);
     expect(switchOf(el, 'Clients may override the logo').disabled).toBe(true);
   });
@@ -333,7 +337,7 @@ describe('ThemeEditor', () => {
     const crm = { ...CRM, locked: ['logo'] } as LoginTheme;
     const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm });
     expect(el.querySelector('img.thumb.logo')!.getAttribute('src')).toBe(acmeLogo.url);
-    expect(rows(el)[5]).toEqual(['Logo', 'lock']);
+    expect(rows(el)[7]).toEqual(['Logo', 'lock']);
     expect(rowOf(el, 'Logo').querySelector('.kept')!.textContent).toContain('crm\'s own logo has no effect');
     button(el, 'Edit')!.click();
     fixture.detectChanges();
@@ -365,6 +369,39 @@ describe('ThemeEditor', () => {
     expect(api.patchTheme).toHaveBeenCalledWith(null, { font: 'noto-sans' });
   });
 
+  it('offers corners and shadow as levels, the built-in one sent as empty on the default', async () => {
+    const { fixture, el, api } = await setup(null, { def: empty });
+    const corners = [...el.querySelectorAll<HTMLButtonElement>('[role=radiogroup][aria-label=Corners] button')];
+    expect(corners.map((b) => [b.textContent!.trim(), b.getAttribute('aria-checked')])).toEqual([
+      ['Square', 'false'], ['Small', 'false'], ['Medium', 'true'], ['Large', 'false'], ['Round', 'false'],
+    ]);
+    button(el, 'Edit')!.click();
+    fixture.detectChanges();
+    corners[4].click();
+    [...el.querySelectorAll<HTMLButtonElement>('[role=radiogroup][aria-label=Shadow] button')][1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('idp-theme-preview .frame')!.className).toContain('corners-round');
+    await save(fixture, el);
+    expect(api.patchTheme).toHaveBeenCalledWith(null, { corners: 'round' });
+  });
+
+  it('chooses a background preset in place of an image, and an image in place of a preset', async () => {
+    const img = { url: '/theme/crm/background?v=3', content_type: 'image/jpeg' };
+    const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm: { ...CRM, background: img } });
+    api.deleteThemeImage.mockResolvedValueOnce({ ...answer({ def: DEF, crm: CRM }, 'crm'), background: null });
+    const tiles = () => [...el.querySelectorAll<HTMLButtonElement>('.tiles button')];
+    expect(tiles().map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'false', 'false', 'false', 'false']);
+    button(el, 'Edit')!.click();
+    fixture.detectChanges();
+    tiles()[3].click();
+    fixture.detectChanges();
+    expect(tiles()[3].getAttribute('aria-checked')).toBe('true');
+    expect(el.querySelector('idp-theme-preview .page')!.className).toContain('bg-dots');
+    await save(fixture, el);
+    expect(api.deleteThemeImage).toHaveBeenCalledWith('crm', 'background');
+    expect(api.patchTheme).toHaveBeenCalledWith('crm', { background_preset: 'dots' });
+  });
+
   it('sends the override list alone when a toggle is switched off', async () => {
     const { fixture, el, api } = await setup(null);
     button(el, 'Edit')!.click();
@@ -374,7 +411,7 @@ describe('ThemeEditor', () => {
     logo.checked = false;
     logo.dispatchEvent(new Event('change'));
     await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith(null, { overridable: ['wordmark', 'heading', 'message', 'accent', 'font', 'background'] });
+    expect(api.patchTheme).toHaveBeenCalledWith(null, { overridable: ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'background'] });
   });
 
   it('sends nothing when a picked image is cancelled, and shows the previous one', async () => {
@@ -522,7 +559,7 @@ describe('ThemeEditor', () => {
       const { fixture, el } = await setup(null, { def: CONF });
       button(el, 'Edit')!.click();
       fixture.detectChanges();
-      expect(pillOf(el, 5)).toBe('Set by the settings file');
+      expect(pillOf(el, 7)).toBe('Set by the settings file');
       expect(el.querySelector('img.thumb.logo')).toBeTruthy();
       expect(el.querySelector('input[type=file][aria-label="Upload logo"]')).toBeNull();
       expect(el.querySelector('button[aria-label="Remove logo"]')).toBeNull();

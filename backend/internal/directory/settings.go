@@ -34,7 +34,7 @@ func (Settings) TableName() string { return "settings" }
 func (s Settings) IsZero() bool { return s.Theme.IsZero() && s.Policy.IsZero() }
 
 // settingsCols are every column but the images' bytes, which are megabytes.
-var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "font", "logo_type", "logo_digest",
+var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "font", "corners", "shadow", "background_preset", "logo_type", "logo_digest",
 	"background_type", "background_digest", "theme_locked", "passkey_first_factor", "second_factor_required", "second_factor_methods",
 	"second_factor_user_verification", "mail_fallback", "admin_second_factor_methods", "admin_require_user_verification",
 	"admin_refuse_passkey_alone", "admin_refuse_mail_fallback", "allow_signup", "require_approval",
@@ -307,15 +307,28 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 			{"message", &st.Theme.Message, p.Message},
 			{"accent", &st.Theme.Accent, p.Accent},
 			{"font", &st.Theme.Font, p.Font},
+			{"corners", &st.Theme.Corners, p.Corners},
+			{"shadow", &st.Theme.Shadow, p.Shadow},
+			{"background_preset", &st.Theme.BackgroundPreset, p.BackgroundPreset},
 		} {
 			if f.v != nil && *f.v != *f.dst {
-				if *f.v != "" && def.IsLocked(f.name) {
+				if *f.v != "" && def.IsLocked(LockName(f.name)) {
 					return &LockedError{Field: f.name}
 				}
 				changes[f.name] = [2]any{*f.dst, *f.v}
 				cols[f.name] = *f.v
 				*f.dst = *f.v
 			}
+		}
+		// A preset replaces the background image (theme-looks design.md Decision 2).
+		if st.Theme.BackgroundPreset != "" && st.Theme.BackgroundDigest != "" {
+			prev, err := readThemeImage(tx, id, "background")
+			if err != nil {
+				return err
+			}
+			changes["background"] = [2]any{imageRef(prev), nil}
+			cols["background"], cols["background_type"], cols["background_digest"] = nil, "", ""
+			st.Theme.BackgroundType, st.Theme.BackgroundDigest = "", ""
 		}
 		if locked != nil && *locked != st.Theme.Locked {
 			changes["overridable"] = [2]any{st.Theme.OverridableTheme(), Theme{Locked: *locked}.OverridableTheme()}
@@ -383,7 +396,7 @@ func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, 
 	if which != "logo" && which != "background" {
 		return Settings{}, invalid("image", "must be logo or background")
 	}
-	if sc, ok := s.configuredScope(id); ok && sc.image(which) != nil {
+	if sc, ok := s.configuredScope(id); ok && (sc.image(which) != nil || (which == "background" && sc.has("background_preset"))) {
 		return Settings{}, &ConfiguredError{Field: which}
 	}
 	var st Settings
@@ -426,10 +439,17 @@ func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, 
 			cols[which], cols[which+"_type"], cols[which+"_digest"] = img.Data, img.ContentType, img.Digest
 			*typ, *digest = img.ContentType, img.Digest
 		}
+		changes := map[string]any{which: [2]any{old, nw}}
+		// An image replaces the preset (theme-looks design.md Decision 2).
+		if img != nil && which == "background" && st.Theme.BackgroundPreset != "" {
+			changes["background_preset"] = [2]any{st.Theme.BackgroundPreset, ""}
+			cols["background_preset"] = ""
+			st.Theme.BackgroundPreset = ""
+		}
 		if err := s.saveSettings(tx, &st, found, cols); err != nil {
 			return err
 		}
-		sc.detail["changes"] = map[string]any{which: [2]any{old, nw}}
+		sc.detail["changes"] = changes
 		return s.record(tx, actor, "theme.update", sc.target, sc.kind, nil, sc.detail)
 	})
 	if err != nil {

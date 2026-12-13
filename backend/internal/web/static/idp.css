@@ -28,6 +28,7 @@
   --glow: rgb(11 92 173 / 0.09);
   --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 8px 28px rgb(22 26 32 / 0.08);
   --shadow-pop: 0 4px 8px rgb(22 26 32 / 0.06), 0 12px 32px rgb(22 26 32 / 0.12);
+  --shadow-topbar: 0 1px 2px rgb(22 26 32 / 0.05), 0 2px 10px rgb(22 26 32 / 0.06); /* light only */
   /* An uploaded logo's plate: none in light, a light one in dark (the page colour logos are made for). */
   --logo-plate: transparent;
   --logo-plate-padding: 0;
@@ -60,8 +61,13 @@
   --transition-fast: 120ms ease-out;
 }
 
+/* Dark mode: the system's preference, unless the scheme switch stored a choice (data-theme on <html>,
+   set by /static/scheme.js before the first paint). Every dark block below comes twice, once for
+   the preference and once for the stored choice; web/scheme_test.go keeps the two equal. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-bg: #0e1116;
     --color-surface: #161a20;
     --color-surface-sunken: #1b2027;
@@ -87,9 +93,40 @@
     --glow: rgb(122 180 255 / 0.07);
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
     --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+    --shadow-topbar: none;
     --logo-plate: #f6f7f9;
     --logo-plate-padding: 0.25rem 0.5rem;
   }
+}
+:root[data-theme="dark"] {
+  --color-bg: #0e1116;
+  --color-surface: #161a20;
+  --color-surface-sunken: #1b2027;
+  --color-surface-hover: #232932;
+  --color-border: #2c333d;
+  --color-border-strong: #626c79;
+  --color-text: #e6e9ee;
+  --color-text-muted: #9aa3b0;
+  --color-text-inverse: #0e1116;
+  --color-primary: #7ab4ff;
+  --color-primary-hover: #9cc7ff;
+  --color-primary-subtle: #16243a;
+  --color-link: #7ab4ff;
+  --color-focus: rgb(122 180 255 / 0.35);
+  --color-surface-raised: #1b2028;
+  --color-topbar-bg: #161a20;
+  --tone-ok: #5cc47a;
+  --tone-ok-bg: #15301f;
+  --tone-bad: #f07070;
+  --tone-bad-bg: #3a1c1c;
+  --tone-info: #7ab4ff;
+  --tone-info-bg: #16243a;
+  --glow: rgb(122 180 255 / 0.07);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+  --shadow-topbar: none;
+  --logo-plate: #f6f7f9;
+  --logo-plate-padding: 0.25rem 0.5rem;
 }
 
 /* Page: the top bar across the window, the card centred below it */
@@ -131,6 +168,9 @@ body.auth > .card { margin-block: auto; }
   padding: 0 var(--space-4);
   background: var(--color-topbar-bg);
   border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-topbar);
+  position: relative;
+  z-index: 1; /* the shadow over what follows */
 }
 .brand {
   display: inline-flex;
@@ -169,7 +209,27 @@ body.auth > .card { margin-block: auto; }
 
 /* The account menu and the language menu (language-menu design.md): <details>, so that they open without script. */
 .account, .lang { position: relative; flex: none; }
-.lang { margin-inline-start: auto; } /* the brand at the start, the menus together at the end */
+.brand { margin-inline-end: auto; } /* the brand at the start, the switch and the menus together at the end */
+
+/* The scheme switch (signin-scheme-switch): a round icon button like the menus' summaries, showing the
+   scheme it switches to: the moon in light mode, the sun in dark mode. */
+.scheme {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: var(--radius-pill);
+  background: none; color: var(--color-text-muted); cursor: pointer;
+}
+.scheme[hidden] { display: none; }
+.scheme:hover { background: var(--color-surface-hover); color: var(--color-text); }
+.scheme:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.scheme svg { width: 1.15em; height: 1.15em; }
+.scheme > span { display: inline-flex; }
+.scheme .to-light { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .scheme .to-dark { display: none; }
+  :root:not([data-theme="light"]) .scheme .to-light { display: inline-flex; }
+}
+:root[data-theme="dark"] .scheme .to-dark { display: none; }
+:root[data-theme="dark"] .scheme .to-light { display: inline-flex; }
 .lang > summary {
   display: inline-flex; align-items: center; gap: var(--space-2);
   min-height: 2.25rem; padding: 0 var(--space-2);
@@ -622,24 +682,264 @@ body.accent {
   --glow: color-mix(in srgb, var(--accent) 9%, transparent);
 }
 @media (prefers-color-scheme: dark) {
-  body.accent {
+  :root:not([data-theme="light"]) body.accent {
     --color-primary-subtle: color-mix(in srgb, var(--accent) 22%, var(--color-surface));
     --color-link: var(--accent-text-dark);
     --color-focus: color-mix(in srgb, var(--color-link) 35%, transparent);
     --color-on-subtle: var(--color-link);
   }
 }
-/* A background image fills the page behind the card; in dark mode a scrim darkens it. The top bar
-   stays opaque over it (one-top-bar). */
+:root[data-theme="dark"] body.accent {
+  --color-primary-subtle: color-mix(in srgb, var(--accent) 22%, var(--color-surface));
+  --color-link: var(--accent-text-dark);
+  --color-focus: color-mix(in srgb, var(--color-link) 35%, transparent);
+  --color-on-subtle: var(--color-link);
+}
+/* A background image fills the page behind the card, as it is in both schemes. Under the card a soft
+   glow tints it with the text colour (darker in the light scheme, lighter in the dark one), so the
+   card stands clear of any photo. No blur: a blur that fades out looks smudged. The top bar stays opaque over it (one-top-bar). */
 body.backdrop {
   background:
-    var(--scrim, linear-gradient(transparent, transparent)),
     var(--backdrop) center / cover no-repeat,
     var(--color-bg);
 }
-@media (prefers-color-scheme: dark) {
-  body.backdrop { --scrim: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.55)); }
+body.backdrop > .card { position: relative; }
+body.backdrop > .card::before {
+  content: "";
+  position: absolute;
+  inset: -20rem -28rem;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-text) 24%, transparent) 25%, color-mix(in srgb, var(--color-text) 10%, transparent) 60%, transparent);
+  -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent);
+  mask-image: radial-gradient(closest-side, #000 35%, transparent);
 }
+
+/* Background presets, corners and shadow (theme-looks design.md Decisions 1, 3, 4): body classes
+   from the merged theme, bg-* only where no background image is shown. Every preset is drawn from
+   --color-primary (the accent under body.accent, the built-in blue otherwise); --tint sets the
+   strength of the soft ones, lower in the dark scheme. Nothing is fetched. Aurora and Spectrum use
+   relative colours (oklch(from …)) to turn the accent's hue, under @supports; older browsers get
+   the simpler rules before it. (A fallback declaration in the same rule would not do: a value with
+   var() is only found invalid after the cascade, which then drops both.) */
+body[class*="bg-"] {
+  --tint: 1;
+  --spec: 0.75;
+  --hue-a: color-mix(in oklab, var(--color-primary) 55%, #14b8a6);
+  --hue-b: color-mix(in oklab, var(--color-primary) 55%, #8b5cf6);
+  /* Aurora's and Spectrum's lightness: the sky, the two colours, the rainbow's two ends, its sheen. */
+  --l-sky: 0.80; --l-glow: 0.62; --l-spec-a: 0.62; --l-spec-b: 0.74; --spec-hi: 0.35;
+  background-attachment: fixed;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body[class*="bg-"] {
+    --tint: 0.55; --spec: 0.05;
+    --l-sky: 0.32; --l-glow: 0.42; --l-spec-a: 0.40; --l-spec-b: 0.46; --spec-hi: 0.06;
+  }
+}
+:root[data-theme="dark"] body[class*="bg-"] {
+  --tint: 0.55; --spec: 0.05;
+  --l-sky: 0.32; --l-glow: 0.42; --l-spec-a: 0.40; --l-spec-b: 0.46; --spec-hi: 0.06;
+}
+
+/* Plain: the page colour, lit from above: a faint fall-off to the accent, the glow and a specular
+   highlight at the top left. */
+body.bg-plain {
+  background:
+    radial-gradient(40% 45% at 18% 0%, rgb(255 255 255 / var(--spec)), transparent 70%),
+    radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+    linear-gradient(180deg, var(--color-bg) 30%, color-mix(in srgb, var(--color-primary) calc(9% * var(--tint)), var(--color-bg)));
+}
+
+/* Aurora: a solid sky of the accent's hue turned a quarter round, the accent glowing from the top
+   left and its complement (turned half way round) from the bottom right. No grey anywhere: where a
+   glow fades, the coloured sky shows. */
+body.bg-aurora {
+  background:
+    radial-gradient(70% 70% at 10% 10%, color-mix(in srgb, var(--color-primary) 80%, transparent), transparent 70%),
+    radial-gradient(70% 70% at 90% 90%, color-mix(in srgb, var(--hue-a) 80%, transparent), transparent 70%),
+    color-mix(in srgb, var(--hue-b) 45%, var(--color-bg));
+}
+
+/* Spectrum: from the accent the long way round the colour wheel to its complement, a rainbow,
+   with a white sheen at the top. */
+body.bg-spectrum {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 60%, var(--color-bg)), color-mix(in srgb, var(--hue-b) 60%, var(--color-bg)));
+}
+
+@supports (color: oklch(from red l c h)) {
+  body.bg-aurora {
+    background:
+      radial-gradient(70% 70% at 10% 10%, oklch(from var(--color-primary) var(--l-glow) calc(c * 1.1) h / 0.85), transparent 70%),
+      radial-gradient(70% 70% at 90% 90%, oklch(from var(--color-primary) calc(var(--l-glow) + 0.13) calc(c * 1.1) calc(h + 180) / 0.85), transparent 70%),
+      oklch(from var(--color-primary) var(--l-sky) calc(c * 0.75) calc(h + 90));
+  }
+  body.bg-spectrum {
+    background:
+      radial-gradient(50% 60% at 15% 0%, rgb(255 255 255 / var(--spec-hi)), transparent 70%),
+      radial-gradient(80% 90% at 100% 100%, oklch(from var(--color-primary) var(--l-spec-a) calc(c * 1.1) calc(h + 180) / 0.6), transparent 70%),
+      linear-gradient(in oklch longer hue 135deg,
+        oklch(from var(--color-primary) var(--l-spec-a) calc(c * 1.1) h),
+        oklch(from var(--color-primary) var(--l-spec-b) c calc(h + 180)));
+  }
+}
+
+body.bg-gradient {
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--hue-a) calc(30% * var(--tint)), var(--color-bg)) 0%,
+      color-mix(in srgb, var(--color-primary) calc(26% * var(--tint)), var(--color-bg)) 50%,
+      color-mix(in srgb, var(--hue-b) calc(34% * var(--tint)), var(--color-bg)) 100%);
+}
+
+body.bg-grid {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 40%, transparent 30%, var(--color-bg) 85%),
+    linear-gradient(color-mix(in srgb, var(--color-primary) calc(14% * var(--tint)), transparent) 1px, transparent 1px) 0 0 / 2rem 2rem,
+    linear-gradient(90deg, color-mix(in srgb, var(--color-primary) calc(14% * var(--tint)), transparent) 1px, transparent 1px) 0 0 / 2rem 2rem,
+    var(--color-bg);
+}
+
+/* Dots and Grid: a faint pattern, and in a few irregular patches a brighter one that seems to stand
+   off the page: it casts a short shadow, and towards the middle of a patch a second, longer and
+   softer one, so the patches seem to rise towards their centres. Static layers; nothing moves. The
+   bright pattern and its short shadow are masked by the blobs (--patches), the long shadow by the
+   blobs' cores (--patch-cores). */
+body.bg-dots, body.bg-grid {
+  --patches:
+    radial-gradient(34% 44% at 14% 26%, #000, transparent 100%),
+    radial-gradient(28% 32% at 78% 12%, rgb(0 0 0 / 0.85), transparent 100%),
+    radial-gradient(40% 34% at 62% 86%, #000, transparent 100%),
+    radial-gradient(20% 28% at 96% 58%, rgb(0 0 0 / 0.6), transparent 100%),
+    radial-gradient(24% 28% at 22% 96%, rgb(0 0 0 / 0.5), transparent 100%);
+  --patch-cores:
+    radial-gradient(20% 26% at 14% 26%, #000, transparent 100%),
+    radial-gradient(16% 18% at 78% 12%, rgb(0 0 0 / 0.85), transparent 100%),
+    radial-gradient(24% 20% at 62% 86%, #000, transparent 100%),
+    radial-gradient(11% 15% at 96% 58%, rgb(0 0 0 / 0.6), transparent 100%),
+    radial-gradient(13% 15% at 22% 96%, rgb(0 0 0 / 0.5), transparent 100%);
+}
+body.bg-dots {
+  background:
+    radial-gradient(circle at 10px 10px, color-mix(in srgb, var(--color-primary) calc(18% * var(--tint)), transparent) 1.2px, transparent 1.7px) 0 0 / 20px 20px,
+    var(--color-bg);
+}
+body.bg-dots::before,
+body.bg-dots::after,
+body.bg-grid::before,
+body.bg-grid::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--patches);
+  mask-image: var(--patches);
+}
+body.bg-dots::before {
+  z-index: -1;
+  background:
+    radial-gradient(circle at 10px 10px, color-mix(in srgb, var(--color-primary) calc(58% * var(--tint)), transparent) 2.1px, transparent 2.7px) 0 0 / 20px 20px,
+    radial-gradient(circle at 11.5px 12px, rgb(0 0 0 / calc(0.12 / var(--tint))) 0px, rgb(0 0 0 / calc(0.06 / var(--tint))) 2px, transparent 3.6px) 0 0 / 20px 20px;
+}
+body.bg-dots::after,
+body.bg-grid::after {
+  z-index: -2;
+  -webkit-mask-image: var(--patch-cores);
+  mask-image: var(--patch-cores);
+}
+body.bg-dots::after {
+  background: radial-gradient(circle at 16px 17.5px, rgb(0 0 0 / calc(0.12 / var(--tint))) 0px, rgb(0 0 0 / calc(0.05 / var(--tint))) 3px, transparent 6.5px) 0 0 / 20px 20px;
+}
+
+/* Grid's patches: the lines brighter, a short hard shadow beside them, and under the cores a longer
+   soft one. */
+body.bg-grid::before {
+  z-index: -1;
+  background:
+    linear-gradient(color-mix(in srgb, var(--color-primary) calc(50% * var(--tint)), transparent) 1px, transparent 1px) 0 0 / 2rem 2rem,
+    linear-gradient(90deg, color-mix(in srgb, var(--color-primary) calc(50% * var(--tint)), transparent) 1px, transparent 1px) 0 0 / 2rem 2rem,
+    linear-gradient(rgb(0 0 0 / calc(0.10 / var(--tint))) 1.5px, transparent 1.5px) 1.5px 2px / 2rem 2rem,
+    linear-gradient(90deg, rgb(0 0 0 / calc(0.10 / var(--tint))) 1.5px, transparent 1.5px) 1.5px 2px / 2rem 2rem;
+}
+body.bg-grid::after {
+  background:
+    linear-gradient(rgb(0 0 0 / calc(0.09 / var(--tint))), transparent 6px) 4px 4px / 2rem 2rem,
+    linear-gradient(90deg, rgb(0 0 0 / calc(0.09 / var(--tint))), transparent 6px) 4px 4px / 2rem 2rem;
+}
+
+/* The patches' arrangement varies (theme-looks design.md Decision 3): the server adds one of turn-0 …
+   turn-23 at random to every page with Dots or Grid, each turning the five blobs another 15° around
+   the middle of the page. Browsers without trigonometric functions keep the fixed arrangement above. */
+body.turn-0 { --turn: 0deg; }
+body.turn-1 { --turn: 15deg; }
+body.turn-2 { --turn: 30deg; }
+body.turn-3 { --turn: 45deg; }
+body.turn-4 { --turn: 60deg; }
+body.turn-5 { --turn: 75deg; }
+body.turn-6 { --turn: 90deg; }
+body.turn-7 { --turn: 105deg; }
+body.turn-8 { --turn: 120deg; }
+body.turn-9 { --turn: 135deg; }
+body.turn-10 { --turn: 150deg; }
+body.turn-11 { --turn: 165deg; }
+body.turn-12 { --turn: 180deg; }
+body.turn-13 { --turn: 195deg; }
+body.turn-14 { --turn: 210deg; }
+body.turn-15 { --turn: 225deg; }
+body.turn-16 { --turn: 240deg; }
+body.turn-17 { --turn: 255deg; }
+body.turn-18 { --turn: 270deg; }
+body.turn-19 { --turn: 285deg; }
+body.turn-20 { --turn: 300deg; }
+body.turn-21 { --turn: 315deg; }
+body.turn-22 { --turn: 330deg; }
+body.turn-23 { --turn: 345deg; }
+@supports (top: calc(1px * cos(0deg))) {
+  body.bg-dots, body.bg-grid {
+    --patches:
+      radial-gradient(34% 44% at calc(50% + 43.3% * cos(var(--turn, 0deg) + 213.7deg)) calc(50% + 43.3% * sin(var(--turn, 0deg) + 213.7deg)), #000, transparent 100%),
+      radial-gradient(28% 32% at calc(50% + 47.2% * cos(var(--turn, 0deg) + 306.4deg)) calc(50% + 47.2% * sin(var(--turn, 0deg) + 306.4deg)), rgb(0 0 0 / 0.85), transparent 100%),
+      radial-gradient(40% 34% at calc(50% + 37.9% * cos(var(--turn, 0deg) + 71.6deg)) calc(50% + 37.9% * sin(var(--turn, 0deg) + 71.6deg)), #000, transparent 100%),
+      radial-gradient(20% 28% at calc(50% + 46.7% * cos(var(--turn, 0deg) + 9.9deg)) calc(50% + 46.7% * sin(var(--turn, 0deg) + 9.9deg)), rgb(0 0 0 / 0.6), transparent 100%),
+      radial-gradient(24% 28% at calc(50% + 53.9% * cos(var(--turn, 0deg) + 121.3deg)) calc(50% + 53.9% * sin(var(--turn, 0deg) + 121.3deg)), rgb(0 0 0 / 0.5), transparent 100%);
+    --patch-cores:
+      radial-gradient(20% 26% at calc(50% + 43.3% * cos(var(--turn, 0deg) + 213.7deg)) calc(50% + 43.3% * sin(var(--turn, 0deg) + 213.7deg)), #000, transparent 100%),
+      radial-gradient(16% 18% at calc(50% + 47.2% * cos(var(--turn, 0deg) + 306.4deg)) calc(50% + 47.2% * sin(var(--turn, 0deg) + 306.4deg)), rgb(0 0 0 / 0.85), transparent 100%),
+      radial-gradient(24% 20% at calc(50% + 37.9% * cos(var(--turn, 0deg) + 71.6deg)) calc(50% + 37.9% * sin(var(--turn, 0deg) + 71.6deg)), #000, transparent 100%),
+      radial-gradient(11% 15% at calc(50% + 46.7% * cos(var(--turn, 0deg) + 9.9deg)) calc(50% + 46.7% * sin(var(--turn, 0deg) + 9.9deg)), rgb(0 0 0 / 0.6), transparent 100%),
+      radial-gradient(13% 15% at calc(50% + 53.9% * cos(var(--turn, 0deg) + 121.3deg)) calc(50% + 53.9% * sin(var(--turn, 0deg) + 121.3deg)), rgb(0 0 0 / 0.5), transparent 100%);
+  }
+}
+
+/* Deep: a dark gradient from the accent in both schemes; only the opaque top bar and the card sit
+   on it. */
+body.bg-deep {
+  background:
+    radial-gradient(45% 50% at 20% 0%, rgb(255 255 255 / 0.10), transparent 70%),
+    radial-gradient(60% 55% at 50% -5%, color-mix(in srgb, var(--color-primary) 70%, transparent), transparent 75%),
+    radial-gradient(50% 50% at 95% 100%, color-mix(in srgb, var(--hue-b) 45%, transparent), transparent 70%),
+    linear-gradient(170deg, color-mix(in srgb, var(--color-primary) 38%, #0b0f17), #070a10);
+}
+
+body.corners-square { --radius-s: 0; --radius-m: 0; --radius-l: 0; }
+body.corners-small { --radius-s: 2px; --radius-m: 4px; --radius-l: 6px; }
+/* corners-medium: the tokens' own values. */
+body.corners-large { --radius-s: 6px; --radius-m: 10px; --radius-l: 20px; }
+body.corners-round { --radius-s: 8px; --radius-m: calc(var(--field-height) / 2); --radius-l: 28px; }
+
+body.shadow-none { --shadow-card: none; }
+/* shadow-soft: the token's own value. */
+body.shadow-strong { --shadow-card: 0 2px 4px rgb(22 26 32 / 0.06), 0 24px 64px rgb(22 26 32 / 0.18); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.shadow-strong { --shadow-card: 0 2px 6px rgb(0 0 0 / 0.4), 0 28px 72px rgb(0 0 0 / 0.6); }
+}
+:root[data-theme="dark"] body.shadow-strong { --shadow-card: 0 2px 6px rgb(0 0 0 / 0.4), 0 28px 72px rgb(0 0 0 / 0.6); }
+/* Over a background image in the dark scheme the card's shadow stays light, whatever its strength:
+   a dark halo would darken the photo around the card, against the light glow under it. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.backdrop:not(.shadow-none) { --shadow-card: 0 1px 3px rgb(0 0 0 / 0.25), 0 10px 28px rgb(0 0 0 / 0.18); }
+}
+:root[data-theme="dark"] body.backdrop:not(.shadow-none) { --shadow-card: 0 1px 3px rgb(0 0 0 / 0.25), 0 10px 28px rgb(0 0 0 / 0.18); }
 
 /* The attributions page (third-party-notices design.md Decision 8): a wide column, compact tables,
    long licence texts folded in <details>. Colours come from the tokens, so both schemes hold. */

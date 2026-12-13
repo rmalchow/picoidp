@@ -12,7 +12,7 @@ func TestSettingsThemeOverridable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := c.Settings.Default; d.Settings.Theme.Locked != "message accent font logo background" || d.Source["theme_overridable"] != "IDP_SETTINGS_FILE" ||
+	if d := c.Settings.Default; d.Settings.Theme.Locked != "message accent font corners shadow logo background" || d.Source["theme_overridable"] != "IDP_SETTINGS_FILE" ||
 		d.Source["overridable"] != "" {
 		t.Errorf("from the file: %q %v", d.Settings.Theme.Locked, d.Source)
 	}
@@ -25,11 +25,11 @@ func TestSettingsThemeOverridable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := c.Settings.Default; d.Settings.Theme.Locked != "wordmark accent font logo background" || d.Source["theme_overridable"] != "IDP_SETTING_THEME_OVERRIDABLE" {
+	if d := c.Settings.Default; d.Settings.Theme.Locked != "wordmark accent font corners shadow logo background" || d.Source["theme_overridable"] != "IDP_SETTING_THEME_OVERRIDABLE" {
 		t.Errorf("by variable: %q %v", d.Settings.Theme.Locked, d.Source)
 	}
 	c, err = loadFile(t, "default:\n  theme_overridable: [wordmark]\n", "IDP_SETTING_THEME_OVERRIDABLE=")
-	if err != nil || c.Settings.Default.Source["theme_overridable"] != "IDP_SETTINGS_FILE" || c.Settings.Default.Settings.Theme.Locked != "heading message accent font logo background" {
+	if err != nil || c.Settings.Default.Source["theme_overridable"] != "IDP_SETTINGS_FILE" || c.Settings.Default.Settings.Theme.Locked != "heading message accent font corners shadow logo background" {
 		t.Errorf("empty variable: %v %+v", err, c)
 	}
 	if c, err := loadFile(t, "", "IDP_SETTING_THEME_OVERRIDABLE="); err != nil || c.Settings != nil {
@@ -38,7 +38,7 @@ func TestSettingsThemeOverridable(t *testing.T) {
 
 	// The empty list locks every theme field.
 	c, err = loadFile(t, "default:\n  theme_overridable: []\n")
-	if err != nil || c.Settings.Default.Source["theme_overridable"] == "" || c.Settings.Default.Settings.Theme.Locked != "wordmark heading message accent font logo background" {
+	if err != nil || c.Settings.Default.Source["theme_overridable"] == "" || c.Settings.Default.Settings.Theme.Locked != "wordmark heading message accent font corners shadow logo background" {
 		t.Errorf("empty list: %v %+v", err, c)
 	}
 
@@ -84,4 +84,28 @@ func TestSettingsThemeOverridableRefused(t *testing.T) {
 		}
 		wantIn(t, err.Error(), c.want)
 	}
+}
+
+// The looks (theme-looks): three choices from the file or variables; a scope configures a
+// background image or a preset, not both; the background's lock covers a client's preset.
+func TestSettingsThemeLooks(t *testing.T) {
+	c, err := loadFile(t, "default:\n  corners: round\n  background_preset: grid\nclients:\n  crm:\n    shadow: strong\n", "IDP_SETTING_CORNERS=small")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := c.Settings.Default; d.Settings.Theme.Corners != "small" || d.Settings.Theme.BackgroundPreset != "grid" ||
+		d.Source["corners"] != "IDP_SETTING_CORNERS" || d.Source["background_preset"] != "IDP_SETTINGS_FILE" {
+		t.Errorf("default: %+v %v", d.Settings.Theme, d.Source)
+	}
+	if crm := c.Settings.Clients["crm"]; crm.Settings.Theme.Shadow != "strong" {
+		t.Errorf("crm: %+v", crm.Settings.Theme)
+	}
+	wantIn(t, refused(t, "default:\n  corners: blob\n"), "default.corners")
+	bg := pngFile(t, t.TempDir(), "bg.png", 64, 40)
+	wantIn(t, refused(t, "default:\n  background_preset: dots\n  background: "+bg+"\n"),
+		"default.background_preset: set either background or background_preset, not both")
+	wantIn(t, refused(t, "", "IDP_SETTING_BACKGROUND="+bg, "IDP_SETTING_BACKGROUND_PRESET=dots"),
+		"IDP_SETTING_BACKGROUND_PRESET: set either background or background_preset, not both")
+	wantIn(t, refused(t, "default:\n  theme_overridable: [heading]\nclients:\n  crm:\n    background_preset: dots\n"),
+		"clients.crm.background_preset: the default does not let clients override background_preset")
 }

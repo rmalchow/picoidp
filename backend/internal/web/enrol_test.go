@@ -105,7 +105,7 @@ func TestEnrolPages(t *testing.T) {
 			t.Error("flow cookie not cleared")
 		}
 		if !strings.Contains(page, "Yes, I stored these safely") || !strings.Contains(page, `<script src="/static/recovery.js" defer></script>`) ||
-			resp.Header.Get("Content-Security-Policy") != cspScripts {
+			resp.Header.Get("Content-Security-Policy") != csp {
 			t.Errorf("recovery page: %q %s", resp.Header.Get("Content-Security-Policy"), page)
 		}
 		if js := f.send(t, "GET", "/static/digits.js", nil, nil); js.StatusCode != 200 || !strings.HasPrefix(js.Header.Get("Content-Type"), "text/javascript") {

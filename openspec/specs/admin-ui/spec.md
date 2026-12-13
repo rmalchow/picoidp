@@ -981,15 +981,19 @@ editing the default theme. `/admin/settings`, and a tab the page does not offer,
 
 ### Requirement: Theme editing
 The default theme's Theming section and a client's Theming section SHALL show and edit the theme's
-wordmark, heading, message, accent, font, logo and background, each as one row of a label and its field, the
+wordmark, heading, message, accent, font, corners, shadow, logo and background, each as one row of a label and its field, the
 same controls in the same places whether viewed or edited, read-only outside editing, so that switching
 modes moves nothing. Every change, images included, SHALL be made through an edit that is saved or
 cancelled as a whole: a save SHALL send only what differs from the theme as loaded, and a cancel SHALL
 discard everything not yet stored, images included. The message SHALL be edited on several lines; the accent
 SHALL be edited both as its hexadecimal text and through a colour picker offering preset colours and the
 browser's full colour choice, a click on a preset choosing it and closing the picker; the font SHALL
-be chosen among the fonts the idp offers, each option named and drawn in its font. On the default,
-an empty text or accent SHALL show the built-in value as its placeholder, an empty font Roboto Condensed as the built-in choice, an empty accent's swatch
+be chosen among the fonts the idp offers, each option named and drawn in its font; the corners and the
+shadow SHALL each be chosen among their levels, in order. The background SHALL be chosen among the
+background presets, each shown as a small picture of itself in the theme's accent, and an uploaded image,
+choosing one dropping the other. On the default,
+an empty text or accent SHALL show the built-in value as its placeholder, an empty font, corners, shadow or
+background the built-in choice, sent as an empty string when chosen, an empty accent's swatch
 that colour marked as not the theme's own. On a client, a field that inherits, a locked one included,
 SHALL show the value that applies instead, the default's or the built-in one, as its value, in a look
 distinct from an own value's: a dashed outline with muted text and background, an accent's swatch and
@@ -1059,7 +1063,7 @@ SHALL be read-only for a caller without `write` on the theme's object.
 
 #### Scenario: Override column
 - **WHEN** the Settings page's Theming tab is opened
-- **THEN** a header row reads "Clients may override" over one column of seven toggles, one per field, the logo's and the background's in line with the texts'
+- **THEN** a header row reads "Clients may override" over one column of nine toggles, one per field, the logo's and the background's in line with the texts'
 
 #### Scenario: Font chosen
 - **WHEN** an administrator edits the default's Theming section, chooses Noto Sans and saves
@@ -1153,18 +1157,35 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **WHEN** the settings file sets `default.theme_overridable: [heading]` and the default's Theming section is edited
 - **THEN** the "Clients may override" header carries the lock marked as set by the settings file, and no toggle of its column can be changed
 
+#### Scenario: Preset chosen over an image
+- **WHEN** crm has a background image and an administrator editing crm's Theming section chooses the preset Dots and saves
+- **THEN** the image is no longer shown as chosen, and `PATCH /api/clients/{crm}/theme` is sent with `{"background_preset": "dots"}`
+
+#### Scenario: Image chosen over a preset
+- **WHEN** crm's background preset is `grid` and an administrator editing crm's Theming section picks a PNG as the background and saves
+- **THEN** `PUT /api/clients/{crm}/theme/background` is sent and the preset is no longer shown as chosen
+
+#### Scenario: Corners chosen
+- **WHEN** an administrator edits the default's Theming section, chooses the corners Round and saves
+- **THEN** `PATCH /api/theme` is sent with `{"corners": "round"}`
+
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
 the app from the values, not by embedding a page of the sign-in flow: the opaque top bar with the logo, or
 else the built-in logo, or with no wordmark set the built-in lockup, drawn in the shade of the accent that
 the light-scheme sign-in page draws it in, and beside a logo the wordmark when a theme sets one; the heading; the message with its line
 breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
-the background; the page's text in the theme's font; the page title the wordmark gives; and, in a client's preview only, the client band at the
+the background image or preset; the card's, field's and button's corners and the card's shadow; the page's text in the theme's font; the page title the wordmark gives; and, in a client's preview only, the client band at the
 top of the card with the client's stored logo, or the generic application icon, and display name. A client's preview SHALL merge its theme over the
 default theme and the built-in look field by field, taking a field the default does not let clients
 override from the default. While the theme is edited, the preview SHALL show the edited values, picked
 images included. The preview SHALL be a row of the section's fields, labelled "Preview" as the fields
-are, the preview as wide as the fields, its page keeping its proportions as it scales.
+are, the preview as wide as the fields, its page keeping its proportions as it scales. A switch below
+the preview SHALL show it in the light or the dark colour scheme, starting in the admin app's own.
+
+#### Scenario: Preview in the dark scheme
+- **WHEN** an administrator chooses Dark below the default theme's preview with the background `aurora`
+- **THEN** the preview shows the dark page, card and texts, and Aurora at the strength the dark sign-in page draws it
 
 #### Scenario: Merged preview
 - **WHEN** the default theme has the wordmark `ACME`, the message `Use your company account.` and a logo, and crm's theme has the heading `Sign in to Sales CRM`, the accent `#c2410c` and its own logo
@@ -1180,7 +1201,7 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and the Settings page is opened
-- **THEN** the preview's top bar shows the built-in lockup, card and name `PicoIDP`, in `#0b5cad`, and the preview shows the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
+- **THEN** the preview's top bar shows the built-in lockup, card and name `PicoIDP`, in `#0b5cad`, and the preview shows the `aurora` background, the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
 
 #### Scenario: Edited values previewed
 - **WHEN** an administrator editing crm's theme types the heading `CRM sign-in` without saving
@@ -1209,6 +1230,10 @@ are, the preview as wide as the fields, its page keeping its proportions as it s
 #### Scenario: Font previewed
 - **WHEN** the default theme's font is Roboto Condensed and an administrator editing crm's theme chooses Noto Sans without saving
 - **THEN** crm's preview draws its heading, message and button in Noto Sans, and the default's preview stays in Roboto Condensed
+
+#### Scenario: Looks previewed
+- **WHEN** an administrator editing crm's theme chooses the preset Grid, the corners Square and the shadow None without saving
+- **THEN** the preview shows the grid behind the card, square corners on the card, field and button, and no shadow under the card
 
 ### Requirement: Sign-in policy editing
 The Sign-in tab of the Settings page SHALL show the sign-in setting in three sections, "Sign-in", "Admin

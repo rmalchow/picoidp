@@ -53,6 +53,7 @@
   --shadow-section: 0 1px 2px rgb(22 26 32 / 0.04), 0 1px 3px rgb(22 26 32 / 0.06);
   --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 4px 12px rgb(22 26 32 / 0.04);
   --shadow-pop: 0 4px 8px rgb(22 26 32 / 0.06), 0 12px 32px rgb(22 26 32 / 0.12);
+  --shadow-topbar: 0 1px 2px rgb(22 26 32 / 0.05), 0 2px 10px rgb(22 26 32 / 0.06); // light only
   --color-surface-raised: var(--white);
   --tone-warn: #8a5a00;
   --tone-warn-bg: #fdf3e1;
@@ -98,6 +99,7 @@
   --shadow-section: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+  --shadow-topbar: none;
   --color-surface-raised: #1b2028;
   --tone-warn: #f0b45a;
   --tone-warn-bg: #33260f;

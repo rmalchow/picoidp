@@ -26,3 +26,9 @@ deployment/*.secret.env
 
 # the conformance suite runs: secrets, exported source and results (compliance/run.sh)
 compliance/out/
+
+# promotion notes and drafts (local only)
+promotion/
+
+# review reports (local only)
+findings/

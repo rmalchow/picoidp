@@ -287,7 +287,7 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
 		off := false
 		configureDir(t, f.dir, &directory.Configured{File: "/etc/idp/settings.yaml", Default: directory.ConfiguredScope{
-			Settings: directory.Settings{Theme: directory.Theme{Locked: "wordmark message accent font logo background"},
+			Settings: directory.Settings{Theme: directory.Theme{Locked: "wordmark message accent font corners shadow logo background"},
 				Policy: directory.Policy{AdminRequireSecondFactor: &off}}, // the fixture's break-glass
 			Source: map[string]string{"theme_overridable": file, "admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
 		}})
@@ -298,7 +298,7 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 			t.Errorf("default: overridable %v, configured %v", m["overridable"], m["configured"])
 		}
 		m = jsonOf(t, f.req("GET", h, crmTheme, nil, admin))
-		if got, _ := m["configured"].(map[string]any); !equalStrings(m["locked"], "wordmark", "message", "accent", "font", "logo", "background") || len(got) != 0 {
+		if got, _ := m["configured"].(map[string]any); !equalStrings(m["locked"], "wordmark", "message", "accent", "font", "corners", "shadow", "logo", "background") || len(got) != 0 {
 			t.Errorf("crm: locked %v, configured %v", m["locked"], m["configured"])
 		}
 

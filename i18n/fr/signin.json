@@ -63,6 +63,8 @@
   "lang.label": "Langue",
   "lang.menu": "Langue : {name}",
   "layout.account_menu": "{name}, menu du compte",
+  "layout.scheme_dark": "Mode sombre",
+  "layout.scheme_light": "Mode clair",
   "layout.home": "Accueil de {name}",
   "login.another": "Un autre compte",
   "login.continue_as": "Continuer en tant que {name}",
