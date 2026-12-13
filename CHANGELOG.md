@@ -17,6 +17,14 @@ All notable changes to PicoIDP are recorded here. The format follows
   its logo is picked again; the admin API refuses a logo given by name (`{"logo": "jellyfin"}`), and
   `/static/app-logos/…` and `/attributions/licenses/…` are gone.
 
+- **`IDP_SETTING_<KEY>` values are YAML, read exactly as the settings file's value for that key.**
+  **Breaking** for lists: `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` is now `[totp, passkey]`,
+  `none` is now `[]`, `IDP_SETTING_THEME_OVERRIDABLE=wordmark, heading` is now `[wordmark, heading]`;
+  the old forms stop the start with `must be a list of …`. A value starting with `#` is quoted inside
+  the variable (`IDP_SETTING_ACCENT='"#0b5cad"'`). Booleans, texts and paths are unchanged, so the
+  lock-out recipe `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` still works. The admin app's lock
+  now says "Set by configuration" for every configured field.
+
 ### Removed
 
 - **Per-client token lifetimes.** The access token, online session, offline idle and offline maximum

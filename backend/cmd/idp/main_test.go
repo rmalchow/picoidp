@@ -192,7 +192,7 @@ func TestRefusesToStart(t *testing.T) {
 		{"http public host", []string{"IDP_BASE_URL=http://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
 		{"public url path", []string{"IDP_BASE_URL=https://example.com/idp", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
 		{"removed sign-in setting", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_SETTING_REQUIRE_MFA=true"}, "IDP_SETTING_REQUIRE_MFA: unknown setting"},
-		{"unknown method", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_SETTING_SECOND_FACTOR_METHODS=sms"}, "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"unknown method", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_SETTING_SECOND_FACTOR_METHODS=[sms]"}, "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
 		{"metrics address", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_METRICS_ADDR=9090"}, "IDP_METRICS_ADDR: must be host:port"},
 		{"admin url on the base host", []string{"IDP_BASE_URL=http://localhost:8380", "IDP_ADMIN_URL=http://localhost:8381", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_ADMIN_URL: must be on another host"},
 		{

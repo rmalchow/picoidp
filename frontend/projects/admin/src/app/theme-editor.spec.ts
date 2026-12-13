@@ -527,7 +527,7 @@ describe('ThemeEditor', () => {
 
     it('shows a configured accent locked with its variable, never sends it, and keeps it locked after a save', async () => {
       const { fixture, el, api } = await setup(null, { def: CONF });
-      expect(pillOf(el, 3)).toBe('Set by configuration (IDP_SETTING_ACCENT)');
+      expect(pillOf(el, 3)).toBe('Set by configuration');
       expect(el.querySelectorAll('.row:not(.colhead)')[3].querySelector('.lbl idp-icon.lock')).toBeTruthy();
       button(el, 'Edit')!.click();
       fixture.detectChanges();
@@ -538,7 +538,7 @@ describe('ThemeEditor', () => {
       await save(fixture, el);
       expect(api.patchTheme).toHaveBeenCalledWith(null, { wordmark: 'ACME Corp' });
       // The (stubbed) answer carries configured: the row re-renders locked.
-      expect(pillOf(el, 3)).toBe('Set by configuration (IDP_SETTING_ACCENT)');
+      expect(pillOf(el, 3)).toBe('Set by configuration');
       button(el, 'Edit')!.click();
       fixture.detectChanges();
       expect(el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!.disabled).toBe(true);
@@ -549,7 +549,7 @@ describe('ThemeEditor', () => {
       const { fixture, el } = await setup(client('crm'), { def: DEF, crm });
       button(el, 'Edit')!.click();
       fixture.detectChanges();
-      expect(pillOf(el, 1)).toBe('Set by the settings file');
+      expect(pillOf(el, 1)).toBe('Set by configuration');
       expect(rows(el)[1]).toEqual(['Heading', '']);
       expect(field(el, 'heading').disabled).toBe(true);
       expect(field(el, 'heading').value).toBe('Sign in to Sales CRM');
@@ -559,7 +559,7 @@ describe('ThemeEditor', () => {
       const { fixture, el } = await setup(null, { def: CONF });
       button(el, 'Edit')!.click();
       fixture.detectChanges();
-      expect(pillOf(el, 7)).toBe('Set by the settings file');
+      expect(pillOf(el, 7)).toBe('Set by configuration');
       expect(el.querySelector('img.thumb.logo')).toBeTruthy();
       expect(el.querySelector('input[type=file][aria-label="Upload logo"]')).toBeNull();
       expect(el.querySelector('button[aria-label="Remove logo"]')).toBeNull();

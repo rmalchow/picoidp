@@ -458,11 +458,10 @@ export class ThemeEditor {
     this.staged.set({});
   }
 
-  /** A configured field's tag, naming its source (settings-provisioning design Decision 14); null when not configured. */
+  /** A configured field's tag, the same whichever source fixed it; null when not configured. */
   protected configTag(k: ThemeField | 'background_preset' | 'overridable'): string | null {
-    const src = this.loaded()?.configured?.[k];
-    if (!src) return null;
-    return src === 'IDP_SETTINGS_FILE' ? t('settings.by_file') : t('settings.by_config', { src });
+    if (!this.loaded()?.configured?.[k]) return null;
+    return t('settings.configured');
   }
 
   /** A field's name in running text: "heading". */

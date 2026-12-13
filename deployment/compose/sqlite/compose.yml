@@ -43,8 +43,9 @@ services:
       # (target idp:9090). It needs no credentials: never add it to `ports:` below.
       # IDP_METRICS_ADDR: ":9090"
       # Optional: preconfigured sign-in, sign-up and theme settings (copy ../../settings.example.yaml
-      # to settings.yaml and uncomment the volume line below); IDP_SETTING_<FIELD> fixes one field.
-      # Quote values starting with "#", e.g. IDP_SETTING_ACCENT: "#0b5cad". See deployment/README.md.
+      # to settings.yaml and uncomment the volume line below); IDP_SETTING_<KEY> fixes one key of
+      # default:, its value read as YAML: IDP_SETTING_SECOND_FACTOR_METHODS: "[passkey]",
+      # IDP_SETTING_ACCENT: "'#0b5cad'". See deployment/README.md.
       # IDP_SETTINGS_FILE: /config/settings.yaml
     volumes:
       - idp:/data

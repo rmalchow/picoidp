@@ -215,12 +215,12 @@ by default (nothing configured): `IDP_SETTINGS_FILE`, `IDP_SETTING_SECOND_FACTOR
 
 ```sh
 IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml   # the repository is mounted at /app
-IDP_SETTING_SECOND_FACTOR_METHODS=passkey
+IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]   # YAML, as in the settings file
 ```
 
 and run `development/dev up`, which recreates the idp service. The start log shows a line
 `settings configured` with the configured fields per scope, and a warning per client id or folder
-path that names nothing. On `/admin/settings` the configured rows show a lock and their source; the
+path that names nothing. On `/admin/settings` the configured rows show a lock and "Set by configuration"; the
 admin API answers 409 `configured` to a change. Uncomment the example's `clients:` block (it uses the
 seed's `crm`) to see a client's configured fields; copy the file elsewhere under the repository to
 experiment without touching the example. Other `IDP_SETTING_*` variables (`IDP_SETTING_ACCENT`, …)

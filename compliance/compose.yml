@@ -68,7 +68,7 @@ services:
       # A password alone signs in, for the scripted browser: no second factor anywhere, none to
       # enrol, and the admin app's break-glass switch so the bootstrap admin can provision.
       IDP_SETTING_SECOND_FACTOR_REQUIRED: "false"
-      IDP_SETTING_SECOND_FACTOR_METHODS: none
+      IDP_SETTING_SECOND_FACTOR_METHODS: "[]"
       IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR: "false"
     volumes:
       - idp:/data

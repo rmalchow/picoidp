@@ -316,7 +316,7 @@ export interface LoginTheme {
   background: ThemeImage | null;
   updated_at: string | null;
   /**
-   * The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name;
+   * The fields fixed by configuration, with their source (`IDP_SETTINGS_FILE` or the variable's name), which the app does not show;
    * on the default, `overridable` for a configured list of fields clients may override.
    */
   configured: Partial<Record<ThemeField | 'background_preset' | 'overridable', string>>;
@@ -393,7 +393,7 @@ export type PolicyValues = { [F in PolicyField]: EffectivePolicy[F] | null };
 /** The server-wide sign-in setting (GET /api/policy). */
 export interface Policy extends PolicyValues {
   effective: EffectivePolicy;
-  /** The fields fixed by configuration, with their source: `IDP_SETTINGS_FILE` or the variable's name. */
+  /** The fields fixed by configuration, with their source (`IDP_SETTINGS_FILE` or the variable's name), which the app does not show. */
   configured: Partial<Record<ConfiguredField, string>>;
   /** The clients admitting users of the effective sign-up folder (empty without an existing one). */
   signup_clients: Ref[];

@@ -264,10 +264,10 @@ func TestSettingsWithOtherErrors(t *testing.T) {
 
 func TestSettingVariables(t *testing.T) {
 	c, err := loadFile(t, "default:\n  second_factor_methods: []\n  accent: \"#0b5cad\"\n",
-		"IDP_SETTING_SECOND_FACTOR_METHODS=passkey, totp", "IDP_SETTING_ACCENT=", "IDP_SETTING_WORDMARK=ACME",
-		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=Line one\nLine two", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_FIRST_FACTOR=false",
+		"IDP_SETTING_SECOND_FACTOR_METHODS=[passkey, totp]", "IDP_SETTING_ACCENT=", "IDP_SETTING_Wordmark=ACME",
+		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=\"Line one\\nLine two\"", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_FIRST_FACTOR=false",
 		"IDP_SETTING_SECOND_FACTOR_REQUIRED=false", "IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=true", "IDP_SETTING_MAIL_FALLBACK=true",
-		"IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey",
+		"IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=[passkey]",
 		"IDP_SETTING_ADMIN_REQUIRE_USER_VERIFICATION=true", "IDP_SETTING_ADMIN_REFUSE_PASSKEY_ALONE=true", "IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK=true",
 		"IDP_SETTING_ALLOW_SIGNUP=true", "IDP_SETTING_REQUIRE_APPROVAL=true", "IDP_SETTING_SIGNUP_FOLDER=/signups",
 		"IDP_SETTING_FOO=")
@@ -290,7 +290,7 @@ func TestSettingVariables(t *testing.T) {
 	if d.Settings.Theme.Accent != "#0b5cad" || d.Source["accent"] != "IDP_SETTINGS_FILE" {
 		t.Errorf("empty variable: %+v", d)
 	}
-	if c, err := loadFile(t, "default:\n  second_factor_methods: [totp]\n", "IDP_SETTING_SECOND_FACTOR_METHODS=none"); err != nil ||
+	if c, err := loadFile(t, "default:\n  second_factor_methods: [totp]\n", "IDP_SETTING_SECOND_FACTOR_METHODS=[]"); err != nil ||
 		*c.Settings.Default.Settings.Policy.SecondFactorMethods != "" {
 		t.Errorf("none: %v", err)
 	}
@@ -306,15 +306,20 @@ func TestSettingVariables(t *testing.T) {
 	}{
 		{"IDP_SETTING_PASSKEY_FIRST_FACTOR=TRUE", "IDP_SETTING_PASSKEY_FIRST_FACTOR: must be true or false"},
 		{"IDP_SETTING_MAIL_FALLBACK=1", "IDP_SETTING_MAIL_FALLBACK: must be true or false"},
-		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,sms", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
-		{"IDP_SETTING_SECOND_FACTOR_METHODS=mail", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
-		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
-		{"IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=none", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=[totp, sms]", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=[mail]", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=[totp, totp]", "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey", "IDP_SETTING_SECOND_FACTOR_METHODS: must be a list of methods, like [totp, passkey]; [] for none"},
+		{"IDP_SETTING_SECOND_FACTOR_METHODS=none", "IDP_SETTING_SECOND_FACTOR_METHODS: must be a list of methods"},
+		{"IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=[totp", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: not valid YAML"},
+		{"IDP_SETTING_WORDMARK=[ACME]", "IDP_SETTING_WORDMARK: must be a text"},
+		{"IDP_SETTING_HEADING=*a", "IDP_SETTING_HEADING: "},
 		{"IDP_SETTING_SIGN_IN=passkey", "IDP_SETTING_SIGN_IN: unknown setting"},
 		{"IDP_SETTING_REQUIRE_MFA=true", "IDP_SETTING_REQUIRE_MFA: unknown setting"},
 		{"IDP_SETTING_OVERRIDABLE=allow_signup", "IDP_SETTING_OVERRIDABLE: unknown setting"},
 		{"IDP_SETTING_PASSKEY_KEY=none", "IDP_SETTING_PASSKEY_KEY: unknown setting"},
-		{"IDP_SETTING_ACCENT=#f59e0", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
+		{"IDP_SETTING_ACCENT=\"#f59e0\"", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
+		{"IDP_SETTING_ACCENT=#f59e0b", `IDP_SETTING_ACCENT: no value; quote a value starting with "#"`},
 		{"IDP_SETTING_FONT=serif", "IDP_SETTING_FONT: must be one of roboto-condensed, noto-sans"},
 		{"IDP_SETTING_LOGO=logo.png", "IDP_SETTING_LOGO: must be an absolute path"},
 		{"IDP_SETTING_SIGNUP_FOLDER=signups", "IDP_SETTING_SIGNUP_FOLDER: must be a folder path"},

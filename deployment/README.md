@@ -132,7 +132,7 @@ Configuration is environment variables only:
 | `IDP_SMTP_URL` | required | Mail server for sign-in codes and the other emails: `smtps://user:password@mail.example.org` (implicit TLS, port 465), `smtp://user:password@mail.example.org:587` (STARTTLS, required), or `smtp://relay:25?tls=none` (plain text, no credentials allowed). |
 | `IDP_MAIL_FROM` | `noreply@<host of IDP_BASE_URL>` | Sender address, e.g. `idp <noreply@example.org>`. |
 | `IDP_SETTINGS_FILE` | none | A YAML file of preconfigured settings: the sign-in setting (the server's floor and the admin app's fields), sign-up (server-wide) and the theme (the default's and per client); `settings.example.yaml` shows every key. Read once at start; see "Preconfigured settings" below. |
-| `IDP_SETTING_<FIELD>` | none | One field of the default's settings, overriding the file: `IDP_SETTING_WORDMARK`, `…_HEADING`, `…_MESSAGE`, `…_ACCENT`, `…_LOGO`, `…_BACKGROUND` (absolute paths), `…_SECOND_FACTOR_METHODS` (comma-separated `totp`, `passkey`, or `none`), `…_ADMIN_SECOND_FACTOR_METHODS` (comma-separated `totp`, `passkey`; unset: the server's), `…_SECOND_FACTOR_REQUIRED`, `…_SECOND_FACTOR_USER_VERIFICATION`, `…_MAIL_FALLBACK`, `…_PASSKEY_FIRST_FACTOR`, `…_ADMIN_REQUIRE_USER_VERIFICATION`, `…_ADMIN_REFUSE_PASSKEY_ALONE`, `…_ADMIN_REFUSE_MAIL_FALLBACK`, `…_ADMIN_REQUIRE_SECOND_FACTOR` (break-glass, configuration only), `…_ALLOW_SIGNUP`, `…_REQUIRE_APPROVAL` (exactly `true` or `false`), `…_SIGNUP_FOLDER` (a folder path such as `/signups`), `…_THEME_OVERRIDABLE` (comma-separated theme fields). Empty means unset. |
+| `IDP_SETTING_<KEY>` | none | Sets the default's setting `<key>` (the name lower-cased), overriding the file. The value is read as YAML, exactly as the file's value for that key: `IDP_SETTING_WORDMARK=ACME`, `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]` (`[]` for none), `IDP_SETTING_ACCENT='"#0b5cad"'` (a value starting with `#` is quoted, as in the file). The keys are those of `default:` in [`settings.example.yaml`](settings.example.yaml), plus `admin_require_second_factor` (break-glass, configuration only). Empty means unset. |
 
 An invalid configuration stops the start with one message naming every offending variable (and, for
 the settings file, every offending key). An unknown `IDP_*` variable is logged as a warning (by name),
@@ -147,16 +147,17 @@ stop it the same way; `IDP_PASSKEY_LEVEL` is now an unknown variable and only wa
 | Former | Set instead |
 |---|---|
 | `IDP_SETTING_SECOND_FACTORS=none` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=false` |
-| `IDP_SETTING_SECOND_FACTORS=totp,passkey` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and `IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey` |
-| `IDP_SETTING_SECOND_FACTORS=totp,mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=totp` and `IDP_SETTING_MAIL_FALLBACK=true` |
-| `IDP_SETTING_SECOND_FACTORS=mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=none` and `IDP_SETTING_MAIL_FALLBACK=true` |
+| `IDP_SETTING_SECOND_FACTORS=totp,passkey` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true` and `IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]` |
+| `IDP_SETTING_SECOND_FACTORS=totp,mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=[totp]` and `IDP_SETTING_MAIL_FALLBACK=true` |
+| `IDP_SETTING_SECOND_FACTORS=mail` | `IDP_SETTING_SECOND_FACTOR_REQUIRED=true`, `IDP_SETTING_SECOND_FACTOR_METHODS=[]` and `IDP_SETTING_MAIL_FALLBACK=true` |
 | `IDP_SETTING_PASSKEY_SIGN_IN=x` | `IDP_SETTING_PASSKEY_FIRST_FACTOR=x` |
 
 A configured sign-in setting that would let nobody in (a second factor required, by the server or
 always by the admin app, but no method, no passkey alone and no mail fallback) also stops the start,
 naming the configured variables. YAML values
-starting with `#` must be quoted, in the settings file and in compose files alike: `accent: #0b5cad`
-is `accent:` followed by a comment; write `accent: "#0b5cad"`.
+starting with `#` must be quoted, in the settings file and in the variables alike: `accent: #0b5cad`
+is `accent:` followed by a comment; write `accent: "#0b5cad"`, and in a compose file
+`IDP_SETTING_ACCENT: "'#0b5cad'"` (compose takes one pair of quotes, the idp the other).
 
 - **Migrations** run at every start, before the port opens; with PostgreSQL or MariaDB concurrent
   starts take a migration lock. A binary older than the database schema refuses to start. There are
@@ -344,7 +345,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
     factor refuses the mail code or checks `amr` for `otp` or `hwk`. UserInfo is not judged again.
   - **Way back in** when administrators are locked out: set
     `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false` (plus `IDP_SETTING_SECOND_FACTOR_METHODS` /
-    `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` set to methods they hold, where the methods are the
+    `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS` set to methods they hold, such as `[totp]`, where the methods are the
     problem) and restart; repair the setting in the admin app; remove the variables and restart, so
     that the admin app requires a second factor again and the stored values apply.
   - **Upgrading** to the sign-in requirement (migrations 00003 and 00004): the stored
@@ -387,8 +388,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   sign-up settings and any theme field, the default's and per client (theme only, by client id, in
   the file only), can be fixed
   by configuration. A configured value is **authoritative**: it applies wherever the setting is read,
-  the admin app shows the field locked with its source ("Set by the settings file", "Set by
-  configuration (IDP_SETTING_ACCENT)"), and the admin API refuses to change it (409 `configured`).
+  the admin app shows the field locked ("Set by configuration"), and the admin API refuses to change it (409 `configured`).
   - **Read once, at start.** A changed file, image or variable applies after a restart. Images are
     read from absolute paths and normalised like uploads (PNG, JPEG or WebP, at most 2 MiB), then
     held in memory.
@@ -410,7 +410,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
   - **Nothing is audited**: configuration is the deployment, not an action through idp; keep its
     history with the deployment's files.
   - **Configured second-factor methods apply to the administration at once**, as stored ones do:
-    `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` or `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=passkey`
+    `IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]` or `IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=[passkey]`
     keeps administrators without a passkey out of the admin app from the next start, and nobody can
     change it in the app. The admin app's page links into a sign-in that adds a passkey; otherwise
     change the configuration and restart. A configuration that leaves the server's or the admin

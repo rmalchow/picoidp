@@ -147,7 +147,7 @@ A theme whose fields are all empty is removed; the client then simply follows th
 ## Settings fixed by configuration
 
 Your operator can fix theme fields in the configuration (for example `IDP_SETTING_ACCENT`, or a
-settings file that can also set client themes). Such a field shows a lock and where it is set, and
+settings file that can also set client themes). Such a field shows a lock, "Set by configuration", and
 cannot be changed or uploaded in the admin app. A configured `theme_overridable` fixes the whole
 "Clients may override" column (the lock then sits in its header). If every field of a section is
 fixed, the section offers no Edit.

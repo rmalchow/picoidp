@@ -19,7 +19,7 @@ import (
 )
 
 // Settings configuration (settings-provisioning design.md Decisions 1–5): the YAML file
-// IDP_SETTINGS_FILE names and the IDP_SETTING_<FIELD> variables, read and validated here, before
+// IDP_SETTINGS_FILE names and the IDP_SETTING_<KEY> variables, read and validated here, before
 // anything is opened. Messages name the key and its line; they never quote the file's content
 // other than a refused setting's value, nor the YAML parser's own text.
 
@@ -28,6 +28,7 @@ const (
 	settingVarPrefix = "IDP_SETTING_"
 	maxSettingsFile  = 64 << 10
 	nullHint         = `no value; omit the key to leave it unconfigured, and quote a value starting with "#"`
+	varNullHint      = `no value; quote a value starting with "#", like '"#0b5cad"'`
 )
 
 // field kinds of the configuration.
@@ -185,15 +186,28 @@ func (r *settingsReader) syntax(err error) {
 
 // plain refuses what the walk does not support on any node: anchors, aliases and explicit tags.
 func (r *settingsReader) plain(n *yaml.Node, key string) bool {
+	return r.plainIn(settingsFileVar, n, key)
+}
+
+// plainIn is plain for a value read from prefix: the file or one variable.
+func (r *settingsReader) plainIn(prefix string, n *yaml.Node, key string) bool {
 	switch {
 	case n.Kind == yaml.AliasNode || n.Anchor != "":
-		r.bad(settingsFileVar, n.Line, key, "anchors and aliases are not supported")
+		r.bad(prefix, lineOf(prefix, n), key, "anchors and aliases are not supported")
 	case n.Style&yaml.TaggedStyle != 0:
-		r.bad(settingsFileVar, n.Line, key, "tags are not supported")
+		r.bad(prefix, lineOf(prefix, n), key, "tags are not supported")
 	default:
 		return true
 	}
 	return false
+}
+
+// lineOf is n's line in the file; a variable's value has no line worth naming.
+func lineOf(prefix string, n *yaml.Node) int {
+	if prefix != settingsFileVar {
+		return 0
+	}
+	return n.Line
 }
 
 func isNull(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" }
@@ -289,64 +303,8 @@ func (r *settingsReader) scope(n *yaml.Node, key string, isDefault bool) directo
 			continue
 		}
 		v := p.val
-		if !r.plain(v, path) {
-			continue
-		}
-		if isNull(v) {
-			r.bad(settingsFileVar, v.Line, path, nullHint)
-			continue
-		}
-		var (
-			val  any
-			msg  string
-			okay bool
-		)
-		switch f.kind {
-		case kBool:
-			if v.Kind == yaml.ScalarNode && v.Style == 0 && (v.Value == "true" || v.Value == "false") {
-				val, okay = v.Value == "true", true
-			} else {
-				msg = "must be true or false"
-			}
-		case kThemeOverridable, kMethods:
-			listMsg := "must be a list of theme fields, like [wordmark, heading]"
-			if f.kind == kMethods {
-				listMsg = "must be a list of methods, like [totp, passkey]; [] for none"
-				if f.api == "admin_second_factor_methods" {
-					listMsg = "must be a list of methods, like [passkey]; [] for the server's"
-				}
-			}
-			if v.Kind != yaml.SequenceNode {
-				msg = listMsg
-				break
-			}
-			var names []string
-			okay = true
-			for _, item := range v.Content {
-				if !r.plain(item, path) {
-					okay, msg = false, ""
-					break
-				}
-				if item.Kind != yaml.ScalarNode || item.ShortTag() != "!!str" {
-					okay, msg = false, listMsg
-					break
-				}
-				names = append(names, item.Value)
-			}
-			if okay {
-				val = names
-			}
-		default:
-			if v.Kind == yaml.ScalarNode && v.ShortTag() == "!!str" {
-				val, okay = v.Value, true
-			} else {
-				msg = `must be a text; quote it ("…") to write a number or true/false as text`
-			}
-		}
-		if !okay {
-			if msg != "" {
-				r.bad(settingsFileVar, v.Line, path, msg)
-			}
+		val, ok := r.value(f, v, settingsFileVar, path)
+		if !ok {
 			continue
 		}
 		if r.set(&sc, f.api, f.kind, val, settingsFileVar, v.Line, path) && !isDefault {
@@ -354,6 +312,73 @@ func (r *settingsReader) scope(n *yaml.Node, key string, isDefault bool) directo
 		}
 	}
 	return sc
+}
+
+// value reads field f's value v from prefix (the file, or one variable's value parsed as YAML);
+// false when refused, which it has recorded.
+func (r *settingsReader) value(f settingField, v *yaml.Node, prefix, path string) (any, bool) {
+	if !r.plainIn(prefix, v, path) {
+		return nil, false
+	}
+	if isNull(v) {
+		hint := nullHint
+		if prefix != settingsFileVar {
+			hint = varNullHint
+		}
+		r.bad(prefix, lineOf(prefix, v), path, hint)
+		return nil, false
+	}
+	var (
+		val  any
+		msg  string
+		okay bool
+	)
+	switch f.kind {
+	case kBool:
+		if v.Kind == yaml.ScalarNode && v.Style == 0 && (v.Value == "true" || v.Value == "false") {
+			val, okay = v.Value == "true", true
+		} else {
+			msg = "must be true or false"
+		}
+	case kThemeOverridable, kMethods:
+		listMsg := "must be a list of theme fields, like [wordmark, heading]"
+		if f.kind == kMethods {
+			listMsg = "must be a list of methods, like [totp, passkey]; [] for none"
+			if f.api == "admin_second_factor_methods" {
+				listMsg = "must be a list of methods, like [passkey]; [] for the server's"
+			}
+		}
+		if v.Kind != yaml.SequenceNode {
+			msg = listMsg
+			break
+		}
+		var names []string
+		okay = true
+		for _, item := range v.Content {
+			if !r.plainIn(prefix, item, path) {
+				okay, msg = false, ""
+				break
+			}
+			if item.Kind != yaml.ScalarNode || item.ShortTag() != "!!str" {
+				okay, msg = false, listMsg
+				break
+			}
+			names = append(names, item.Value)
+		}
+		if okay {
+			val = names
+		}
+	default:
+		if v.Kind == yaml.ScalarNode && v.ShortTag() == "!!str" {
+			val, okay = v.Value, true
+		} else {
+			msg = `must be a text; quote it ("…") to write a number or true/false as text`
+		}
+	}
+	if !okay && msg != "" {
+		r.bad(prefix, lineOf(prefix, v), path, msg)
+	}
+	return val, okay
 }
 
 // set validates val for the field api of kind and stores it in sc with its source; false when
@@ -518,7 +543,9 @@ func reason(err error) string {
 	return err.Error()
 }
 
-// readVars lays the IDP_SETTING_* variables over the file's default; an empty one is unset.
+// readVars lays the IDP_SETTING_* variables over the file's default: IDP_SETTING_<KEY> sets the
+// default's key <key> (lower-cased), its value read as the file's value for that key would be.
+// An empty variable is unset.
 func (r *settingsReader) readVars(vars map[string]string, c *directory.Configured) {
 	if c.Default.Source == nil {
 		c.Default.Source = map[string]string{}
@@ -528,49 +555,25 @@ func (r *settingsReader) readVars(vars map[string]string, c *directory.Configure
 		if v == "" {
 			continue
 		}
-		suffix := strings.ToLower(strings.TrimPrefix(name, settingVarPrefix))
-		i := slices.IndexFunc(settingFields, func(f settingField) bool {
-			return f.name == suffix && strings.ToUpper(f.name) == strings.TrimPrefix(name, settingVarPrefix)
-		})
+		key := strings.ToLower(strings.TrimPrefix(name, settingVarPrefix))
+		i := slices.IndexFunc(settingFields, func(f settingField) bool { return f.name == key })
 		if i < 0 {
 			r.bad(name, 0, "", "unknown setting")
 			continue
 		}
 		f := settingFields[i]
-		var val any = v
-		switch f.kind {
-		case kBool:
-			if v != "true" && v != "false" {
-				r.bad(name, 0, "", "must be true or false")
-				continue
-			}
-			val = v == "true"
-		case kThemeOverridable:
-			var names []string
-			empty := false
-			for item := range strings.SplitSeq(v, ",") {
-				if item = strings.TrimSpace(item); item == "" {
-					empty = true
-					break
-				}
-				names = append(names, item)
-			}
-			if empty {
-				r.bad(name, 0, "", "must be theme field names separated by commas, without an empty item")
-				continue
-			}
-			val = names
-		case kMethods:
-			// "none" is second_factor_methods' empty list; otherwise methods separated by commas.
-			names := []string{}
-			if v != "none" || f.api != "second_factor_methods" {
-				for item := range strings.SplitSeq(v, ",") {
-					names = append(names, strings.TrimSpace(item))
-				}
-			}
-			val = names
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(v), &doc); err != nil {
+			r.bad(name, 0, "", "not valid YAML") // the parser's text may quote the value
+			continue
 		}
-		r.set(&c.Default, f.api, f.kind, val, name, 0, "")
+		n := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"} // a comment alone: no value
+		if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
+			n = doc.Content[0]
+		}
+		if val, ok := r.value(f, n, name, ""); ok {
+			r.set(&c.Default, f.api, f.kind, val, name, 0, "")
+		}
 	}
 }
 

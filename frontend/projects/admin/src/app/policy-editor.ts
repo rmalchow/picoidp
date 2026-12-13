@@ -370,11 +370,10 @@ export class PolicyEditor {
     this.error.set(null);
   }
 
-  /** A configured field's tag, naming its source (settings-provisioning design Decision 14); null when not configured. */
+  /** A configured field's tag, the same whichever source fixed it; null when not configured. */
   protected configTag(f: ConfiguredField): string | null {
-    const src = this.loaded()?.configured?.[f];
-    if (!src) return null;
-    return src === 'IDP_SETTINGS_FILE' ? t('settings.by_file') : t('settings.by_config', { src });
+    if (!this.loaded()?.configured?.[f]) return null;
+    return t('settings.configured');
   }
 
   /** A field this edit may change: its section is edited, and it is not configured. */

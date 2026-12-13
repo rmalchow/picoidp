@@ -21,7 +21,7 @@ func TestSettingsThemeOverridable(t *testing.T) {
 	}
 
 	// Theme overrides by variable, over the file; an empty variable configures nothing.
-	c, err = loadFile(t, "default:\n  theme_overridable: [wordmark]\n", "IDP_SETTING_THEME_OVERRIDABLE=heading, message")
+	c, err = loadFile(t, "default:\n  theme_overridable: [wordmark]\n", "IDP_SETTING_THEME_OVERRIDABLE=[heading, message]")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,15 +67,14 @@ func TestSettingsThemeOverridableRefused(t *testing.T) {
 	wantIn(t, refused(t, "default:\n  theme_overridable: [heading]\nclients:\n  crm:\n    logo: "+logo+"\n"),
 		"line 5: clients.crm.logo: the default does not let clients override logo")
 	// The variable's lock contradicting the file's client.
-	wantIn(t, refused(t, "clients:\n  crm:\n    message: Hello\n", "IDP_SETTING_THEME_OVERRIDABLE=heading"),
+	wantIn(t, refused(t, "clients:\n  crm:\n    message: Hello\n", "IDP_SETTING_THEME_OVERRIDABLE=[heading]"),
 		"line 3: clients.crm.message: the default does not let clients override message")
 
 	// The variable's refusals.
 	for _, c := range []struct{ env, want string }{
-		{"IDP_SETTING_THEME_OVERRIDABLE=heading,,message", "IDP_SETTING_THEME_OVERRIDABLE: must be theme field names separated by commas, without an empty item"},
-		{"IDP_SETTING_THEME_OVERRIDABLE=heading,", "IDP_SETTING_THEME_OVERRIDABLE: must be theme field names separated by commas, without an empty item"},
-		{"IDP_SETTING_THEME_OVERRIDABLE=allow_signup", "IDP_SETTING_THEME_OVERRIDABLE: unknown theme field allow_signup"},
-		{"IDP_SETTING_THEME_OVERRIDABLE=title", "IDP_SETTING_THEME_OVERRIDABLE: unknown theme field title"},
+		{"IDP_SETTING_THEME_OVERRIDABLE=heading, message", "IDP_SETTING_THEME_OVERRIDABLE: must be a list of theme fields"},
+		{"IDP_SETTING_THEME_OVERRIDABLE=[allow_signup]", "IDP_SETTING_THEME_OVERRIDABLE: unknown theme field allow_signup"},
+		{"IDP_SETTING_THEME_OVERRIDABLE=[title]", "IDP_SETTING_THEME_OVERRIDABLE: unknown theme field title"},
 	} {
 		_, _, err := Load(with(c.env))
 		if err == nil {
