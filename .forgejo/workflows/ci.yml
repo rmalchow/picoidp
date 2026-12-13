@@ -1,0 +1,193 @@
+# CI on git.rand0m.me (Forgejo Actions). Replaces .gitlab-ci.yml, same rules:
+#
+#   pull requests and main   check: backend/scripts/check.sh, the test suite once per database (SQLite, PostgreSQL,
+#                            MariaDB), frontend/scripts/check.sh, openspec validate, helm lint/template
+#   main                     images: deployment/build.sh for picoidp and picoidp-rp (TARGET=rp), linux/amd64 +
+#                            linux/arm64, pushed to git.rand0m.me/share/<image>:<8-char sha> and :latest.
+#                            Pull requests build the images too (a broken Dockerfile fails the PR) but push nothing.
+#   tags vX.Y.Z              verify: the suite under the race detector on all three databases.
+#                            (not yet) release: copy :<sha> to harbor.rand0m.me/public/<image>:<tag>, then the chart.
+#
+# Databases for the tests are started per job with `docker run` on the runner's job network (jobs get the host
+# docker socket), not as `services:`: they need server flags (max_connections=500, durability off) that services
+# cannot pass. Each container is named after the run and job and removed afterwards.
+# Registry login: org variable REGISTRY_USER + org secret REGISTRY_TOKEN on "share" (account share-ci-bot).
+name: ci
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+env:
+  GOTOOLCHAIN: local
+  GOFLAGS: -buildvcs=false
+  CI_NET: forgejo-runner-jobs
+
+jobs:
+  backend-check:
+    if: github.ref_type != 'tag'
+    runs-on: docker
+    container: { image: "git.rand0m.me/share/ci-go:latest" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /go/pkg/mod
+            /root/.cache/go-build
+          key: go-check-${{ hashFiles('backend/go.sum') }}
+          restore-keys: go-check-
+      - run: backend/scripts/check.sh
+
+  backend-test:
+    if: github.ref_type != 'tag'
+    runs-on: docker
+    container: { image: "git.rand0m.me/share/ci-go:latest" }
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres, mysql]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /go/pkg/mod
+            /root/.cache/go-build
+          key: go-test-${{ hashFiles('backend/go.sum') }}
+          restore-keys: go-test-
+      - name: Start the database
+        if: matrix.db != 'sqlite'
+        run: |
+          set -eu
+          n=ci-${{ github.run_id }}-${{ matrix.db }}
+          case ${{ matrix.db }} in
+          postgres)
+            docker run -d --name "$n" --network "$CI_NET" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
+              postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
+            until docker exec "$n" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
+            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@$n:5432/idp?sslmode=disable" >> "$GITHUB_ENV" ;;
+          mysql)
+            docker run -d --name "$n" --network "$CI_NET" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
+              mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500
+            until docker exec "$n" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
+            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@$n:3306/idp" >> "$GITHUB_ENV" ;;
+          esac
+          echo "IDP_TEST_REQUIRE=${{ matrix.db }}" >> "$GITHUB_ENV"
+      - name: Test
+        env:
+          IDP_TEST_DIALECTS: ${{ matrix.db }}
+        run: backend/scripts/test.sh -timeout 15m
+      - name: Remove the database
+        if: always() && matrix.db != 'sqlite'
+        run: docker rm -f "ci-${{ github.run_id }}-${{ matrix.db }}" >/dev/null || true
+
+  frontend-check:
+    if: github.ref_type != 'tag'
+    runs-on: docker
+    container: { image: "node:24-bookworm-slim" }
+    env:
+      NG_CLI_ANALYTICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: /root/.npm
+          key: npm-${{ hashFiles('frontend/package-lock.json', 'docs/site/package-lock.json') }}
+          restore-keys: npm-
+      - run: frontend/scripts/check.sh
+
+  openspec:
+    if: github.ref_type != 'tag'
+    runs-on: docker
+    container: { image: "node:24-bookworm-slim" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx -y @fission-ai/openspec@1.5.0 validate --all --strict
+
+  helm:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest   # ci-build: has helm
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eu
+          for f in deployment/helm/picoidp/examples/values-*.yaml; do
+            echo "== $f"
+            helm lint --strict deployment/helm/picoidp -f "$f"
+            helm template picoidp deployment/helm/picoidp -f "$f" --api-versions postgresql.cnpg.io/v1 >/dev/null
+          done
+
+  images:
+    if: github.ref_type != 'tag'
+    needs: [backend-check, backend-test, frontend-check, openspec, helm]
+    runs-on: ubuntu-latest   # ci-build: docker + buildx; the host daemon builds
+    steps:
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # build.sh reads git status
+      - name: Register QEMU (linux/arm64 under emulation)
+        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - name: Log in to git.rand0m.me
+        if: github.event_name == 'push'
+        env:
+          REGISTRY_USER: ${{ vars.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login git.rand0m.me -u "$REGISTRY_USER" --password-stdin
+      - name: Build (and push from main)
+        env:
+          REGISTRY: git.rand0m.me/share
+          PLATFORMS: linux/amd64,linux/arm64
+          PUSH: ${{ github.event_name == 'push' && '1' || '0' }}
+          LATEST: ${{ github.event_name == 'push' && '1' || '0' }}
+        run: |
+          set -eu
+          export TAG="${GITHUB_SHA:0:8}" CI_JOB_ID="${{ github.run_id }}"
+          deployment/build.sh
+          TARGET=rp deployment/build.sh
+
+  backend-race:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: docker
+    container: { image: "git.rand0m.me/share/ci-go:latest" }
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /go/pkg/mod
+            /root/.cache/go-build
+          key: go-race-${{ hashFiles('backend/go.sum') }}
+          restore-keys: go-race-
+      - name: Start the databases
+        run: |
+          set -eu
+          p=ci-${{ github.run_id }}-race-postgres; m=ci-${{ github.run_id }}-race-mysql
+          docker run -d --name "$p" --network "$CI_NET" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
+            postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
+          docker run -d --name "$m" --network "$CI_NET" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
+            mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500
+          until docker exec "$p" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
+          until docker exec "$m" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
+          {
+            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@$p:5432/idp?sslmode=disable"
+            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@$m:3306/idp"
+            echo "IDP_TEST_REQUIRE=postgres,mysql"
+          } >> "$GITHUB_ENV"
+      - run: backend/scripts/test.sh --race -timeout 50m
+      - name: Remove the databases
+        if: always()
+        run: docker rm -f "ci-${{ github.run_id }}-race-postgres" "ci-${{ github.run_id }}-race-mysql" >/dev/null || true
+
+  # Release to Harbor: not wired up yet. Will, after backend-race, copy (no rebuild) the images main built for the
+  # tagged commit, then push the chart:
+  #   docker buildx imagetools create -t harbor.rand0m.me/public/<name>:<tag> git.rand0m.me/share/<name>:<sha>
+  #   helm package deployment/helm/picoidp --version X.Y.Z --app-version vX.Y.Z && helm push … oci://harbor.rand0m.me/public/charts
+  # with the Harbor login from org secret CONFIG_JSON (robot config.json).
+  release:
+    if: false && github.ref_type == 'tag'
+    needs: [backend-race]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "not yet"
