@@ -426,3 +426,27 @@ func pngHeader(w, h int) []byte {
 	be(29, int(crc32.ChecksumIEEE(data[12:29])))
 	return data
 }
+
+// The value forms docs/admin/preconfigured-settings.md promises for the variables ("Writing values",
+// "Multi-valued settings").
+func TestSettingVarValueForms(t *testing.T) {
+	c, err := loadFile(t, "", "IDP_SETTING_SECOND_FACTOR_METHODS=- totp\n- passkey", `IDP_SETTING_ACCENT="#0b5cad"`, `IDP_SETTING_WORDMARK=""`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := c.Settings.Default
+	if *d.Settings.Policy.SecondFactorMethods != "totp,passkey" {
+		t.Errorf("block list: %q", *d.Settings.Policy.SecondFactorMethods)
+	}
+	if d.Settings.Theme.Accent != "#0b5cad" {
+		t.Errorf("quoted colour: %q", d.Settings.Theme.Accent)
+	}
+	if d.Source["wordmark"] != "IDP_SETTING_WORDMARK" || d.Settings.Theme.Wordmark != "" {
+		t.Errorf("empty text: %+v", d)
+	}
+	wantIn(t, refused(t, "", "IDP_SETTING_SECOND_FACTOR_METHODS=passkey"), "IDP_SETTING_SECOND_FACTOR_METHODS", "must be a list")
+	wantIn(t, refused(t, "", "IDP_SETTING_SECOND_FACTOR_METHODS=totp,passkey"), "must be a list")
+	if _, err := loadFile(t, "", "IDP_SETTING_ACCENT=#0b5cad"); err == nil {
+		t.Error("an unquoted # (a YAML comment) was accepted as a colour")
+	}
+}

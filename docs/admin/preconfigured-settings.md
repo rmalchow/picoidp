@@ -159,15 +159,96 @@ Two problems are logged as warnings and the start continues:
 
 ## The variables
 
-`IDP_SETTING_<KEY>` sets the default's key `<key>`, the variable's suffix lower-cased. Its value is
-read as YAML, exactly as the file's value under `default:` would be, and goes through the same
-checks:
+Every key of the file's `default:` can also be set by an environment variable, without a settings
+file. This is handy for one or two values in a compose file, and it is the quickest way out of a
+lock-out (see [Configuration](/docs/admin/configuration/#how-strongly-users-sign-in)).
+
+**The name** is `IDP_SETTING_` followed by the key, conventionally in capitals:
+`second_factor_methods` becomes `IDP_SETTING_SECOND_FACTOR_METHODS`. The suffix is lower-cased
+before it is looked up, so any case works.
+
+**The value** is read as YAML, exactly as the text after `second_factor_methods:` in the file would
+be, and goes through the same checks. One rule covers every kind of value: write what you would
+write in the file, then quote it for wherever the variable is set (shell, compose file, Kubernetes
+manifest), so that this text reaches the idp unchanged.
+
+**Precedence.** A variable wins over the file for its key; the other keys still come from the file.
+An empty variable counts as not set, so the file's value (if any) applies. The admin app shows a
+configured field as **Set by configuration**, whichever of the two set it.
+
+### Writing values
+
+| Kind | In the file | Shell or `docker run -e` | compose `environment:` (map form) | Kubernetes `env:` / Helm `env:` |
+|---|---|---|---|---|
+| Text | `wordmark: ACME` | `IDP_SETTING_WORDMARK=ACME` | `IDP_SETTING_WORDMARK: ACME` | `value: "ACME"` |
+| Text with spaces | `heading: Sign in to ACME` | `IDP_SETTING_HEADING="Sign in to ACME"` | `IDP_SETTING_HEADING: Sign in to ACME` | `value: "Sign in to ACME"` |
+| Yes/no | `allow_signup: false` | `IDP_SETTING_ALLOW_SIGNUP=false` | `IDP_SETTING_ALLOW_SIGNUP: "false"` | `value: "false"` |
+| Colour (starts with `#`) | `accent: "#0b5cad"` | `IDP_SETTING_ACCENT='"#0b5cad"'` | `IDP_SETTING_ACCENT: "'#0b5cad'"` | `value: "'#0b5cad'"` |
+| Path or folder | `signup_folder: /signups` | `IDP_SETTING_SIGNUP_FOLDER=/signups` | `IDP_SETTING_SIGNUP_FOLDER: /signups` | `value: "/signups"` |
+| List | `second_factor_methods: [totp, passkey]` | `IDP_SETTING_SECOND_FACTOR_METHODS='[totp, passkey]'` | `IDP_SETTING_SECOND_FACTOR_METHODS: "[totp, passkey]"` | `value: "[totp, passkey]"` |
+| Empty list | `theme_overridable: []` | `IDP_SETTING_THEME_OVERRIDABLE='[]'` | `IDP_SETTING_THEME_OVERRIDABLE: "[]"` | `value: "[]"` |
+| Empty text | `wordmark: ""` | `IDP_SETTING_WORDMARK='""'` | `IDP_SETTING_WORDMARK: "''"` | `value: "''"` |
+
+Why the colour takes two pairs of quotes: in YAML an unquoted `#` starts a comment, so the idp must
+receive `"#0b5cad"` *with* its quotes, and the outer pair is only for the shell or the compose file.
+
+### Multi-valued settings (lists)
+
+Three settings hold a list: `second_factor_methods`, `admin_second_factor_methods` and
+`theme_overridable`. Write the list in brackets, items separated by commas:
+
+```sh
+IDP_SETTING_SECOND_FACTOR_METHODS='[totp, passkey]'   # two items
+IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS='[passkey]'   # one item: still in brackets
+IDP_SETTING_THEME_OVERRIDABLE='[]'                    # no item
+```
+
+- **Always the brackets**, even for one item. `passkey` alone, or the comma list `totp,passkey`
+  that versions up to 0.7 accepted, stops the start with `must be a list of …`.
+- **Quote the whole value** where it is set. In a shell, `[…]` unquoted is a file-name pattern. In a
+  compose file or a Kubernetes manifest, an unquoted `[totp, passkey]` is read as a list by *that*
+  file, not passed on as text, and compose or Kubernetes refuses it (a variable's value must be a
+  string there):
+
+  ```yaml
+  # compose.yml, map form
+  environment:
+    IDP_SETTING_SECOND_FACTOR_METHODS: "[totp, passkey]"
+  # compose.yml, list form: the whole line is one string, no extra quotes needed
+  environment:
+    - IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]
+  # Kubernetes container, or the chart's env: map
+  env:
+    - name: IDP_SETTING_SECOND_FACTOR_METHODS
+      value: "[totp, passkey]"
+  ```
+
+- **In an env file** (`env_file:` in compose, `docker run --env-file`), write the value bare:
+  `IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey]`. `docker run --env-file` keeps quotes as part
+  of the value, so quoting there would break it.
+- YAML's other list form, one `- item` per line, is accepted too, but needs line breaks inside the
+  variable; the brackets are simpler everywhere.
+
+### Differences from the file
+
+- Variables cover the **default only**. Per-client theme fields need the file.
+- An unknown `IDP_SETTING_*` variable with a value stops the start
+  (`IDP_SETTING_SIGNIN: unknown setting`), and so does a removed one (`IDP_SETTING_REQUIRE_MFA`,
+  `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`,
+  `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`,
+  `IDP_SETTING_SIGN_IN`, `IDP_SETTING_SECOND_FACTORS`, `IDP_SETTING_PASSKEY_SIGN_IN`; in the file,
+  `sign_in`, `second_factors`, `passkey_sign_in`); see
+  [Upgrading](/docs/admin/configuration/#how-strongly-users-sign-in). A typo must not silently leave
+  a security switch at its built-in value.
+- A value that is not valid YAML stops the start with `IDP_SETTING_…: not valid YAML`.
+
+### All keys at a glance
 
 ```sh
 IDP_SETTING_WORDMARK=ACME
 IDP_SETTING_HEADING="Sign in to ACME"
 IDP_SETTING_MESSAGE="Use your company account."
-IDP_SETTING_ACCENT='"#0b5cad"'                 # quoted inside: YAML reads #… as a comment
+IDP_SETTING_ACCENT='"#0b5cad"'
 IDP_SETTING_LOGO=/config/logo.png
 IDP_SETTING_BACKGROUND=/config/background.jpg
 IDP_SETTING_SECOND_FACTOR_REQUIRED=true
@@ -182,23 +263,6 @@ IDP_SETTING_REQUIRE_APPROVAL=true
 IDP_SETTING_SIGNUP_FOLDER=/signups
 IDP_SETTING_THEME_OVERRIDABLE='[wordmark, heading, message]'
 ```
-
-In a compose file's `environment:` the value is a string to compose, so a list or a `#` takes one
-more pair of quotes: `IDP_SETTING_SECOND_FACTOR_METHODS: "[passkey]"`,
-`IDP_SETTING_ACCENT: "'#0b5cad'"`.
-
-Differences from the file:
-
-- Variables cover the **default only**. Per-client theme fields need the file.
-- An empty variable means "not configured". `IDP_SETTING_WORDMARK='""'` configures an empty text,
-  `IDP_SETTING_THEME_OVERRIDABLE='[]'` "no field overridable".
-- An unknown `IDP_SETTING_*` variable with a value stops the start
-  (`IDP_SETTING_SIGNIN: unknown setting`), and so does a removed one (`IDP_SETTING_REQUIRE_MFA`,
-  `IDP_SETTING_REQUIRE_PASSKEY`, `IDP_SETTING_PASSKEY_KEY_UV`, `IDP_SETTING_PASSKEY_KEY`,
-  `IDP_SETTING_PASSKEY_SYNCED_UV`, `IDP_SETTING_PASSKEY_SYNCED`, `IDP_SETTING_OVERRIDABLE`,
-  `IDP_SETTING_SIGN_IN`, `IDP_SETTING_SECOND_FACTORS`, `IDP_SETTING_PASSKEY_SIGN_IN`; in the file,
-  `sign_in`, `second_factors`, `passkey_sign_in`); see
-  [Upgrading](/docs/admin/configuration/#how-strongly-users-sign-in).
 
 **Upgrading from 0.7.** Up to 0.7 the variables had a syntax of their own. Lists were comma lists
 (`totp,passkey`, now `[totp, passkey]`), `none` was the empty methods list (now `[]`), and the name
