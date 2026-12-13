@@ -10,7 +10,8 @@ fi
 go vet ./...
 # The test suites' cheap password hashing never reaches the binary: only _test.go files may lower
 # the Argon2id cost.
-if grep -rn --include='*.go' --exclude='*_test.go' 'UseTestHashCost()' . | grep -v '^./internal/auth/password.go:'; then
+# find, not grep --include: the tools image's grep is BusyBox's.
+if find . -name '*.go' ! -name '*_test.go' ! -path './internal/auth/password.go' -exec grep -Hn 'UseTestHashCost()' {} + | grep .; then
 	echo "auth.UseTestHashCost: only test files may call it"; exit 1
 fi
 # The release build has no cgo: SQLite is pure Go (modernc), so one static binary serves all
