@@ -6,6 +6,13 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- **Upgrade hints from 0.6.** The former sign-in settings `second_factors` / `passkey_sign_in`
+  (`IDP_SETTING_SECOND_FACTORS`, `IDP_SETTING_PASSKEY_SIGN_IN`) still stop the start, now as unknown
+  settings without the replacement spelled out (the table is in `deployment/README.md`); a start with
+  only `IDP_PUBLIC_URL` stops for the missing `IDP_BASE_URL`.
+
 ## [0.7.1] - 2026-12-13
 
 ### Added

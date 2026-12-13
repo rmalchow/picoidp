@@ -13,8 +13,7 @@ import (
 )
 
 // Migrate brings the schema of gdb to the newest migration: the SQL files of its dialect
-// (migrations.FS) and the Go migrations (migrations.Go), in one version sequence. It resolves
-// both itself, so no caller can leave the Go steps out. On PostgreSQL and MariaDB it holds
+// (migrations.FS); there are no Go migrations at present (migrations/README.md). On PostgreSQL and MariaDB it holds
 // goose's migration lock, so concurrent starts against one database apply each migration once;
 // SQLite is one file on one host. It refuses a database whose schema is newer than the binary:
 // goose's Up would silently do nothing, and a database of the old migration series (0.2.x), which
@@ -24,7 +23,7 @@ func Migrate(ctx context.Context, gdb *gorm.DB) error {
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	return migrate(ctx, gdb, fsys, migrations.Go(gdb))
+	return migrate(ctx, gdb, fsys, nil)
 }
 
 // migrate is Migrate on a given set of migrations (the fixture tests' synthetic ones).

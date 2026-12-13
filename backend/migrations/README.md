@@ -36,10 +36,11 @@ cannot do**: generated ids (SQLite has no UUID function), per-dialect string fun
 `CONCAT()`), graph walks. Schema changes stay in SQL files, where the three dialects are reviewed
 side by side.
 
-- They live in this package and are returned by `Go(gdb)`; `internal/db.Migrate` registers them with
-  goose itself (`goose.WithGoMigrations`), so no caller can run the SQL files without them. goose runs
-  Go and SQL migrations in one version sequence, under the same lock and in the same
-  `goose_db_version` table. **There are none at present** (the old series' two went with it).
+- **There are none at present**, and so no hook for them: the first one adds a function in this
+  package returning them and passes it where `internal/db.Migrate` passes `nil` to `migrate`, which
+  registers them with goose itself (`goose.WithGoMigrations`), so no caller can run the SQL files
+  without them. goose runs Go and SQL migrations in one version sequence, under the same lock and in
+  the same `goose_db_version` table.
 - **Version numbers are shared with the SQL files.** A Go migration's version has no file in any
   dialect directory; the next SQL file skips it.
 - **Frozen like an SQL file once shipped.** It uses its own row structs (never the stores' models,

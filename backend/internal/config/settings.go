@@ -74,63 +74,6 @@ func (f settingField) serverWide() bool {
 	return f.kind == kThemeOverridable || f.api == "admin_require_second_factor" || slices.Contains(directory.PolicyFields, f.api)
 }
 
-// formerField is the message refusing a field of the sign-in setting before sign-in-requirement
-// (design.md Decision 1): its replacement, for the value given where it can be read (items nil
-// for a value that is not a list of methods; a boolean as "true" or "false"). asVar spells the
-// replacement as variables, else as keys of the file's default.
-func formerField(field string, items []string, flag string, asVar bool) string {
-	set := func(name, val string) string {
-		if asVar {
-			return settingVarPrefix + strings.ToUpper(name) + "=" + val
-		}
-		if strings.Contains(val, ",") || name == "second_factor_methods" {
-			if val == "none" {
-				val = ""
-			}
-			val = "[" + strings.ReplaceAll(val, ",", ", ") + "]"
-		}
-		return "default." + name + ": " + val
-	}
-	if field == "passkey_sign_in" {
-		if flag == "" {
-			return "replaced by passkey_first_factor"
-		}
-		return "replaced: set " + set("passkey_first_factor", flag) + " instead"
-	}
-	if items == nil {
-		return "replaced by second_factor_required, second_factor_methods and mail_fallback"
-	}
-	var methods []string
-	mail := false
-	for _, it := range items {
-		switch it {
-		case "mail":
-			mail = true
-		case directory.MethodTOTP, directory.MethodPasskey:
-			methods = append(methods, it)
-		default:
-			return "replaced by second_factor_required, second_factor_methods and mail_fallback"
-		}
-	}
-	if len(items) == 0 {
-		return "replaced: set " + set("second_factor_required", "false") + " instead"
-	}
-	ms, ok := directory.ParseMethods(methods)
-	if !ok {
-		return "replaced by second_factor_required, second_factor_methods and mail_fallback"
-	}
-	list := directory.FormatMethods(ms)
-	if list == "" {
-		list = "none"
-	}
-	parts := []string{set("second_factor_required", "true"), set("second_factor_methods", list)}
-	if mail {
-		parts = append(parts, set("mail_fallback", "true"))
-	}
-	last := len(parts) - 1
-	return "replaced: set " + strings.Join(parts[:last], ", ") + " and " + parts[last] + " instead"
-}
-
 var yamlLine = regexp.MustCompile(`line (\d+)`)
 
 // settingsReader collects the configured values and the problems found.
@@ -337,11 +280,7 @@ func (r *settingsReader) scope(n *yaml.Node, key string, isDefault bool) directo
 			return f.name == p.key
 		})
 		if i < 0 {
-			msg := "unknown setting"
-			if p.key == "second_factors" || p.key == "passkey_sign_in" {
-				msg = formerField(p.key, fileList(p.val), fileBool(p.val), false)
-			}
-			r.bad(settingsFileVar, p.line, path, msg)
+			r.bad(settingsFileVar, p.line, path, "unknown setting")
 			continue
 		}
 		f := settingFields[i]
@@ -594,25 +533,7 @@ func (r *settingsReader) readVars(vars map[string]string, c *directory.Configure
 			return f.name == suffix && strings.ToUpper(f.name) == strings.TrimPrefix(name, settingVarPrefix)
 		})
 		if i < 0 {
-			msg := "unknown setting"
-			switch name {
-			case settingVarPrefix + "SECOND_FACTORS":
-				items := []string{}
-				if v != "none" {
-					items = nil
-					for item := range strings.SplitSeq(v, ",") {
-						items = append(items, strings.TrimSpace(item))
-					}
-				}
-				msg = formerField("second_factors", items, "", true)
-			case settingVarPrefix + "PASSKEY_SIGN_IN":
-				flag := ""
-				if v == "true" || v == "false" {
-					flag = v
-				}
-				msg = formerField("passkey_sign_in", nil, flag, true)
-			}
-			r.bad(name, 0, "", msg)
+			r.bad(name, 0, "", "unknown setting")
 			continue
 		}
 		f := settingFields[i]
@@ -651,30 +572,6 @@ func (r *settingsReader) readVars(vars map[string]string, c *directory.Configure
 		}
 		r.set(&c.Default, f.api, f.kind, val, name, 0, "")
 	}
-}
-
-// fileList is a former second_factors value of the file as a list of methods; nil when it is not
-// a list of plain texts.
-func fileList(n *yaml.Node) []string {
-	if n.Kind != yaml.SequenceNode {
-		return nil
-	}
-	out := []string{}
-	for _, it := range n.Content {
-		if it.Kind != yaml.ScalarNode || it.ShortTag() != "!!str" {
-			return nil
-		}
-		out = append(out, it.Value)
-	}
-	return out
-}
-
-// fileBool is a former passkey_sign_in value of the file: "true", "false", or "" for another.
-func fileBool(n *yaml.Node) string {
-	if n.Kind == yaml.ScalarNode && n.Style == 0 && (n.Value == "true" || n.Value == "false") {
-		return n.Value
-	}
-	return ""
 }
 
 // checkClientLocks refuses a configured client field that the configured theme_overridable list

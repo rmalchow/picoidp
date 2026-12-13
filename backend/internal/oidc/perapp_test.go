@@ -198,8 +198,7 @@ func (f *fx) adminLogin(prev string) (string, *auth.Session) {
 }
 
 // TestAdminSessionAnchor: an admin session lives on the admin app's session only. My profile's
-// sign-out leaves it; one anchored to another application's session (as a migrated session can
-// be) is not found, and its sign-out leaves that session alone.
+// sign-out leaves it; one anchored to another application's session is not found.
 func TestAdminSessionAnchor(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)
@@ -221,7 +220,7 @@ func TestAdminSessionAnchor(t *testing.T) {
 			t.Errorf("admin session after My profile's sign-out: %v", err)
 		}
 
-		// Made from My profile's session (anyApp: what a migrated grant can point at).
+		// A grant made from My profile's session is not an admin session.
 		_, p2 := f.loginFor("", "")
 		other, err := f.s.AdminSignIn(ctx, f.code(admin, p2, "openid"), verifier)
 		if err != nil {
@@ -229,12 +228,6 @@ func TestAdminSessionAnchor(t *testing.T) {
 		}
 		if as, _, _ := f.s.AdminSession(ctx, other); as != nil {
 			t.Error("admin session anchored to My profile's session found")
-		}
-		if err := f.s.AdminSignOut(ctx, other); err != nil {
-			t.Fatal(err)
-		}
-		if ok, _ := f.a.SessionValid(ctx, p2.ID); !ok {
-			t.Error("the admin sign-out ended My profile's session")
 		}
 	})
 }

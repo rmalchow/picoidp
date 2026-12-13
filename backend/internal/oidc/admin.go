@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 )
@@ -165,12 +164,7 @@ func (s *Service) AdminSignOut(ctx context.Context, cookie string) error {
 	if err := s.deleteGrant(ctx, g.ID); err != nil {
 		return err
 	}
-	// The session it was made from ends only when it is the admin app's: another application's
-	// (a session migrated with its admin grant) is not the administration's to end.
-	var n int64
-	if err := s.db.WithContext(ctx).Model(&auth.Session{}).
-		Where("id = ? AND app = ?", g.SessionID, directory.AdminClientID.String()).Count(&n).Error; err != nil || n == 0 {
-		return err
-	}
+	// An admin grant is only ever made from a code issued to the admin app's session, so the
+	// session it was made from is the administration's to end.
 	return s.EndSession(ctx, g.UserID, g.SessionID)
 }

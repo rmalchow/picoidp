@@ -110,8 +110,8 @@ follows the floor. The tests use the
 software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` and the old
 `IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables and `IDP_SETTING_SIGN_IN` are gone:
 remove them from an old `development/.env` (a removed `IDP_SETTING_*` with a value stops the start,
-and so do `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN`, naming their
-replacements). Details: `deployment/README.md`.
+and so do `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN`). Their replacements:
+`deployment/README.md`.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed

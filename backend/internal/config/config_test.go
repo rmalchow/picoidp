@@ -185,18 +185,6 @@ func TestMailFromWithoutPort(t *testing.T) {
 	}
 }
 
-func TestRenamedPublicURL(t *testing.T) {
-	env := slices.Clone(valid)
-	env[0] = "IDP_PUBLIC_URL=https://www.idp.acmealias.org"
-	_, unknown, err := Load(env)
-	if err == nil || !strings.Contains(err.Error(), "IDP_BASE_URL: required (IDP_PUBLIC_URL was renamed to IDP_BASE_URL)") {
-		t.Errorf("err = %v", err)
-	}
-	if !slices.Equal(unknown, []string{"IDP_PUBLIC_URL"}) {
-		t.Errorf("unknown = %v", unknown)
-	}
-}
-
 func TestAdminURL(t *testing.T) {
 	c, _, err := Load(with("IDP_ADMIN_URL=https://Admin.idp.acmealias.org"))
 	if err != nil {

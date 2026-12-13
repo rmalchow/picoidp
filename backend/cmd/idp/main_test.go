@@ -191,7 +191,6 @@ func TestRefusesToStart(t *testing.T) {
 		{"sqlserver", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlserver://db/idp"}, "IDP_DATABASE_URL"},
 		{"http public host", []string{"IDP_BASE_URL=http://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
 		{"public url path", []string{"IDP_BASE_URL=https://example.com/idp", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_BASE_URL"},
-		{"renamed public url", []string{"IDP_PUBLIC_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db"}, "IDP_PUBLIC_URL was renamed to IDP_BASE_URL"},
 		{"removed sign-in setting", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_SETTING_REQUIRE_MFA=true"}, "IDP_SETTING_REQUIRE_MFA: unknown setting"},
 		{"unknown method", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_SETTING_SECOND_FACTOR_METHODS=sms"}, "IDP_SETTING_SECOND_FACTOR_METHODS: must name totp or passkey, each once"},
 		{"metrics address", []string{"IDP_BASE_URL=https://idp.example.com", "IDP_DATABASE_URL=sqlite:x.db", "IDP_METRICS_ADDR=9090"}, "IDP_METRICS_ADDR: must be host:port"},

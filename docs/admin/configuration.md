@@ -32,7 +32,7 @@ order: 3
 
 | Variable | Default | Required | Meaning |
 |---|---|---|---|
-| `IDP_BASE_URL` | none | **yes** | The issuer and the base of every absolute URL, e.g. `https://idp.example.com`. Scheme and host (optional port) only: no path, query, fragment, user info or trailing slash. `https`, except `http` for `localhost` or a loopback address. Formerly `IDP_PUBLIC_URL`: with only the old name set, the start stops and says it was renamed. |
+| `IDP_BASE_URL` | none | **yes** | The issuer and the base of every absolute URL, e.g. `https://idp.example.com`. Scheme and host (optional port) only: no path, query, fragment, user info or trailing slash. `https`, except `http` for `localhost` or a loopback address. Formerly `IDP_PUBLIC_URL`: rename it. |
 | `IDP_ADMIN_URL` | none | no | A separate host for the admin app and admin API, e.g. `https://admin.idp.example.com`. Same rules as `IDP_BASE_URL`; its host name must differ from the base URL's (a different port is not enough, since cookies are not isolated by port). Unset: the admin app lives at `<base>/admin/`. |
 | `IDP_DATABASE_URL` | none | **yes** | `sqlite:/path/to/idp.db`, `postgres://user:pass@host:5432/db?sslmode=require` (or `postgresql://`), or `mysql://user:pass@host:3306/db` (MariaDB 10.11+). `sqlite:` takes no query parameters and no in-memory database; a PostgreSQL URL takes no time zone parameter (`TimeZone`), as idp works in UTC; a `mysql://` URL sets no character set or collation variable (`character_set_*`, `collation_*`), as idp uses `utf8mb4`. **Secret** when it carries a password. |
 | `IDP_LISTEN_ADDR` | `:8080` | no | The main HTTP listener (everything but metrics), `host:port` or `:port`. The image's healthcheck probes `127.0.0.1:8080`. |
@@ -158,8 +158,8 @@ reached.
 > [Troubleshooting](/docs/admin/troubleshooting/#locked-out-of-the-admin-app).
 
 **Upgrading:** `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN` (settings file:
-`default.second_factors`, `default.passkey_sign_in`) are gone. With a value they stop the start, and
-the message spells out the replacement of the value given:
+`default.second_factors`, `default.passkey_sign_in`) are gone. With a value they stop the start as
+unknown settings; what to set instead:
 
 | Former | Set instead |
 |---|---|

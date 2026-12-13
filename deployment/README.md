@@ -115,7 +115,7 @@ Configuration is environment variables only:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDP_BASE_URL` | required | The issuer, e.g. `https://idp.example.com`: scheme and host only, no path or trailing slash; `https` unless the host is `localhost`/loopback. Every absolute URL idp emits is built from it. Called `IDP_PUBLIC_URL` before the `admin-api` change: idp refuses to start with only the old name and says so. |
+| `IDP_BASE_URL` | required | The issuer, e.g. `https://idp.example.com`: scheme and host only, no path or trailing slash; `https` unless the host is `localhost`/loopback. Every absolute URL idp emits is built from it. Called `IDP_PUBLIC_URL` before the `admin-api` change: rename it. |
 | `IDP_ADMIN_URL` | none | A separate host for the admin app and the admin API, e.g. `https://admin.idp.example.com`; same rules as `IDP_BASE_URL`, and its host name must differ from the base URL's (another port is not enough: cookies are not isolated by port). Unset, both live on the base host. |
 | `IDP_DATABASE_URL` | required | `sqlite:/data/idp.db`, `postgres://user:password@host:5432/idp?sslmode=require`, or `mysql://user:password@host:3306/idp` (MariaDB 10.11+; create the database with `CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`). `sqlite:` URLs take no query parameters: idp sets the SQLite options itself. |
 | `IDP_LISTEN_ADDR` | `:8080` (set in the image) | The main HTTP listener (everything but metrics). The image has no `HEALTHCHECK` (distroless, no shell): probe `/livez` and `/readyz` from outside. |
@@ -142,7 +142,7 @@ value. The removed sign-in variables (`IDP_SETTING_REQUIRE_MFA`, `…_REQUIRE_PA
 `…_PASSKEY_KEY_UV`, `…_PASSKEY_KEY`, `…_PASSKEY_SYNCED_UV`, `…_PASSKEY_SYNCED`, `…_OVERRIDABLE`)
 stop it the same way; `IDP_PASSKEY_LEVEL` is now an unknown variable and only warns. The former
 `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN` (file: `second_factors`,
-`passkey_sign_in`) stop it too, the message spelling out the replacement of the value given:
+`passkey_sign_in`) stop it too, as unknown settings; what to set instead:
 
 | Former | Set instead |
 |---|---|
@@ -396,8 +396,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`.
     64 KiB; invalid YAML or more than one document; an unknown or duplicate key, `null`, a boolean
     other than `true`/`false`, anchors, aliases, merge keys or tags; any value or image the admin API
     would refuse; a malformed client id or folder path, `idp-admin`; a removed sign-in key or a sign-in or sign-up
-    key under a client; the former `second_factors` / `passkey_sign_in` (with their replacement spelled
-    out); a client theme field that the configured `theme_overridable` does not let
+    key under a client; the former `second_factors` / `passkey_sign_in`; a client theme field that the configured `theme_overridable` does not let
     clients override. Messages name the key and its line,
     never the file's content.
   - **What only warns**: a client id that names no client (its entry is skipped) and a folder path
