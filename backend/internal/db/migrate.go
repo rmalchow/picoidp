@@ -79,7 +79,7 @@ func migrate(ctx context.Context, gdb *gorm.DB, fsys fs.FS, goMigrations []*goos
 // per dialect, carrying the version of the last one folded (migrations/README.md). A database is
 // upgraded from that schema only.
 const (
-	baselineVersion = 15    // 00015_baseline.sql: the schema of the last 0.7.x
+	baselineVersion = 14    // 00014_baseline.sql: the schema of 0.7.0, the last 0.7.x released
 	baselineRelease = "0.7" // the minor release whose final schema the baseline holds
 )
 
