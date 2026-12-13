@@ -222,7 +222,7 @@ func Mount(d Deps) Mounts {
 	}
 	h.profileBuilt, h.adminBuilt = profile != nil, admin != nil
 	if d.Auth != nil {
-		d.Auth.Requirement = h.requirementOf
+		d.Auth.Requirement = h.requirementFor
 		d.Auth.App = h.appOf
 		d.Auth.Asks = d.OIDC.Asks
 		d.Auth.Chosen = d.OIDC.Chosen

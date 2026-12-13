@@ -67,11 +67,10 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 	// The hooks the web layer sets, in their plainest form: every target is My profile, the
 	// server's methods count with nothing required, and no target asks for the account.
 	a.App = func(context.Context, string) (string, error) { return auth.AppProfile, nil }
-	a.Requirement = func(ctx context.Context, _ string) (directory.Requirement, error) {
-		pol, err := dir.Policy(ctx)
+	a.Requirement = func(_ context.Context, _ string, pol directory.SignInPolicy) (directory.Requirement, error) {
 		r := pol.Floor()
 		r.SecondFactor = false
-		return r, err
+		return r, nil
 	}
 	a.Asks = func(context.Context, string) (bool, error) { return false, nil }
 	a.Chosen = func(string, uuid.UUID) bool { return false }

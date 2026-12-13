@@ -26,6 +26,11 @@ func (h *handler) requirementOf(ctx context.Context, ret string) (directory.Requ
 	if err != nil {
 		return directory.Requirement{}, err
 	}
+	return h.requirementFor(ctx, ret, pol)
+}
+
+// requirementFor is requirementOf with the setting in force already read: the auth hook.
+func (h *handler) requirementFor(ctx context.Context, ret string, pol directory.SignInPolicy) (directory.Requirement, error) {
 	c, q, ok, err := h.returnClient(ctx, ret)
 	if err != nil {
 		return directory.Requirement{}, err

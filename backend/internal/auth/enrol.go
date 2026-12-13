@@ -97,7 +97,7 @@ func (s *Service) requirement(ctx context.Context, ret string) (directory.Requir
 	if err != nil {
 		return directory.Requirement{}, pol, err
 	}
-	r, err := s.Requirement(ctx, ret)
+	r, err := s.Requirement(ctx, ret, pol)
 	return r, pol, err
 }
 

@@ -106,8 +106,9 @@ type Service struct {
 	// Requirement, set by the web layer, is the effective requirement of the return target ret
 	// (sign-in-requirement design.md Decision 4): an authorization request's client's, with mfa
 	// from acr_values, else the server's setting. The second-factor step offers its methods and
-	// the enrolment step adds what it requires and the user lacks.
-	Requirement func(ctx context.Context, ret string) (directory.Requirement, error)
+	// the enrolment step adds what it requires and the user lacks. pol is the setting in force,
+	// already read by the caller.
+	Requirement func(ctx context.Context, ret string, pol directory.SignInPolicy) (directory.Requirement, error)
 	// App, set by the web layer, is the application of the return target ret (per-app-sign-ins
 	// design.md Decision 5): AppProfile, or the object id of the client an authorization request
 	// names. Every session write takes its application from it.
