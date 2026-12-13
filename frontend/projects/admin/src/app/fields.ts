@@ -71,14 +71,27 @@ const METHODS: Field['options'] = (['totp', 'passkey'] as const).map((m) => ({
       : null,
 }));
 
+/** The key of the client's "Use defaults" toggle: kept in the form only, never sent. */
+const REQ_DEFAULTS = 'requirement_defaults';
+
 /** A client's sign-in requirement: what it adds to the server's setting (sign-in-requirement Decision 4). */
 const CLIENT_REQUIREMENT: readonly Field[] = [
   {
-    key: 'require_second_factor', label: 'field.second_factor', type: 'toggle', toggleText: 'field.require', toggleLabel: 'field.require_second_factor',
-    group: 'field.signin_requirement', forced: (v) => (server(v)?.second_factor_required ? { on: true, why: t('field.required_by_server') } : null),
+    // On while the client stores none of the five: they show the server's setting, faded.
+    key: REQ_DEFAULTS, label: 'field.defaults', type: 'toggle', toggleText: 'field.use_server', toggleLabel: 'field.use_server_label', beside: true,
+    group: 'field.signin_requirement',
+    local: (v) =>
+      !v['require_second_factor'] && !((v['second_factor_methods'] as string[] | undefined) ?? []).length &&
+      !v['require_user_verification'] && !v['refuse_passkey_alone'] && !v['refuse_mail_fallback'],
   },
   {
-    key: 'second_factor_methods', label: 'field.methods', type: 'multi', options: METHODS, hint: 'field.methods_hint',
+    key: 'require_second_factor', label: 'field.second_factor', type: 'toggle', toggleText: 'field.require', toggleLabel: 'field.require_second_factor', beside: true,
+    follows: REQ_DEFAULTS, inherited: (v) => !!server(v)?.second_factor_required,
+    forced: (v) => (server(v)?.second_factor_required ? { on: true, why: t('field.required_by_server') } : null),
+  },
+  {
+    key: 'second_factor_methods', label: 'field.methods', type: 'multi', options: METHODS,
+    follows: REQ_DEFAULTS, inherited: (v) => [...(server(v)?.second_factor_methods ?? [])],
     mark: (v) => {
       const srv = server(v);
       if (!srv) return null;
@@ -87,15 +100,18 @@ const CLIENT_REQUIREMENT: readonly Field[] = [
     },
   },
   {
-    key: 'require_user_verification', label: 'field.passkeys', type: 'toggle', toggleText: 'field.uv_only', toggleLabel: 'field.uv_label',
+    key: 'require_user_verification', label: 'field.passkeys', type: 'toggle', toggleText: 'field.uv_only', toggleLabel: 'field.uv_label', beside: true,
+    follows: REQ_DEFAULTS, inherited: (v) => !!server(v)?.second_factor_user_verification,
     forced: (v) => (server(v)?.second_factor_user_verification ? { on: true, why: t('field.required_by_server') } : null),
   },
   {
-    key: 'refuse_passkey_alone', label: 'field.passkey_alone', type: 'toggle', toggleText: 'field.refuse', toggleLabel: 'field.refuse_passkey_alone',
+    key: 'refuse_passkey_alone', label: 'field.passkey_alone', type: 'toggle', toggleText: 'field.refuse', toggleLabel: 'field.refuse_passkey_alone', beside: true,
+    follows: REQ_DEFAULTS, inherited: (v) => server(v)?.passkey_first_factor === false,
     forced: (v) => (server(v)?.passkey_first_factor === false ? { on: false, why: t('field.passkey_not_alone') } : null),
   },
   {
-    key: 'refuse_mail_fallback', label: 'field.code_by_mail', type: 'toggle', toggleText: 'field.refuse', toggleLabel: 'field.refuse_mail',
+    key: 'refuse_mail_fallback', label: 'field.code_by_mail', type: 'toggle', toggleText: 'field.refuse', toggleLabel: 'field.refuse_mail', beside: true,
+    follows: REQ_DEFAULTS, inherited: (v) => server(v)?.mail_fallback === false,
     forced: (v) => (server(v)?.mail_fallback === false ? { on: false, why: t('field.not_offered') } : null),
   },
 ];
@@ -111,7 +127,6 @@ export const CLIENT_PROTOCOL: readonly Field[] = [
     toggleText: 'field.send',
     toggleLabel: 'field.send_groups',
     pair: 'groups_format',
-    hint: 'field.groups_hint',
   },
   {
     key: 'groups_format',

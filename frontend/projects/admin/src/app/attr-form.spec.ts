@@ -95,7 +95,7 @@ describe('AttrForm', () => {
     expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Sign-in requirement']);
     // Each group's first label; Protocol opens with Grant types, labelled like Groups claim below it.
     const heads = [...el.querySelectorAll('.adm-fields')].flatMap((g) => g.querySelector('.adm-label')?.textContent?.trim() ?? []);
-    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Second factor']);
+    expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Defaults']);
     // Groups claim: one cell holding the switch and the format, no cell of its own for the format
     const labels = [...el.querySelectorAll('.adm-label')].map((l) => l.textContent!.trim());
     expect(labels).toContain('Groups claim');
@@ -268,10 +268,13 @@ describe('AttrForm', () => {
       const el = fixture.nativeElement as HTMLElement;
       [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
       fixture.detectChanges();
+      sw(el, "Use the server's sign-in requirement").click(); // off: the five become the client's own
+      fixture.detectChanges();
       sw(el, 'Require a second factor').click();
       fixture.detectChanges();
       const methods = [...el.querySelectorAll('.adm-checks[aria-label="Methods"] input[role=switch]')] as HTMLInputElement[];
-      methods[1].click(); // Passkey
+      expect(methods.map((m) => m.checked)).toEqual([true, true]); // started from the server's
+      methods[0].click(); // Authenticator app off
       fixture.detectChanges();
       el.querySelector('form')!.dispatchEvent(new Event('submit'));
       await fixture.whenStable();
@@ -279,7 +282,7 @@ describe('AttrForm', () => {
     });
 
     it('shows what the server enforces on and disabled, and what it does not offer off and disabled, with the reason', () => {
-      const { el, edit } = render(CLIENT_FIELDS, gitlab({}, { second_factor_required: true, second_factor_methods: ['totp'], mail_fallback: false }));
+      const { el, edit, fixture } = render(CLIENT_FIELDS, gitlab({}, { second_factor_required: true, second_factor_methods: ['totp'], mail_fallback: false }));
       edit();
       const req = sw(el, 'Require a second factor: Required by the server');
       expect(req.checked).toBe(true);
@@ -289,7 +292,54 @@ describe('AttrForm', () => {
       expect(pk.checked).toBe(false);
       expect(pk.disabled).toBe(true);
       expect(sw(el, 'Refuse the code by mail: Not offered by the server').disabled).toBe(true);
+      expect(sw(el, "Refuse a passkey alone: The server's setting").getAttribute('aria-readonly')).toBe('true');
+      sw(el, "Use the server's sign-in requirement").click();
+      fixture.detectChanges();
       expect(sw(el, 'Refuse a passkey alone').disabled).toBe(false);
+      expect(sw(el, 'Require a second factor: Required by the server').checked).toBe(true); // locked either way
+    });
+
+    it("shows a client storing none of the five as using the server's, faded, in both modes", () => {
+      const { el, edit } = render(CLIENT_FIELDS, gitlab({}, { second_factor_user_verification: false, second_factor_methods: ['totp', 'passkey'] }));
+      const defaults = () => sw(el, "Use the server's sign-in requirement");
+      const faded = () => [...el.querySelectorAll<HTMLInputElement>('.adm-box.dim input[role=switch]')].map((i) => [i.getAttribute('aria-label'), i.checked]);
+      expect(defaults().checked).toBe(true);
+      const shown = [
+        ['Require a second factor: The server\'s setting', false],
+        ['Authenticator app: The server\'s setting', true],
+        ['Passkey: The server\'s setting', true],
+        ['Passkeys only with PIN or biometric: The server\'s setting', false],
+        ['Refuse a passkey alone: The server\'s setting', false],
+        ['Refuse the code by mail: The server\'s setting', false],
+      ];
+      expect(faded()).toEqual(shown);
+      edit();
+      expect(defaults().disabled).toBe(false);
+      expect(faded()).toEqual(shown);
+      TestBed.resetTestingModule();
+      const own = render(CLIENT_FIELDS, gitlab({ refuse_mail_fallback: true }));
+      expect(sw(own.el, "Use the server's sign-in requirement").checked).toBe(false);
+      expect(own.el.querySelectorAll('.adm-box.dim input[role=switch]').length).toBe(0);
+    });
+
+    it("sends the five emptied when the server's are used again, never the toggle itself", async () => {
+      const obj = gitlab({ require_second_factor: true, second_factor_methods: ['passkey'], refuse_mail_fallback: true });
+      const patch = vi.fn(async (_id: string, body: object) => ({ ...obj, ...body }));
+      TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AdminApi, useValue: { session: signal(null), patch } }] });
+      const fixture = TestBed.createComponent(AttrForm);
+      fixture.componentRef.setInput('title', 'Client');
+      fixture.componentRef.setInput('fields', CLIENT_FIELDS);
+      fixture.componentRef.setInput('obj', obj);
+      fixture.componentRef.setInput('editable', true);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
+      fixture.detectChanges();
+      sw(el, "Use the server's sign-in requirement").click();
+      fixture.detectChanges();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(patch).toHaveBeenCalledWith('c', { require_second_factor: false, second_factor_methods: [], refuse_mail_fallback: false });
     });
 
     it('lets a stored method the server no longer offers be switched off, never on again', async () => {
