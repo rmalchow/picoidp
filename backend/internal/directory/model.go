@@ -5,7 +5,7 @@
 // images in theme.go and image.go, sign-in and sign-up policy in policy.go, values fixed by
 // configuration in configured.go), lookups by id, page and search (browse.go, search.go), and
 // the audit trail of every write (model.go). Not here: credentials and sessions (package auth,
-// which owns users.password_hash; only the dev seed's Bulk writes it here), grants and signing keys (oidc), ACL entries (access).
+// which owns users.password_hash), grants and signing keys (oidc), ACL entries (access).
 // Every write goes through Service, in one transaction with its audit event, which keeps the
 // tree's paths, the memberships and the audit record consistent. The service trusts its
 // caller: permission checks are package access's.

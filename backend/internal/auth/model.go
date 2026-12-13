@@ -1,6 +1,5 @@
 // Package auth is sign-in: password hashing, the sign-in throttle, browser sessions, the
-// sign-in flow and its mail codes. It owns the users.password_hash column: directory writes it only
-// in the dev seed's bulk batch (directory.Bulk).
+// sign-in flow and its mail codes. It owns the users.password_hash column.
 package auth
 
 import (
@@ -26,8 +25,8 @@ type credential struct {
 
 func (credential) TableName() string { return "users" }
 
-// SetPasswordHash writes the user's password hash (nil: none) inside tx: every password write
-// but the bulk batch's. Like a credential change it leaves the user's updated_at alone.
+// SetPasswordHash writes the user's password hash (nil: none) inside tx: every password write.
+// Like a credential change it leaves the user's updated_at alone.
 func SetPasswordHash(tx *gorm.DB, userID uuid.UUID, hash *string) error {
 	return tx.Model(&credential{}).Where("id = ?", userID).Update("password_hash", hash).Error
 }

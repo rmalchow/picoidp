@@ -206,35 +206,6 @@ and the admins' direct members (the bootstrap admin) that password and marks the
 pass the idp's rule for every one of them (not a username or email), or the seed stops before
 writing anything.
 
-### Customers: a large directory
-
-`SEED_MODE=customers development/dev seed` builds a directory for trying the admin app and the
-listings at size, instead of the sample above (run both, in either order, to have both):
-
-- a root folder `Customers` with one folder per customer (`acme-0001`, `globex-0002`, …), each
-  holding the folders `users`, `groups` and `clients`;
-- `SEED_USERS` people (default 20,000) spread over `SEED_CUSTOMERS` customers (default 100), a few
-  big customers and many small ones, at least 5 each; usernames like `anna.schmidt042`, emails
-  `<username>@<customer>.$BASE_DOMAIN`;
-- about one group per five people per customer (`acme-0001-staff`, `acme-0001-engineering`, …,
-  `acme-0001-team-17`): the first holds about 60% of the customer's people, the k-th about 60%/k;
-- one or two clients per customer (`acme-0001-portal`, `acme-0001-crm`) admitting the biggest group
-  and up to two others;
-- per customer a delegated administrator `admin.<customer>` (in its `users` folder) holding
-  `write`, `members` and `credentials` recursively on the customer's folder.
-
-Names and sizes come from a fixed random seed: every run on an empty database builds the same
-directory (the ids aside). It is written in bulk, multi-row inserts in one transaction (about 5 s
-for the defaults on SQLite and PostgreSQL, 2 s on MariaDB), and audited by **one** event, the
-`folder.create` of `Customers`, whose detail counts what was created; the objects have no events of
-their own. It runs **once**: when a root folder `Customers` exists, it does nothing (delete the
-folder's contents, or `development/dev reset`, to build it again).
-
-With `SEED_PASSWORD` every customer user, the delegates included, gets that password and a verified
-email; it is hashed once and the hash shared, since hashing 20,000 times would take minutes.
-`SEED_PASSWORD_<USERNAME>` is refused in this mode. Without it, the users sign in by the code mailed
-to mailpit, as above.
-
 ## Preconfigured settings
 
 Theme, sign-in and sign-up settings can be fixed by configuration (deployment/README.md,

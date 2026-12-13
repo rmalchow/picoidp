@@ -102,7 +102,6 @@ usage: development/dev <command>
   ui-check              frontend build and unit tests, documentation build (frontend/scripts/check.sh),
                         as CI runs them
   seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
-                        (SEED_MODE=customers: 100 customers, 20,000 users, once)
 USAGE
 }
 
@@ -197,10 +196,10 @@ ui-check)
 seed)
 	prepare
 	# backend/scripts/seed: the database must be migrated and bootstrapped (dev up once).
-	# SEED_MODE, SEED_CUSTOMERS, SEED_USERS and SEED_PASSWORD are passed on from the caller's
-	# environment when set; SEED_PASSWORD takes the idp's pepper along (docs/development.md).
+	# SEED_PASSWORD is passed on from the caller's environment when set, and takes the idp's
+	# pepper along (docs/development.md).
 	set --
-	for v in SEED_MODE SEED_CUSTOMERS SEED_USERS SEED_PASSWORD; do
+	for v in SEED_PASSWORD; do
 		if eval "[ -n \"\${$v:-}\" ]"; then
 			export "$v"
 			set -- "$@" -e "$v"

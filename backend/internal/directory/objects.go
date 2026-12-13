@@ -14,8 +14,7 @@ import (
 // The storage of directory objects (object-query design.md Decisions 1 and 7): every folder, user,
 // group and client has one row in directory_objects (objectRow), the list record, and one in its
 // kind's table (folderRow, userRow, groupRow, clientRow), keyed by the same id. These unexported
-// models, and bulk.go's bulkUserRow (a users row with its password hash), are the only GORM
-// models of the four tables. Folder, User, Group and Client are assembled
+// models are the only GORM models of the four tables. Folder, User, Group and Client are assembled
 // from both rows by the loaders below, and their TableName names no table, so that a stray GORM
 // query through them fails instead of reading zero values.
 
@@ -357,7 +356,7 @@ func ClientsWhere(tx *gorm.DB, cond string, args ...any) ([]Client, error) {
 }
 
 // The row builders: which field of an object goes into which column, the one mapping every write
-// path uses (the Create functions, Bootstrap, Bulk). A client's slug is its name and name key, its
+// path uses (the Create functions, Bootstrap). A client's slug is its name and name key, its
 // name the display name, its launch URL the address; a user's username is the name, its email the
 // address.
 
