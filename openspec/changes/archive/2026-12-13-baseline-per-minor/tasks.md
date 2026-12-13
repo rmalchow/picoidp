@@ -12,4 +12,4 @@
 ## 3. Docs
 
 - [x] 3.1 `backend/migrations/README.md` fold procedure, `docs/development.md` release section, CHANGELOG
-- [ ] 3.2 Suites (run at the end of the series)
+- [x] 3.2 Suites (run at the end of the series)

@@ -13,4 +13,4 @@
 ## 3. Docs and checks
 
 - [x] 3.1 Docs (client logos, attributions), CHANGELOG
-- [ ] 3.2 Suites (run at the end of the series)
+- [x] 3.2 Suites (run at the end of the series)

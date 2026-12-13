@@ -109,11 +109,11 @@ client.
 - **THEN** the response gives the folder's id and names no related object for it
 
 #### Scenario: Configured fields reported
-- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and `GET /api/policy` is requested
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]` is set and `GET /api/policy` is requested
 - **THEN** the response gives `second_factor_methods` `["passkey"]` and names `IDP_SETTING_SECOND_FACTOR_METHODS` as its source
 
 #### Scenario: Configured field refused
-- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=passkey` is set and an administrator holding `write` on the root folder patches the setting with `{"second_factor_methods": ["totp"]}`
+- **WHEN** `IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]` is set and an administrator holding `write` on the root folder patches the setting with `{"second_factor_methods": ["totp"]}`
 - **THEN** the response is 409 naming `second_factor_methods` and saying it is set by configuration, and the setting is unchanged
 
 #### Scenario: Configured folder not found

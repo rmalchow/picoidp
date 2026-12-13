@@ -11,4 +11,4 @@
 ## 3. Docs
 
 - [x] 3.1 `deployment/README.md`, `settings.example.yaml`, compose files, `development/`, admin and user docs; CHANGELOG
-- [ ] 3.2 Suites (run at the end of the series)
+- [x] 3.2 Suites (run at the end of the series)

@@ -8,4 +8,4 @@
 
 - [x] 2.1 Remove the Lifetimes group, the `seconds` field type and `numberOrNull`; texts in seven languages
 - [x] 2.2 Docs: the lifetimes table in `docs/users/applications.md` lists the fixed values; CHANGELOG
-- [ ] 2.3 Suites (run at the end of the series)
+- [x] 2.3 Suites (run at the end of the series)

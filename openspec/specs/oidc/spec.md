@@ -37,15 +37,14 @@ that neither request objects nor the claims parameter are supported.
 ### Requirement: Client settings
 A client SHALL be confidential or public, and SHALL carry redirect URIs, post-logout redirect URIs, its
 allowed grant types, an optional launch URL, an optional logo, a groups-claim mode, whether it asks for the
-account at every authorization, whether its users' consent is implicit, whether it requires PKCE, and
-optional token lifetimes. Every
+account at every authorization, whether its users' consent is implicit and whether it requires PKCE. Every
 redirect, post-logout and launch URL SHALL be an absolute URL without fragment, with scheme `https`, or
 `http` when the host is `localhost` or a loopback address. The allowed grant types SHALL be a non-empty
 subset of `authorization_code`, `refresh_token`, `client_credentials` and the device grant
 `urn:ietf:params:oauth:grant-type:device_code`; `refresh_token` SHALL require `authorization_code` or the
 device grant, and `client_credentials` SHALL require a confidential client. A public client SHALL require
 PKCE. A client SHALL be accepted
-without redirect URIs whatever its grant types. A lifetime outside its bounds SHALL be refused. Invalid
+without redirect URIs whatever its grant types. Invalid
 settings SHALL be refused naming the field.
 
 #### Scenario: Plain http redirect
@@ -378,7 +377,7 @@ in again or stepped up by the same user keeps its id, so the sign-ins made in it
 their `sid` SHALL stay the same.
 When a user becomes inactive, every sign-in of that user SHALL be revoked and SHALL NOT become valid again
 when the user is re-enabled. Every new password, every deletion of a password and every factor added, replaced or removed SHALL revoke every sign-in of that user made with `offline_access`, including those made in a session
-that stays; the user's other sign-ins SHALL keep depending only on their session. Ended sign-ins SHALL be deleted by a periodic purge.
+that stays, and every sign-in made in a session the change ends; the user's other sign-ins SHALL keep depending only on their session. Ended sign-ins SHALL be deleted by a periodic purge.
 
 #### Scenario: Rotation
 - **WHEN** the client `wiki` refreshes with its refresh token
@@ -416,6 +415,10 @@ that stays; the user's other sign-ins SHALL keep depending only on their session
 - **WHEN** alice holds an online sign-in of `wiki` made in her session for `wiki`, and signs in again for `wiki` in that browser, adding a passkey at that sign-in's enrolment step
 - **THEN** her session for `wiki` keeps its id, and `wiki`'s next refresh succeeds
 
+#### Scenario: Password change ends the other sessions' sign-ins
+- **WHEN** alice signed in to `wiki` without `offline_access` on her laptop, and sets a new password on her phone
+- **THEN** the sign-in of `wiki` made on the laptop is revoked, and `wiki`'s access token of it is refused at userinfo
+
 ### Requirement: Client credentials
 A confidential client allowed `client_credentials` SHALL obtain an access token for itself, whose subject
 is the client's object id, without an ID token, a refresh token or user claims. Any other client SHALL be
@@ -431,7 +434,7 @@ refused with `unauthorized_client`.
 
 ### Requirement: Token format
 Access tokens and ID tokens SHALL be JWTs signed with RS256 by the current signing key and naming its key
-id. They SHALL be valid for 5 minutes unless the client sets another lifetime. Every token issued for a
+id. They SHALL be valid for 5 minutes. Every token issued for a
 user SHALL carry `iss`, `sub` (the user's id), `aud` (the client id), `iat`, `exp`, and the sign-in's
 `auth_time`, `amr`, `acr` and `sid`, `amr` being the session's methods and `acr` `mfa` when, under the
 client's effective requirement at issue time, the sign-in used a second factor that counts or a passkey
@@ -545,7 +548,7 @@ SHALL publish the public part of every published key, and nothing else.
 `POST` with a form-encoded body, in its `access_token` parameter, and SHALL return `sub` and the claims of
 the token's scopes, read from the directory at the time of the request. A token given both ways SHALL be
 answered with 400 and `invalid_request`; the query string SHALL NOT be read. A missing, invalid or
-expired token, a token issued by client credentials, a token whose sign-in no longer exists, a token whose client
+expired token, a token issued by client credentials, a token whose sign-in no longer exists or, made without `offline_access`, whose session has ended, a token whose client
 no longer exists, was created after the token was issued or allows neither `authorization_code` nor the
 device grant, an inactive user and a user the client no longer admits SHALL be answered with 401 and
 `WWW-Authenticate: Bearer error="invalid_token"`.
@@ -574,6 +577,10 @@ device grant, an inactive user and a user the client no longer admits SHALL be a
 - **WHEN** alice signs out of the browser in which she signed in to `wiki`, and `wiki` calls userinfo with her unexpired access token
 - **THEN** the response is 401 with `error="invalid_token"`
 
+#### Scenario: Session ended without a sign-out
+- **WHEN** alice signed in to `wiki` without `offline_access`, her session for `wiki` ends after 8 idle hours, and `wiki` calls userinfo with her unexpired access token
+- **THEN** the response is 401 with `error="invalid_token"`
+
 ### Requirement: Revocation
 `POST /oauth2/revoke` SHALL revoke the sign-in of a refresh token presented by the client it was issued to,
 when it is the sign-in's current refresh token. It SHALL answer 200, changing nothing, also for an unknown
@@ -587,7 +594,7 @@ or replaced token, another client's token and an access token.
 `POST /oauth2/introspect` SHALL be available to confidential clients only. It SHALL answer `active: true`
 with `sub`, `client_id`, `scope`, `exp`, `iat` and `token_type` for an unexpired access token of the idp and
 for a refresh token of the calling client, after checking the user's activity and admission as at a
-refresh, for a user's access token that its sign-in still exists, and that the token's client still exists, was created before the token and still allows the grant
+refresh, for a user's access token that its sign-in still exists and, made without `offline_access`, that its session is valid, and that the token's client still exists, was created before the token and still allows the grant
 type the token came from: `client_credentials` for a machine's access token, `authorization_code` or the
 device grant for a user's access token, `refresh_token` for a refresh token; for every other token it SHALL
 answer `{"active": false}` and nothing else.
@@ -606,6 +613,10 @@ answer `{"active": false}` and nothing else.
 
 #### Scenario: Sign-in revoked
 - **WHEN** `wiki` revokes alice's refresh token and `wiki-api` introspects an access token of the same sign-in
+- **THEN** the response is exactly `{"active": false}`
+
+#### Scenario: Session ended
+- **WHEN** alice's session for `wiki`, in which she signed in without `offline_access`, has ended, and `wiki-api` introspects her unexpired access token
 - **THEN** the response is exactly `{"active": false}`
 
 ### Requirement: RP-initiated logout
@@ -852,9 +863,9 @@ request.
 - **THEN** the refusal is logged with `authorization_pending`, the device grant and `kubectl`, and the log does not contain the device code
 
 ### Requirement: Client logo
-A client SHALL have no logo, one built-in application logo named by its name, or one uploaded image;
-setting a logo SHALL replace the previous one of either kind, and removing it SHALL remove either. A name
-outside the built-in set SHALL be refused naming `logo`. An uploaded logo SHALL be accepted under the
+A client SHALL have no logo or one uploaded image; uploading a logo SHALL replace the previous one, and
+removing it SHALL remove it. A logo given by name SHALL be refused naming `logo`; a name stored by an
+earlier release SHALL count as no logo. An uploaded logo SHALL be accepted under the
 rules of theme images for format, recognition by decoding, upload size, pixel limits, the order of checks
 and normalising one image at a time, SHALL be scaled down, keeping its aspect ratio and never scaling up,
 to fit 256×256 pixels, and SHALL be stored only as the idp's own encoder produces it from the pixels: as
@@ -863,96 +874,30 @@ Every change of a logo SHALL be recorded as a `client.update` event naming `logo
 value, an uploaded image by its format and byte size and, when new, its pixel size, never its data.
 Deleting a client SHALL delete its uploaded logo.
 
-#### Scenario: Built-in logo picked
-- **WHEN** the logo of `jellyfin` is set to the built-in `jellyfin`
-- **THEN** `jellyfin` has that logo, and a `client.update` event records `logo` from empty to `jellyfin`
-
-#### Scenario: Unknown name
-- **WHEN** the logo of `wiki` is set to `confluence-dc`
+#### Scenario: Logo by name
+- **WHEN** the logo of `wiki` is set to `confluence`
 - **THEN** it is refused naming `logo`, and the logo of `wiki` is unchanged
 
+#### Scenario: Name stored by an earlier release
+- **WHEN** `jellyfin`'s stored logo is the name `jellyfin`
+- **THEN** `jellyfin` has no logo URL, and the pages and apps show the generic application icon for it
+
 #### Scenario: Upload fitted
-- **WHEN** a 1024×1024 PNG is uploaded as the logo of `immich`, which has the built-in logo `immich`
-- **THEN** `immich`'s logo is a PNG of 256×256 pixels and no longer the built-in one
+- **WHEN** a 1024×1024 PNG is uploaded as the logo of `immich`, which has an uploaded logo
+- **THEN** `immich`'s logo is a PNG of 256×256 pixels and no longer the previous one
 
 #### Scenario: Upload refused
 - **WHEN** an SVG document is uploaded as the logo of `wiki`, which has an uploaded logo
 - **THEN** it is refused naming `logo`, and the previous image remains
 
-### Requirement: Built-in application logos
-The idp SHALL carry a fixed set of built-in application logos, each with a name and a title, each the
-mark of one application drawn whole and centred on a white disc, smaller by a recorded factor where the
-mark would otherwise crowd the disc's edge. A mark SHALL be taken either from a pinned release of Simple
-Icons, drawn in its brand colour or in black when that colour has a contrast below 1.5:1 against white,
-or from a file the application's project publishes, in its own colours. A mark SHALL be included under
-any licence its source declares that the script knows, except a non-commercial one, and under its
-owner's own terms only where they permit showing it to identify the application. A mark whose terms
-forbid altering it SHALL instead be drawn exactly as its source file renders, neither recoloured nor
-scaled. One manifest in the repository SHALL record for every logo its name, title, origin, the exact
-source file, its licence, the URL of its terms when they are the owner's own, whether it is drawn
-unaltered, its author unless the licence is a public-domain dedication, the licence text where the
-licence requires it to accompany the work, its scale when not drawn at full size, and the date it was
-first drawn. The set and the Simple Icons entries of the manifest SHALL be generated by a script in the
-repository from the manifest and the pinned release; the script SHALL keep every hand-written field
-unchanged, and SHALL fail without writing anything when an entry's licence is non-commercial or unknown,
-a field or mark its licence requires is missing, or an entry drawn unaltered carries a scale. A logo file
-SHALL contain only plain shapes: no script, style, event attribute or external reference, and no
-embedded content except, in a mark drawn unaltered, one raster image of a stated type and size limit
-given inline as data. The repository SHALL record that the marks are their owners' trademarks.
-
-#### Scenario: Brand colour
-- **WHEN** the built-in logo `jellyfin` is served
-- **THEN** it shows Jellyfin's mark in `#00a4dc` on a white disc
-
-#### Scenario: Colour that would vanish
-- **WHEN** the built-in logo `vault` is served
-- **THEN** its mark is black, since Vault's `#ffec6e` has 1.20:1 against white
-
-#### Scenario: Mark at the edge drawn smaller
-- **WHEN** the built-in logo `opnsense` is served
-- **THEN** its mark is drawn at the scale its manifest entry records, clear of the disc's edge
-
-#### Scenario: Share-alike mark recorded
-- **WHEN** the set is generated with the Simple Icons mark `forgejo`
-- **THEN** its manifest entry records the licence `CC-BY-SA-4.0`, its author and the exact source file
-
-#### Scenario: Non-commercial licence refused
-- **WHEN** the manifest names the Simple Icons mark `misskey`, licensed `CC-BY-NC-SA-4.0` in the pinned release
-- **THEN** the script fails naming that mark, and no logo file or manifest entry is written
-
-#### Scenario: Copyleft mark recorded
-- **WHEN** the set is generated with the Simple Icons mark `hedgedoc`, licensed `AGPL-3.0-or-later`
-- **THEN** the logo is drawn and its manifest entry records that licence, its author and the exact source file
-
-#### Scenario: Owner's own terms recorded
-- **WHEN** the set is generated with the Simple Icons mark `harbor`, whose licence the pinned release gives as custom terms
-- **THEN** its manifest entry records `LicenseRef-custom` and the URL of those terms
-
-#### Scenario: Unaltered mark
-- **WHEN** the manifest entry `openwebui` is marked unaltered and holds a scale
-- **THEN** the script fails naming that entry
-
-#### Scenario: Embedded image only where allowed
-- **WHEN** a hand-added mark not marked unaltered embeds a `data:image/png` image, or any mark embeds `data:image/svg+xml`
-- **THEN** the script fails naming that mark
-
-#### Scenario: Author missing
-- **WHEN** a manifest entry under `CC-BY-SA-4.0` has no author
-- **THEN** the script fails naming that entry
-
-#### Scenario: Hand-added entry kept
-- **WHEN** the manifest holds an entry taken from a project's own file and the script regenerates the set
-- **THEN** that entry's recorded fields are unchanged and its logo is drawn on the same white disc
-
 ### Requirement: Client logo files
-The idp SHALL serve without authentication each built-in logo at `GET /static/app-logos/{name}.svg` as
-`image/svg+xml`, cacheable for a week, and a client's uploaded logo at `GET /client-logos/{client object
+The idp SHALL serve without authentication a client's uploaded logo at `GET /client-logos/{client object
 id}` with its stored content type, an entity tag derived from its content and `Cache-Control: no-cache`;
-a query string SHALL NOT change the response. Both SHALL be served with `X-Content-Type-Options: nosniff`,
-a Content-Security-Policy that sandboxes them, and `Cross-Origin-Resource-Policy: same-origin`. A name
-outside the set, a client without an uploaded logo and any other id SHALL be answered with 404. A
-client's logo URL SHALL be host-relative: the built-in logo's file, or the uploaded logo's file with a
-version parameter derived from its content; a client without a logo SHALL have none.
+a query string SHALL NOT change the response. It SHALL be served with `X-Content-Type-Options: nosniff`,
+a Content-Security-Policy that sandboxes them, and `Cross-Origin-Resource-Policy: same-origin`. A client
+without an uploaded logo and any other id SHALL be answered with 404. A client's logo URL SHALL be
+host-relative: the uploaded logo's file with a version parameter derived from its content; a client
+without a logo SHALL have none.
 
 #### Scenario: Revalidated
 - **WHEN** `wiki`'s uploaded logo is requested with `If-None-Match` carrying its current entity tag
@@ -962,8 +907,8 @@ version parameter derived from its content; a client without a logo SHALL have n
 - **WHEN** `wiki`'s uploaded logo is replaced
 - **THEN** `wiki`'s logo URL differs from the one before
 
-#### Scenario: Built-in client at the upload path
-- **WHEN** `GET /client-logos/{jellyfin}` is requested while `jellyfin` has the built-in logo `jellyfin`
+#### Scenario: Client without an upload
+- **WHEN** `GET /client-logos/{jellyfin}` is requested while `jellyfin` has no uploaded logo
 - **THEN** the response is 404
 
 ### Requirement: Built-in admin client needs a recent proof
