@@ -176,7 +176,7 @@ func (h *handler) adminCallback(w http.ResponseWriter, r *http.Request) {
 // sign-in page for the administration. The browser's other sessions, My profile's included, stay,
 // and so does the idp session cookie.
 func (h *handler) adminLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" && h.oidc != nil {
+	if c, err := r.Cookie(adminCookie); err == nil && c.Value != "" {
 		if err := h.oidc.AdminSignOut(r.Context(), c.Value); err != nil {
 			h.fail(w, r, err)
 			return

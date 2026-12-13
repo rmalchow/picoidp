@@ -74,6 +74,7 @@ func each(t *testing.T, fn func(t *testing.T, f *fixture)) {
 		f.s = New(gdb, f.dir, NewHasher(pepperA, nil), f.mail,
 			Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		f.s.now = func() time.Time { return *f.clock }
+		plainHooks(f.s)
 		var err error
 		f.alice, err = f.dir.CreateUser(ctx, directory.System, directory.RootID,
 			directory.UserInput{Username: "alice", Email: "Alice@Example.org", DisplayName: "Alice", Enabled: true})

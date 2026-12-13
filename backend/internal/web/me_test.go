@@ -22,6 +22,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
 // call sends one API request with a body of content type ctype ("" for none).
@@ -65,7 +66,7 @@ func TestMe(t *testing.T) {
 		}
 		admin, _ := dir.UserByLogin(ctx, "admin")
 		s := &site{mux: http.NewServeMux()}
-		Mount(Deps{Auth: a, Dir: dir, Access: acl, Log: log, Profile: testApp}).Base(s.mux)
+		Mount(Deps{Auth: a, Dir: dir, Access: acl, OIDC: oidc.New(gdb, dir, a, testKeys, testIssuer, "", log), Log: log, Profile: testApp}).Base(s.mux)
 		setRequired(t, dir, false) // My profile follows the server's setting; these sign in with the password alone
 
 		pw := "correct horse battery"

@@ -74,11 +74,9 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 	} {
 		mux.Handle(pattern, cop.Handler(h.api(fn)))
 	}
-	if h.oidc != nil {
-		mux.Handle("GET /api/me/applications", cop.Handler(h.api(h.applications)))
-		mux.Handle("GET /api/me/consents", cop.Handler(h.api(h.consents)))
-		mux.Handle("DELETE /api/me/consents/{id}", cop.Handler(h.api(h.revokeConsent)))
-	}
+	mux.Handle("GET /api/me/applications", cop.Handler(h.api(h.applications)))
+	mux.Handle("GET /api/me/consents", cop.Handler(h.api(h.consents)))
+	mux.Handle("DELETE /api/me/consents/{id}", cop.Handler(h.api(h.revokeConsent)))
 }
 
 // api sets the API headers and requires a valid session that meets My profile's requirement, the

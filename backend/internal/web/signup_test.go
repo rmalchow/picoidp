@@ -22,6 +22,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
 type signupSite struct {
@@ -61,7 +62,7 @@ func signupSetup(t *testing.T, gdb *gorm.DB, approval bool) *signupSite {
 		return acl.Holders(ctx, access.Write, id)
 	}
 	s := &signupSite{site: &site{mux: http.NewServeMux(), mail: rec}, dir: dir, acl: acl, gdb: gdb, log: lb}
-	Mount(Deps{Auth: a, Dir: dir, Access: acl, Log: log, Profile: testApp,
+	Mount(Deps{Auth: a, Dir: dir, Access: acl, OIDC: oidc.New(gdb, dir, a, testKeys, testIssuer, "", log), Log: log, Profile: testApp,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}}).Base(s.mux)
 	if _, err := dir.Bootstrap(ctx, "admin", "admin@example.org"); err != nil {
 		t.Fatal(err)

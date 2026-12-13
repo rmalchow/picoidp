@@ -43,7 +43,7 @@ func (a adm) actor() directory.Actor { return directory.Actor{ID: a.user.ID, Nam
 // the sign-in setting: that one is kept (sign-in-policy design.md Decision 8).
 func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*adm, error) {
 	c, err := r.Cookie(adminCookie)
-	if err != nil || c.Value == "" || h.oidc == nil {
+	if err != nil || c.Value == "" {
 		return nil, nil
 	}
 	as, meets, err := h.oidc.AdminSession(r.Context(), c.Value)
@@ -138,9 +138,8 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 	} {
 		mux.Handle(pattern, h.adminAPI(fn))
 	}
-	if h.oidc != nil { // as /api/me/applications (app-navigation design Decision 1)
-		mux.Handle("GET /api/applications", h.adminAPI(h.adminApplications))
-	}
+	// As /api/me/applications (app-navigation design Decision 1).
+	mux.Handle("GET /api/applications", h.adminAPI(h.adminApplications))
 }
 
 // adminFail answers err with the admin API's error table (design.md Decision 11), falling back

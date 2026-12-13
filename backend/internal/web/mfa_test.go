@@ -26,6 +26,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/auth/authtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
 const testPassword = "correct horse battery"
@@ -61,7 +62,7 @@ func newMFAFixture(t *testing.T, gdb *gorm.DB) *mfaFixture {
 	a := auth.New(gdb, dir, hasher, rec,
 		auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 	f := &mfaFixture{site: &site{mux: http.NewServeMux(), mail: rec}, a: a, dir: dir, gdb: gdb, users: map[string]directory.User{}}
-	Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(f.mux)
+	Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), OIDC: oidc.New(gdb, dir, a, testKeys, testIssuer, "", log), Log: log, Profile: testApp}).Base(f.mux)
 	hash, _ := hasher.Hash(ctx, testPassword)
 	for _, name := range []string{"alice", "bob"} {
 		u, err := dir.CreateUser(ctx, directory.System, directory.RootID, directory.UserInput{Username: name, Email: name + "@example.org", Enabled: true})
@@ -307,7 +308,7 @@ func TestLoginPasskeyOff(t *testing.T) {
 		cfg := auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}
 		a := auth.New(gdb, dir, hasher, &recorder{}, cfg, log)
 		s := &site{mux: http.NewServeMux()}
-		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(s.mux)
+		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), OIDC: oidc.New(gdb, dir, a, testKeys, testIssuer, "", log), Log: log, Profile: testApp}).Base(s.mux)
 
 		resp := s.do(t, "GET", "/login", "", nil)
 		if b := body(resp); resp.StatusCode != 200 || strings.Contains(b, `action="/login/passkey"`) || strings.Contains(b, "passkey.js") ||

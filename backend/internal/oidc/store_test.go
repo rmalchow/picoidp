@@ -64,6 +64,17 @@ func setup(t *testing.T, gdb *gorm.DB) *fx {
 	hasher := auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil)
 	keys := kek.New(bytes.Repeat([]byte("k"), 32))
 	a := auth.New(gdb, dir, hasher, nomail{}, auth.Config{BaseURL: issuer, IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: keys}, log)
+	// The hooks the web layer sets, in their plainest form: every target is My profile, the
+	// server's methods count with nothing required, and no target asks for the account.
+	a.App = func(context.Context, string) (string, error) { return auth.AppProfile, nil }
+	a.Requirement = func(ctx context.Context, _ string) (directory.Requirement, error) {
+		pol, err := dir.Policy(ctx)
+		r := pol.Floor()
+		r.SecondFactor = false
+		return r, err
+	}
+	a.Asks = func(context.Context, string) (bool, error) { return false, nil }
+	a.Chosen = func(string, uuid.UUID) bool { return false }
 	clock := time.Now()
 	f := &fx{t: t, dir: dir, a: a, gdb: gdb, clock: &clock}
 	f.s = New(gdb, dir, a, keys, issuer, adminURL, log)

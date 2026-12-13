@@ -106,20 +106,18 @@ type Service struct {
 	// Requirement, set by the web layer, is the effective requirement of the return target ret
 	// (sign-in-requirement design.md Decision 4): an authorization request's client's, with mfa
 	// from acr_values, else the server's setting. The second-factor step offers its methods and
-	// the enrolment step adds what it requires and the user lacks. Unset (tests), the server's
-	// methods count and nothing is required.
+	// the enrolment step adds what it requires and the user lacks.
 	Requirement func(ctx context.Context, ret string) (directory.Requirement, error)
 	// App, set by the web layer, is the application of the return target ret (per-app-sign-ins
 	// design.md Decision 5): AppProfile, or the object id of the client an authorization request
-	// names. Every session write takes its application from it. Unset (auth's own tests),
-	// everything is My profile.
+	// names. Every session write takes its application from it.
 	App func(ctx context.Context, ret string) (string, error)
 	// Asks, set by the web layer, reports whether the return target ret is an authorization
 	// request that asks for the account (account-choice design.md Decision 8): the sign-in page
-	// never resumes the remembered sign-in by itself for it. Unset, no target asks.
+	// never resumes the remembered sign-in by itself for it.
 	Asks func(ctx context.Context, ret string) (bool, error)
 	// Chosen, set by the web layer, reports whether the return target ret carries a valid choice
-	// mark for userID (account-choice design.md Decision 4). Unset, none does.
+	// mark for userID (account-choice design.md Decision 4).
 	Chosen func(ret string, userID uuid.UUID) bool
 	// Stats, set by main, counts sign-in events per hour (sign-in-statistics design.md
 	// Decision 5). Unset (nil), nothing is counted.
@@ -351,12 +349,8 @@ type methods struct {
 // kinds: no code path may create one (sign-in-methods design.md Decision 2).
 var errNoFirstFactor = errors.New("auth: a sign-in without a first factor")
 
-// appOf is the application of the return target ret: the App hook's answer, My profile without
-// one.
+// appOf is the application of the return target ret: the App hook's answer.
 func (s *Service) appOf(ctx context.Context, ret string) (string, error) {
-	if s.App == nil {
-		return AppProfile, nil
-	}
 	return s.App(ctx, ret)
 }
 

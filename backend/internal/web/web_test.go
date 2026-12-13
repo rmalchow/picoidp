@@ -22,6 +22,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 	"gitlab.rand0m.me/share/idp/backend/internal/kek"
 	"gitlab.rand0m.me/share/idp/backend/internal/mail"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
 type recorder struct {
@@ -103,7 +104,7 @@ func TestPages(t *testing.T) {
 		a := auth.New(gdb, dir, auth.NewHasher(bytes.Repeat([]byte("p"), 32), nil), rec,
 			auth.Config{BaseURL: "https://www.idp.acmealias.org", IdleTimeout: 8 * time.Hour, MaxAge: 168 * time.Hour, Keys: testKeys}, log)
 		s := &site{mux: http.NewServeMux(), mail: rec}
-		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), Log: log, Profile: testApp}).Base(s.mux)
+		Mount(Deps{Auth: a, Dir: dir, Access: access.New(gdb, dir), OIDC: oidc.New(gdb, dir, a, testKeys, testIssuer, "", log), Log: log, Profile: testApp}).Base(s.mux)
 		// No second factor on: this walks the plain sign-in; a sign-in to an application would
 		// otherwise go on to enrol one (enrol_test.go).
 		setSecondFactors(t, dir)

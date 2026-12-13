@@ -425,9 +425,6 @@ func pageRequest(r *http.Request, v *view) string {
 // now, and never for the built-in admin client (signin-client-chip design.md Decisions 2 to 4). A
 // lookup error is logged and the page served without it.
 func (h *handler) clientBand(r *http.Request, v *view) *clientBand {
-	if h.oidc == nil {
-		return nil
-	}
 	ret := pageRequest(r, v)
 	var c directory.Client
 	var ok bool

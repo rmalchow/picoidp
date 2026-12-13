@@ -638,15 +638,13 @@ func (s *Service) DecideResume(ctx context.Context, requester Requester, cookie,
 		}
 		// A target that asks for the account gets the account choice, also before the browser's
 		// own session for it would lead to the step-up (account-choice design.md Decision 8).
-		if s.Asks != nil {
-			asks, err := s.Asks(ctx, ret)
-			if err != nil {
-				return out, err
-			} else if asks && !(requester.Retry && s.Chosen != nil && s.Chosen(ret, v.User.ID)) {
-				// After a stale challenge on the target Continue marked, the answer stands: the
-				// resume page waits for Continue again rather than asking once more.
-				return login()
-			}
+		asks, err := s.Asks(ctx, ret)
+		if err != nil {
+			return out, err
+		} else if asks && !(requester.Retry && s.Chosen(ret, v.User.ID)) {
+			// After a stale challenge on the target Continue marked, the answer stands: the
+			// resume page waits for Continue again rather than asking once more.
+			return login()
 		}
 		users, err := s.BrowserUsers(ctx, cookie)
 		if err != nil {

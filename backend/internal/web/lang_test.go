@@ -18,6 +18,7 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/access"
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
 	"gitlab.rand0m.me/share/idp/backend/internal/directory"
+	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
 // germanOnly are the English catalog texts that a German page must not show: every English text
@@ -230,7 +231,7 @@ func TestPickKeptOnlyOffDefault(t *testing.T) {
 		}
 		// IDP_DEFAULT_LANGUAGE is the default of a browser no offered language matches.
 		mux := http.NewServeMux()
-		Mount(Deps{Auth: f.a, Dir: f.dir, Access: access.New(gdb, f.dir), Log: slog.New(slog.DiscardHandler), Profile: testApp, DefaultLanguage: "de"}).Base(mux)
+		Mount(Deps{Auth: f.a, Dir: f.dir, Access: access.New(gdb, f.dir), OIDC: oidc.New(gdb, f.dir, f.a, testKeys, testIssuer, "", slog.New(slog.DiscardHandler)), Log: slog.New(slog.DiscardHandler), Profile: testApp, DefaultLanguage: "de"}).Base(mux)
 		f = &mfaFixture{site: &site{mux: mux, mail: f.mail}}
 		if got := pickOutcome(f.send(t, "GET", "/login?lang=de", nil, []*http.Cookie{{Name: langCookie, Value: "en"}}, "Accept-Language", "ca")); got != "deleted" {
 			t.Errorf("default language chosen: %q", got)

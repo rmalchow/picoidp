@@ -246,12 +246,7 @@ func (h *handler) forgetBrowser(w http.ResponseWriter, r *http.Request, req auth
 		return err
 	}
 	for _, id := range fg.Sessions {
-		if h.oidc != nil {
-			err = h.oidc.EndSession(r.Context(), fg.UserID, id)
-		} else {
-			err = h.auth.EndSession(r.Context(), fg.UserID, id)
-		}
-		if err != nil {
+		if err = h.oidc.EndSession(r.Context(), fg.UserID, id); err != nil {
 			return err
 		}
 	}
