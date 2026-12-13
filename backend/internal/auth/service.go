@@ -683,16 +683,25 @@ func (s *Service) sessionValid(ctx context.Context, id uuid.UUID, app string) (b
 	return err == nil && u.Active(now), err
 }
 
-// UseSession is SessionValid for a use of the session by its user elsewhere (the admin host): it
-// checks the same rules, and that the session is for the application app, and refreshes
-// last_seen_at at most once a minute, as Session does.
-func (s *Service) UseSession(ctx context.Context, id uuid.UUID, app string) (bool, error) {
-	ok, err := s.sessionValid(ctx, id, app)
-	if err != nil || !ok {
+// UseSession is SessionValid for a use of the session by its user u elsewhere (the admin host),
+// the caller having read u and found it active: it checks that the session is u's, for the
+// application app and alive, and refreshes last_seen_at at most once a minute, as Session does.
+// The write is sent only when the minute has passed (on SQLite any UPDATE takes the writer's
+// lock); its condition keeps two requests at once from writing twice.
+func (s *Service) UseSession(ctx context.Context, id uuid.UUID, app string, u directory.User) (bool, error) {
+	var sess []Session
+	gdb := s.db.WithContext(ctx)
+	if err := gdb.Where("id = ?", id).Limit(1).Find(&sess).Error; err != nil || len(sess) == 0 {
 		return false, err
 	}
 	now := s.ts()
-	return true, s.db.WithContext(ctx).Model(&Session{}).
+	if sess[0].App != app || sess[0].UserID != u.ID || !s.alive(sess[0], now) || !u.Active(now) {
+		return false, nil
+	}
+	if sess[0].LastSeenAt.After(now.Add(-time.Minute)) {
+		return true, nil
+	}
+	return true, gdb.Model(&Session{}).
 		Where("id = ? AND last_seen_at <= ?", id, now.Add(-time.Minute)).Update("last_seen_at", now).Error
 }
 

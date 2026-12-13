@@ -117,13 +117,18 @@ func (s *Service) AdminSession(ctx context.Context, cookie string) (sess *AdminS
 	if !now.Before(g.ExpiresAt) {
 		return nil, false, nil
 	}
-	ok, u, _, err := Admitted(s.db.WithContext(ctx), *s.admin, g.UserID, s.now())
-	if err != nil || !ok {
+	// The admin client admits every active user without a list (Admitted, Decision 4); its groups
+	// are not needed here, so the user alone is read.
+	u, err := directory.LoadUser(s.db.WithContext(ctx), g.UserID)
+	if errors.Is(err, directory.ErrNotFound) {
+		return nil, false, nil
+	} else if err != nil {
 		return nil, false, err
 	}
 	// Only the admin app's session carries an admin session; one made from another application's
 	// session (migrated sessions, per-app-sign-ins design.md Decision 14) needs a fresh entry.
-	if ok, err := s.auth.UseSession(ctx, g.SessionID, directory.AdminClientID.String()); err != nil || !ok {
+	// UseSession checks that u is active.
+	if ok, err := s.auth.UseSession(ctx, g.SessionID, directory.AdminClientID.String(), u); err != nil || !ok {
 		return nil, false, err
 	}
 	if exp := now.Add(AdminIdle); exp.After(g.ExpiresAt.Add(time.Minute)) {
