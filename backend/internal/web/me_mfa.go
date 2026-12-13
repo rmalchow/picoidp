@@ -156,7 +156,7 @@ func (h *handler) issueRecoveryCodes(w http.ResponseWriter, r *http.Request, m m
 }
 
 // prove is POST /api/me/proof: {method: totp|passkey|mail, code, state, credential}; it answers
-// until when the proof counts.
+// until when the proof counts and, for a mailed code, the mail proof a first factor's set-up needs.
 func (h *handler) prove(w http.ResponseWriter, r *http.Request, m me) {
 	var in struct {
 		Method     string          `json:"method"`
@@ -167,12 +167,16 @@ func (h *handler) prove(w http.ResponseWriter, r *http.Request, m me) {
 	if !decode(w, r, &in) {
 		return
 	}
-	until, err := h.auth.Prove(r.Context(), m.cur, auth.Factor{Method: in.Method, Code: in.Code, State: in.State, Credential: in.Credential}, h.requester(r))
+	until, mailProof, err := h.auth.Prove(r.Context(), m.cur, auth.Factor{Method: in.Method, Code: in.Code, State: in.State, Credential: in.Credential}, h.requester(r))
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"proved_until": until})
+	out := map[string]any{"proved_until": until}
+	if mailProof != "" {
+		out["mail_proof"] = mailProof
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // proofPasskey is POST /api/me/proof/passkey: request options for the caller's passkeys, bound
@@ -199,9 +203,28 @@ func (h *handler) proofMail(w http.ResponseWriter, r *http.Request, m me) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// setupProof reads a set-up's optional body, {mail_proof}: the proof's mail proof, which a user
+// holding no second factor needs to add the first (profile-first-factor-mail). No body is none.
+func setupProof(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var in struct {
+		MailProof string `json:"mail_proof"`
+	}
+	if r.ContentLength == 0 {
+		return "", true
+	}
+	if !decode(w, r, &in) {
+		return "", false
+	}
+	return in.MailProof, true
+}
+
 // totpSetup is POST /api/me/mfa/totp/setup: a new seed (key, otpauth URI, QR code) and its state.
 func (h *handler) totpSetup(w http.ResponseWriter, r *http.Request, m me) {
-	setup, err := h.auth.BeginProfileTOTP(r.Context(), m.cur)
+	proof, ok := setupProof(w, r)
+	if !ok {
+		return
+	}
+	setup, err := h.auth.BeginProfileTOTP(r.Context(), m.cur, proof)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return
@@ -228,7 +251,11 @@ func (h *handler) addTOTP(w http.ResponseWriter, r *http.Request, m me) {
 
 // passkeySetup is POST /api/me/mfa/passkeys/setup: registration options and their state.
 func (h *handler) passkeySetup(w http.ResponseWriter, r *http.Request, m me) {
-	c, err := h.auth.BeginProfilePasskey(r.Context(), m.cur)
+	proof, ok := setupProof(w, r)
+	if !ok {
+		return
+	}
+	c, err := h.auth.BeginProfilePasskey(r.Context(), m.cur, proof)
 	if err != nil {
 		h.apiFail(w, r, err)
 		return

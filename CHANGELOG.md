@@ -56,6 +56,10 @@ All notable changes to PicoIDP are recorded here. The format follows
 - **Enrolment counts only for administrators.** The sign-in setting's answer gives how many users hold
   which second factor only to callers who may read the sign-in statistics; any other reader, every group
   member among them, gets `null`.
+- **A first second factor in My profile needs a code by mail.** Signing in with the password alone no
+  longer lets My profile add an authenticator app or passkey to an account that holds none: the code
+  mailed to the account's address comes first, as in the sign-in. Whoever has only a password cannot
+  bind a factor of their own.
 - **"Send sign-in" at most once a minute per user.** A second mail to the same user within a minute is
   refused (429), so a delegate holding `credentials` cannot flood a mailbox from the idp's sender.
 

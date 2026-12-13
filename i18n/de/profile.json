@@ -108,6 +108,7 @@
   "mfa.confirm": "Bestätigen Sie, dass Sie es sind",
   "mfa.with_passkey": "Mit Ihrem Passkey",
   "mfa.code_mail": "Code aus Ihrer E-Mail",
+  "mfa.first_by_mail": "Den ersten zweiten Faktor bestätigen Sie mit einem Code per E-Mail, auch direkt nach der Anmeldung.",
   "mfa.code_totp": "Code aus Ihrer Authenticator-App",
   "mfa.code_last": "Letzte 4 Zeichen",
   "mfa.use_passkey": "Stattdessen einen Passkey verwenden",

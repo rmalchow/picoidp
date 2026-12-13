@@ -53,31 +53,29 @@ func (s *Service) SendProofCode(ctx context.Context, cur *Current, requester Req
 // Prove checks f, a factor of cur's user, and records it as the proof of cur's session: a TOTP
 // code or a passkey of the user's, or (method "mail", only for a user holding no second factor) the
 // confirm code SendProofCode mailed for this session. A recovery code is no proof here. It returns
-// until when the proof lets the session remove or add. A wrong factor is ErrWrongCode; a throttled
-// attempt a *ThrottledError: throttled, counted and audited as the second-factor step (the mail
-// code as the code step).
-func (s *Service) Prove(ctx context.Context, cur *Current, f Factor, requester Requester) (time.Time, error) {
+// until when the proof lets the session remove or add and, for the mailed code, the sealed mail
+// proof that adding a first second factor needs (profile-first-factor-mail). A wrong factor is
+// ErrWrongCode; a throttled attempt a *ThrottledError: throttled, counted and audited as the
+// second-factor step (the mail code as the code step).
+func (s *Service) Prove(ctx context.Context, cur *Current, f Factor, requester Requester) (until time.Time, mailProof string, err error) {
 	u := cur.User
 	gdb := s.db.WithContext(ctx)
-	var (
-		ok  bool
-		err error
-	)
+	var ok bool
 	switch f.Method {
 	case MethodMail:
 		has, err := HasSecondFactor(gdb, u.ID)
 		if err != nil {
-			return time.Time{}, err
+			return time.Time{}, "", err
 		}
 		if has {
-			return time.Time{}, ErrHasSecondFactor
+			return time.Time{}, "", ErrHasSecondFactor
 		}
 		st := flowState{F: cur.Session.ID, U: u.ID, N: padName(u.Username)}
 		if _, err := s.checkCode(ctx, st, PurposeConfirm, f.Code, requester); err != nil {
 			if errors.Is(err, ErrPendingInvalid) {
 				err = ErrWrongCode
 			}
-			return time.Time{}, err
+			return time.Time{}, "", err
 		}
 		ok = true
 	case MethodTOTP, MethodPasskey:
@@ -86,7 +84,7 @@ func (s *Service) Prove(ctx context.Context, cur *Current, f Factor, requester R
 			acct = "mfa:" + u.ID.String()
 		}
 		if err := s.admit(ctx, stepSecondFactor, acct, addr, userOf(u)); err != nil {
-			return time.Time{}, err
+			return time.Time{}, "", err
 		}
 		if f.Method == MethodTOTP {
 			if utf8.RuneCountInString(f.Code) <= maxCode {
@@ -96,33 +94,60 @@ func (s *Service) Prove(ctx context.Context, cur *Current, f Factor, requester R
 			_, ok, err = s.checkPasskey(ctx, u, proofPurpose, assertState{Session: cur.Session.ID}, f.State, f.Credential)
 		}
 		if err != nil {
-			return time.Time{}, err
+			return time.Time{}, "", err
 		}
 		if !ok {
 			s.failed(ctx, stepSecondFactor, &u, map[string]any{"factor": factorName(f.Method)})
-			return time.Time{}, ErrWrongCode
+			return time.Time{}, "", ErrWrongCode
 		}
 		s.throttle.Succeeded(acct, addr)
 		s.count(stepSecondFactor, "success")
 	default:
-		return time.Time{}, ErrWrongCode
+		return time.Time{}, "", ErrWrongCode
 	}
 	now := db.UTC(s.ts())
 	if err := gdb.Model(&Session{}).Where("id = ? AND user_id = ?", cur.Session.ID, u.ID).Update("proved_at", now).Error; err != nil {
-		return time.Time{}, err
+		return time.Time{}, "", err
 	}
 	cur.Session.ProvedAt = &now
-	return now.Add(ProofWindow), nil
+	if f.Method == MethodMail {
+		if mailProof, err = s.cfg.Keys.Seal(mailProofPurpose, mailProofState{Session: cur.Session.ID, User: u.ID}, ProofWindow); err != nil {
+			return time.Time{}, "", err
+		}
+	}
+	return now.Add(ProofWindow), mailProof, nil
 }
 
 // MethodMail is a confirm code as My profile's proof of a user holding no second factor.
 const MethodMail = "mail"
 
+// mailProofPurpose seals what a mailed confirm code proved in My profile: that the session's user
+// reads the account's mailbox, as of now. Adding a first second factor needs it, not merely a recent
+// proof: a sign-in with a password alone is a recent proof, and a stolen password must not bind a
+// factor that then locks the owner's mail recovery out (profile-first-factor-mail design.md).
+const mailProofPurpose = "profile-mail-proof"
+
+type mailProofState struct {
+	Session uuid.UUID `json:"s"`
+	User    uuid.UUID `json:"u"`
+}
+
 // profileAdd checks that cur may start adding a factor of method kind in My profile: a recent
-// proof, and profileMethod. The set-up state it then seals is the capability the add needs.
-func (s *Service) profileAdd(ctx context.Context, cur *Current, kind string) (directory.Requirement, error) {
+// proof, for a user holding no second factor a mail proof of this session (mailProof, from Prove),
+// and profileMethod. The set-up state it then seals is the capability the add needs.
+func (s *Service) profileAdd(ctx context.Context, cur *Current, kind, mailProof string) (directory.Requirement, error) {
 	if !s.Proved(cur) {
 		return directory.Requirement{}, ErrProofRequired
+	}
+	has, err := HasSecondFactor(s.db.WithContext(ctx), cur.User.ID)
+	if err != nil {
+		return directory.Requirement{}, err
+	}
+	if !has {
+		var p mailProofState
+		if mailProof == "" || s.cfg.Keys.Open(mailProofPurpose, mailProof, &p) != nil || p.Session != cur.Session.ID || p.User != cur.User.ID {
+			return directory.Requirement{}, ErrProofRequired
+		}
 	}
 	return s.profileMethod(ctx, kind)
 }
@@ -141,9 +166,10 @@ func (s *Service) profileMethod(ctx context.Context, kind string) (directory.Req
 }
 
 // BeginProfileTOTP makes a new TOTP seed for cur's user, bound to cur's session; it stores nothing.
-// A user who has an authenticator app removes it first (ErrTOTPExists).
-func (s *Service) BeginProfileTOTP(ctx context.Context, cur *Current) (TOTPSetup, error) {
-	if _, err := s.profileAdd(ctx, cur, KindTOTP); err != nil {
+// A user who has an authenticator app removes it first (ErrTOTPExists). mailProof is Prove's, for
+// a user holding no second factor.
+func (s *Service) BeginProfileTOTP(ctx context.Context, cur *Current, mailProof string) (TOTPSetup, error) {
+	if _, err := s.profileAdd(ctx, cur, KindTOTP, mailProof); err != nil {
 		return TOTPSetup{}, err
 	}
 	if t, err := s.TOTPCreatedAt(ctx, cur.User.ID); err != nil {
@@ -200,8 +226,8 @@ func (s *Service) AddProfileTOTP(ctx context.Context, cur *Current, state, code 
 
 // BeginProfilePasskey returns registration options for cur's user, bound to cur's session, with
 // user verification required where My profile's requirement asks it.
-func (s *Service) BeginProfilePasskey(ctx context.Context, cur *Current) (PasskeyCreation, error) {
-	req, err := s.profileAdd(ctx, cur, KindPasskey)
+func (s *Service) BeginProfilePasskey(ctx context.Context, cur *Current, mailProof string) (PasskeyCreation, error) {
+	req, err := s.profileAdd(ctx, cur, KindPasskey, mailProof)
 	if err != nil {
 		return PasskeyCreation{}, err
 	}

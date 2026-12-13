@@ -108,6 +108,7 @@
   "mfa.confirm": "Confirm it's you",
   "mfa.with_passkey": "With your passkey",
   "mfa.code_mail": "Code from your email",
+  "mfa.first_by_mail": "The first second factor is confirmed with a code sent to your email, even right after signing in.",
   "mfa.code_totp": "Code from your authenticator app",
   "mfa.code_last": "Last 4 characters",
   "mfa.use_passkey": "Use a passkey instead",

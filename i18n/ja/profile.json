@@ -107,6 +107,7 @@
   "mfa.confirm": "ご本人確認",
   "mfa.with_passkey": "パスキーで確認",
   "mfa.code_mail": "メールのコード",
+  "mfa.first_by_mail": "最初の 2 要素目は、サインイン直後でも、メールで届くコードで確認します。",
   "mfa.code_totp": "認証アプリのコード",
   "mfa.code_last": "最後の 4 文字",
   "mfa.use_passkey": "代わりにパスキーを使用",

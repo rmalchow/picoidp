@@ -162,6 +162,24 @@ describe('Mfa', () => {
     expect(http.expectOne('/api/me/proof').request.body).toEqual({ method: 'mail', code: 'abcd-efgh' });
   });
 
+  it('asks a mailed code for the first factor even right after a sign-in, and sets up with its proof', async () => {
+    const { fixture, http, el } = await shown(overview({ proved_until: '2999-01-01T00:00:00Z' }));
+    (el.querySelector('button[aria-label="Add an authenticator app"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    http.expectOne('/api/me/proof/mail').flush(null, { status: 202, statusText: 'Accepted' });
+    expect(el.textContent).toContain('The first second factor is confirmed with a code sent to your email');
+    http.expectNone('/api/me/mfa/totp/setup');
+    const [a] = Array.from(el.querySelectorAll('.code-pair input.code')) as HTMLInputElement[];
+    a.value = 'abcd-efgh';
+    a.dispatchEvent(new Event('input'));
+    (el.querySelector('form.inline') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    http.expectOne('/api/me/proof').flush({ proved_until: '2999-01-01T00:00:00Z', mail_proof: 'sealed' });
+    await new Promise((r) => setTimeout(r));
+    http.expectOne('/api/me/mfa').flush(overview({ proved_until: '2999-01-01T00:00:00Z' }));
+    await new Promise((r) => setTimeout(r));
+    expect(http.expectOne('/api/me/mfa/totp/setup').request.body).toEqual({ mail_proof: 'sealed' });
+  });
+
   it('says so when the only proof is a passkey this browser cannot use', async () => {
     const { fixture, el } = await shown(overview({ passkeys: [key('a')] }));
     (el.querySelector('button[aria-label="Remove a"]') as HTMLButtonElement).click();
@@ -172,7 +190,7 @@ describe('Mfa', () => {
   });
 
   it('fetches a new QR code when the set-up expired', async () => {
-    const { fixture, http, el } = await shown(overview({ proved_until: '2999-01-01T00:00:00Z' }));
+    const { fixture, http, el } = await shown(overview({ passkeys: [key('a')], proved_until: '2999-01-01T00:00:00Z' }));
     (el.querySelector('button[aria-label="Add an authenticator app"]') as HTMLButtonElement).click();
     const setup = (state: string) => ({ secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://x', qr: 'data:image/png;base64,AA', state });
     http.expectOne('/api/me/mfa/totp/setup').flush(setup('s1'));

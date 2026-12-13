@@ -61,6 +61,14 @@ export function provedAt(m: MfaOverview, now: number): boolean {
   return !!m.proved_until && Date.parse(m.proved_until) > now;
 }
 
+/**
+ * Whether a adds the user's first second factor, which needs a mailed code even right after a
+ * sign-in (profile-first-factor-mail): a password alone must not bind a factor.
+ */
+export function firstFactor(m: MfaOverview, a: Action): boolean {
+  return a.kind === 'add' && !m.totp && m.passkeys.length === 0;
+}
+
 /** The mail code's alphabet: lower case, no 0 o 1 i l (mail-code-format design.md). */
 const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcdefghjkmnpqrstuvwxyz]/g, '');
 
@@ -174,6 +182,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
               <span class="mark" aria-hidden="true"><idp-icon [name]="method() === 'totp' ? 'smartphone' : method() === 'mail' ? 'mail' : 'passkey'" /></span>
               <p class="form-title">{{ 'mfa.confirm' | t }}</p>
             </div>
+            @if (method() === 'mail' && a.kind === 'add') { <p class="small muted">{{ 'mfa.first_by_mail' | t }}</p> }
             @switch (method()) {
               @case ('passkey') {
                 <div class="line"><span class="grow">{{ 'mfa.with_passkey' | t }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
@@ -366,6 +375,8 @@ export class Mfa {
   private readonly handoverEl = viewChild<ElementRef<HTMLDialogElement>>('handover');
   protected readonly handoverTitle = signal(t('mfa.use_your_passkey'));
   private handoverAbort: AbortController | null = null;
+  /** The last mailed code's mail proof: what a first second factor's set-up needs (5 minutes). */
+  private mailProof: string | null = null;
   /** A brief success line under the row of a factor just added. */
   protected readonly done = signal<{ row: string; text: string } | null>(null);
   private doneTimer?: ReturnType<typeof setTimeout>;
@@ -494,7 +505,7 @@ export class Mfa {
     this.clearCode();
     this.setup.set(null);
     this.open.set(a);
-    if (this.proved()) {
+    if (this.proved() && (!firstFactor(m, a) || this.mailProof)) {
       void this.act();
       return;
     }
@@ -601,13 +612,15 @@ export class Mfa {
       const credential = await this.withHandover(t('mfa.use_your_passkey'), (signal) => getPasskey(c.options, signal));
       await this.me.prove({ method: 'passkey', state: c.state, credential });
     } else {
-      await this.me.prove({ method: m, code: m === 'mail' ? `${this.codeA}-${this.codeB}` : this.code.trim() });
+      const p = await this.me.prove({ method: m, code: m === 'mail' ? `${this.codeA}-${this.codeB}` : this.code.trim() });
+      this.mailProof = p.mail_proof ?? null;
     }
     this.clearCode();
   }
 
   /** The proof ran out meanwhile: confirm again. */
   private reprove(a: Action): void {
+    this.mailProof = null;
     this.step.set('prove');
     this.setup.set(null);
     this.method.set(defaultProof(this.mfa()!, a, this.webauthn));
@@ -622,7 +635,7 @@ export class Mfa {
     if (a.kind === 'add' && a.what === 'passkey') this.name = this.name || t('mfa.passkey_default');
     if (a.kind === 'add' && a.what === 'totp') {
       try {
-        this.setup.set(await this.me.totpSetup());
+        this.setup.set(await this.me.totpSetup(this.mailProof ?? undefined));
       } catch (err) {
         const x = apiError(err);
         if (x.error === 'proof_required') this.reprove(a);
@@ -640,7 +653,7 @@ export class Mfa {
     } else if (a.what === 'totp') {
       codes = await this.me.addTotp(this.setup()!.state, this.code.trim());
     } else {
-      const c = await this.me.passkeySetup();
+      const c = await this.me.passkeySetup(this.mailProof ?? undefined);
       const credential = await this.withHandover(t('mfa.create_passkey'), (signal) => createPasskey(c.options, signal));
       codes = (await this.me.addPasskey(this.name.trim(), c.state, credential)).recovery_codes;
     }

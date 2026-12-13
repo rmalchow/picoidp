@@ -137,6 +137,14 @@ func TestMeProveAndAdd(t *testing.T) {
 			}
 		}
 
+		// Holding nothing, right after a sign-in with the password alone: that proof does not add a
+		// first factor (profile-first-factor-mail), only a mailed code does.
+		if p := f.session(t, alice).Session.ProvedAt; p == nil {
+			t.Fatal("the sign-in set no proof")
+		}
+		status(f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil), 403, "proof_required")
+		status(f.call(t, "POST", "/api/me/mfa/passkeys/setup", alice, "", nil), 403, "proof_required")
+
 		// Holding nothing, without a recent proof: no set-up; a mailed code proves.
 		forget()
 		status(f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil), 403, "proof_required")
@@ -150,14 +158,25 @@ func TestMeProveAndAdd(t *testing.T) {
 		body, _ := json.Marshal(map[string]string{"method": "mail", "code": field(f.mail.sent[n], "Code")})
 		resp := f.call(t, "POST", "/api/me/proof", alice, js, body)
 		status(resp, 200, "")
-		if o := decodeBody[struct {
+		o := decodeBody[struct {
 			ProvedUntil *time.Time `json:"proved_until"`
-		}](t, resp); o.ProvedUntil == nil || o.ProvedUntil.Before(time.Now()) {
-			t.Fatalf("proved_until: %+v", o)
+			MailProof   string     `json:"mail_proof"`
+		}](t, resp)
+		if o.ProvedUntil == nil || o.ProvedUntil.Before(time.Now()) || o.MailProof == "" {
+			t.Fatalf("proof: %+v", o)
 		}
+		withProof := func(p string) []byte {
+			b, _ := json.Marshal(map[string]string{"mail_proof": p})
+			return b
+		}
+		// The set-up needs the mail proof itself, of this session: not merely the recent proof.
+		status(f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil), 403, "proof_required")
+		status(f.call(t, "POST", "/api/me/mfa/totp/setup", alice, js, withProof("garbage")), 403, "proof_required")
+		bob := f.login(t, "bob")
+		status(f.call(t, "POST", "/api/me/mfa/totp/setup", bob, js, withProof(o.MailProof)), 403, "proof_required")
 
 		// The authenticator app: set up, a wrong code, the right one; the first factor brings codes.
-		resp = f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil)
+		resp = f.call(t, "POST", "/api/me/mfa/totp/setup", alice, js, withProof(o.MailProof))
 		status(resp, 200, "")
 		setup := decodeBody[auth.TOTPSetup](t, resp)
 		if setup.Secret == "" || setup.State == "" || !strings.HasPrefix(setup.QR, "data:image/png;base64,") {
@@ -181,9 +200,8 @@ func TestMeProveAndAdd(t *testing.T) {
 		}
 		status(f.call(t, "POST", "/api/me/mfa/totp/setup", alice, "", nil), 409, "totp_exists")
 		// A set-up state is for its session only: not even for an equally proved one.
-		other := f.login(t, "bob")
 		b, _ := json.Marshal(map[string]string{"state": setup.State, "code": totpCode(t, setup.Secret, 1)})
-		status(f.call(t, "POST", "/api/me/mfa/totp", other, js, b), 409, "")
+		status(f.call(t, "POST", "/api/me/mfa/totp", bob, js, b), 409, "")
 
 		// Holding a factor: no mailed code; the authenticator proves, and the passkey set-up opens.
 		forget()
