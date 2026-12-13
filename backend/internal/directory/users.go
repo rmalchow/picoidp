@@ -240,6 +240,12 @@ func (s *Service) UserCreated(ctx context.Context, id uuid.UUID) (bool, error) {
 func (s *Service) UpdateUser(ctx context.Context, actor Actor, id uuid.UUID, p UserPatch) (User, error) {
 	var u User
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
+		// Locked before it is read: every column below is written back from this read, so an
+		// update committed meanwhile (an administrator's disable under a user's own save) would
+		// be undone, and MariaDB's snapshot check would fail it instead.
+		if _, err := lockAs(tx, id, KindUserN); err != nil {
+			return err
+		}
 		var err error
 		if u, err = loadUser(tx, id); err != nil {
 			return err

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -847,4 +848,32 @@ func must2s(t *testing.T) func(a, b string, err error) (string, string) {
 		}
 		return a, b
 	}
+}
+
+// A user's own saves racing an administrator's disable never enable the account again (S-01): each
+// update writes back what it read, so it reads under the row's lock.
+func TestUpdateUserConcurrentDisable(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		alice := must[User](t)(s.CreateUser(ctx, carol, RootID, user("alice")))
+		off := false
+		done := make(chan error, 9)
+		go func() {
+			done <- func() error { _, err := s.UpdateUser(ctx, carol, alice.ID, UserPatch{Enabled: &off}); return err }()
+		}()
+		for i := range 8 {
+			go func() {
+				name := fmt.Sprintf("Alice %d", i)
+				_, err := s.UpdateUser(ctx, carol, alice.ID, UserPatch{DisplayName: &name})
+				done <- err
+			}()
+		}
+		for range 9 {
+			if err := <-done; err != nil {
+				t.Errorf("update: %v", err)
+			}
+		}
+		if got := must[User](t)(s.User(ctx, alice.ID)); got.Enabled {
+			t.Error("the disable was undone by a concurrent save")
+		}
+	})
 }
