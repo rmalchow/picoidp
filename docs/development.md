@@ -9,7 +9,7 @@ development/dev up        # start the stack; first start builds the dev image an
 development/dev status    # services, health, and where to reach them
 development/dev logs idp -f
 development/dev db        # a shell on the current development database (sqlite3, psql or mariadb)
-development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it
+development/dev test      # backend/scripts/test.sh on all three databases, exactly as CI runs it; --race: with the race detector
 development/dev check     # backend/scripts/check.sh (gofmt, vet, static build, migration parity, mod tidy)
 development/dev ui-check  # frontend/scripts/check.sh (ng build and ng test of both apps, astro build of the docs), as CI runs it
 development/dev seed      # add the sample directory (below); rerunnable
@@ -292,14 +292,30 @@ file Traefik still routes, on a self-signed certificate. The issued certificate 
 ## Backend tests
 
 `development/dev test` starts `postgres-test` and `mariadb-test` and runs `backend/scripts/test.sh`
-(`go test -race -count=1 ./...`) in the `tools` container; CI runs the same script against
-`postgres:17-alpine` and `mariadb:11` services.
+(`go test -count=1 ./...`) in the `tools` container. CI runs the same script in three parallel jobs,
+one per database: `backend:test:sqlite`, `backend:test:postgres` (a `postgres:17-alpine` service) and
+`backend:test:mysql` (`mariadb:11`), each with `IDP_TEST_DIALECTS` set to its database. Every job
+runs every package; those without a database take seconds.
+
+- **The race detector runs for releases.** `development/dev test --race` (`test.sh --race`) adds
+  `-race`; CI runs that only in a release tag's pipeline (`backend:race`, before the images are
+  named). It is several times slower, mostly because the pure-Go SQLite runs instrumented too, which
+  is why merge requests and main go without it.
 
 - **Every store test on every database.** `dbtest.Each(t, func(t *testing.T, db *gorm.DB) {…})`
   (`backend/internal/db/dbtest`) runs its function as subtests `sqlite`, `postgres` and `mysql`, so a
   failure reads `TestCreateUser/mysql`. Each gets a fresh, migrated database: a file in `t.TempDir()`,
   or `CREATE DATABASE idp_t_<random>` on the server named by `IDP_TEST_POSTGRES_URL` /
   `IDP_TEST_MYSQL_URL` (MariaDB with `utf8mb4_nopad_bin`), dropped when the test ends.
+  `IDP_TEST_DIALECTS` (a comma list, e.g. `sqlite,postgres`) runs only those subtests.
+- **Migrated once per package.** The migrations run once per test binary and database, not per test:
+  a SQLite test gets a copy of a migrated file, a PostgreSQL test `CREATE DATABASE … TEMPLATE
+  idp_tmpl_<unix time>_<random>`. MariaDB has no template databases and migrates each one (about
+  40 ms). With no hook at the end of a test binary, every run drops the templates of earlier runs
+  that are older than an hour.
+- **Cheap password hashing.** The packages that hash call `auth.UseTestHashCost()` from a
+  `hashcost_test.go` (one pass of Argon2id over 64 KiB instead of two over 19 MiB);
+  `auth.TestHasher` keeps the production cost, and `check.sh` refuses any caller outside a test file.
 - **`IDP_TEST_REQUIRE=postgres,mysql`** (set by `dev test` and CI) turns an unset server URL into a
   failure. A plain `go test ./...` in `backend/` without any of these variables runs every test on
   SQLite and skips the rest, which keeps quick local checks quick.

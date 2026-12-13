@@ -1,4 +1,4 @@
-# idp — GitLab CI. Three stages:
+# idp — GitLab CI. Four stages:
 #
 # Pipelines run for merge requests, on main after a merge, and for release tags vX.Y.Z
 # (work happens on branches from main; pushing a branch alone starts nothing).
@@ -16,7 +16,9 @@
 #   :latest                  default branch only
 #   :<tag>                   added by "release" (below)
 #
-#   release  release tags only, and the only job of their pipeline: adds the tag (:v0.1.1) to the
+#   verify   release tags only: backend:race, the test suite under the race detector, which the
+#            check stage leaves out for speed. A race found holds the release.
+#   release  release tags only, after verify: adds the tag (:v0.1.1) to the
 #            images main already built and pushed for that commit (:<short sha>). Nothing is rebuilt,
 #            so a release is exactly the tested build; tag a commit only after its main pipeline
 #            pushed the image. Then "chart" pushes the Helm chart of the tagged commit, version
@@ -42,7 +44,7 @@ default:
   tags: [shared]
   interruptible: true
 
-stages: [check, publish, release]
+stages: [check, publish, verify, release]
 
 # Check and build jobs: every pipeline but a release tag's (which only retags).
 .not-release:
@@ -53,8 +55,8 @@ stages: [check, publish, release]
 
 variables:
   # Module and build caches inside deployment/out/ (gitignored, outside backend/ so gofmt -l .
-  # never walks them). Each job keeps its own build cache (test builds with -race, check
-  # without), so the two never overwrite each other's; Go trims unused entries itself.
+  # never walks them). Tests, race-detector tests and checks keep a build cache each, so they never
+  # overwrite each other's; Go trims unused entries itself.
   GOMODCACHE: $CI_PROJECT_DIR/deployment/out/.gocache/mod
   GOCACHE: $CI_PROJECT_DIR/deployment/out/.gocache/build
   GOTOOLCHAIN: local
@@ -80,17 +82,72 @@ backend:check:
   script:
     - backend/scripts/check.sh
 
-# go test -race on all three databases: SQLite in-process, PostgreSQL and MariaDB as services
-# (each test creates its own database; see backend/internal/db/dbtest). IDP_TEST_REQUIRE turns a
-# missing server into a failure. Parallel tests of all packages need more than the default
-# connection limits; MariaDB is reached as root, because MARIADB_USER may not create databases.
-backend:test:
+# The test suite, one job per database, in parallel: SQLite in-process, PostgreSQL and MariaDB as
+# services. IDP_TEST_DIALECTS narrows the store tests (backend/internal/db/dbtest) to the job's
+# database and IDP_TEST_REQUIRE turns a missing server into a failure. Every job runs every
+# package: those without a database take seconds, and no list of database packages can go stale.
+# Without -race (backend:race runs it for releases). Parallel tests of all packages need more
+# than the default connection limits; MariaDB is reached as root, because MARIADB_USER may not
+# create databases.
+.backend-test:
   extends: [.go, .not-release]
   stage: check
   cache:
     - key: go-mod
       paths: [deployment/out/.gocache/mod]
     - key: go-build-test
+      paths: [deployment/out/.gocache/build]
+  script:
+    - backend/scripts/test.sh -timeout 15m
+
+backend:test:sqlite:
+  extends: .backend-test
+  variables:
+    IDP_TEST_DIALECTS: sqlite
+
+backend:test:postgres:
+  extends: .backend-test
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=500"]
+  variables:
+    POSTGRES_USER: idp
+    POSTGRES_PASSWORD: idp-ci
+    POSTGRES_DB: idp
+    IDP_TEST_POSTGRES_URL: postgres://idp:idp-ci@postgres:5432/idp?sslmode=disable
+    IDP_TEST_DIALECTS: postgres
+    IDP_TEST_REQUIRE: postgres
+
+backend:test:mysql:
+  extends: .backend-test
+  services:
+    - name: mariadb:11
+      alias: mariadb
+      command: ["--innodb-flush-log-at-trx-commit=0", "--skip-log-bin", "--max-connections=500"]
+  variables:
+    MARIADB_ROOT_PASSWORD: idp-ci
+    MARIADB_DATABASE: idp
+    IDP_TEST_MYSQL_URL: mysql://root:idp-ci@mariadb:3306/idp
+    IDP_TEST_DIALECTS: mysql
+    IDP_TEST_REQUIRE: mysql
+
+# Release tags only, before "release" names any image: the whole suite under the race detector,
+# on all three databases (gcc and musl-dev of .go provide the cgo it needs). Slower by several
+# times, because the pure-Go SQLite runs instrumented too; that is why the check stage leaves it out.
+backend:race:
+  extends: .go
+  stage: verify
+  needs: []
+  interruptible: false
+  timeout: 1h
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  cache:
+    - key: go-mod
+      paths: [deployment/out/.gocache/mod]
+      policy: pull
+    - key: go-build-race
       paths: [deployment/out/.gocache/build]
   services:
     - name: postgres:17-alpine
@@ -109,10 +166,7 @@ backend:test:
     IDP_TEST_MYSQL_URL: mysql://root:idp-ci@mariadb:3306/idp
     IDP_TEST_REQUIRE: postgres,mysql
   script:
-    # The runner is slower than a laptop and shared: on a busy day it runs about half as fast, and
-    # the web package alone took over 30 minutes under -race (v0.7.1). 55 minutes per package keeps
-    # a slow day from failing the job and stays under the project's 60-minute job timeout.
-    - backend/scripts/test.sh -timeout 55m
+    - backend/scripts/test.sh --race -timeout 50m
 
 # Build and unit-test every web app (frontend/scripts/check.sh), on the image `dev ui-check` uses.
 frontend:check:
@@ -158,7 +212,7 @@ helm:check:
 images:
   stage: publish
   image: harbor.rand0m.me/public/ci-tools
-  needs: [backend:check, backend:test, frontend:check, openspec:validate, helm:check]
+  needs: [backend:check, backend:test:sqlite, backend:test:postgres, backend:test:mysql, frontend:check, openspec:validate, helm:check]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       variables: { LATEST: "1" }
@@ -188,7 +242,7 @@ images:
 release:
   stage: release
   image: harbor.rand0m.me/public/ci-tools
-  needs: []
+  needs: [backend:race]
   interruptible: false
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
