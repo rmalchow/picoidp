@@ -1544,6 +1544,16 @@
       "added": "2026-12-05"
     },
     {
+      "name": "picogit",
+      "title": "picogit",
+      "origin": "manual",
+      "source": "https://git.rand0m.me/share/picogit",
+      "license": "Apache-2.0",
+      "author": "Ruben Malchow",
+      "attribution": "picogit logo by Ruben Malchow, drawn for PicoIDP under Apache-2.0.",
+      "added": "2026-12-14"
+    },
+    {
       "name": "picotoot",
       "title": "picotoot",
       "origin": "manual",
