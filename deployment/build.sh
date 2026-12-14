@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build (and optionally push) the production image (or, with TARGET=rp, the demo RP
-# image). One build definition: CI (.gitlab-ci.yml, job "images") calls this script,
+# image). One build definition: CI (.forgejo/workflows/ci.yml, job "images") calls this script,
 # and so do you.
 #
 #   deployment/build.sh                 # build, tag :<TAG> + :latest

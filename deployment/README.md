@@ -85,7 +85,7 @@ pushes it (job `chart`).
 
 ## Build
 
-Production runs images that CI built from a pushed commit (`.gitlab-ci.yml`, job `images`); building
+Production runs images that CI built from a pushed commit (`.forgejo/workflows/ci.yml`, job `images`); building
 by hand is for trying an image locally.
 
 ```sh
