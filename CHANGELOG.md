@@ -6,6 +6,13 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-14
+
+### Added
+
+- **Logos for picotoot and picogit in the application logo catalogue**, so a client can pick them
+  as its logo in the admin app. Both marks are Apache-2.0, by the author.
+
 ## [0.8.1] - 2026-12-13
 
 ### Fixed
