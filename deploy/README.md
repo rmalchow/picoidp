@@ -6,7 +6,7 @@ documentation (`/docs/` on the base host, public) embedded. `build.sh` builds it
 below run it.
 
 ```
-deployment/
+deploy/
   Dockerfile, Dockerfile.dockerignore, build.sh   the image (see Build)
   compose/sqlite/      compose.yml + .env.example: the image alone, SQLite in a named volume
   compose/postgres/    compose.yml + .env.example: the image and PostgreSQL 17
@@ -89,10 +89,10 @@ Production runs images that CI built from a pushed commit (`.forgejo/workflows/c
 by hand is for trying an image locally.
 
 ```sh
-deployment/build.sh                 # tagged :<TAG> and :latest
-DRY_RUN=1 deployment/build.sh       # print the tag and the image refs, build nothing
-PUSH=1 deployment/build.sh          # push to $REGISTRY: refused on a dirty working tree
-PLATFORMS=linux/amd64,linux/arm64 PUSH=1 deployment/build.sh   # one multi-arch image, as CI builds it
+deploy/build.sh                 # tagged :<TAG> and :latest
+DRY_RUN=1 deploy/build.sh       # print the tag and the image refs, build nothing
+PUSH=1 deploy/build.sh          # push to $REGISTRY: refused on a dirty working tree
+PLATFORMS=linux/amd64,linux/arm64 PUSH=1 deploy/build.sh   # one multi-arch image, as CI builds it
 ```
 
 Knobs: `REGISTRY` (default `harbor.rand0m.me/public`), `TAG` (default `CI_COMMIT_SHORT_SHA` in CI,
@@ -459,7 +459,7 @@ is `accent:` followed by a comment; write `accent: "#0b5cad"`, and in a compose 
 
 ## Demo relying party image (not for production)
 
-`harbor.rand0m.me/public/picoidp-rp:<tag>` and `:latest`, built by `TARGET=rp deployment/build.sh`
+`harbor.rand0m.me/public/picoidp-rp:<tag>` and `:latest`, built by `TARGET=rp deploy/build.sh`
 (same knobs and tags as above; CI builds and releases it beside picoidp): distroless static, nonroot (65532), entrypoint
 `/rp` (`backend/cmd/rp`), plus the seed as `/seed` (`backend/scripts/seed`). For demo stacks that
 share the idp's SQLite volume; it writes to the idp's database directly.

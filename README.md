@@ -53,10 +53,10 @@ SAML, no federation, no sidecars.
 ## Getting started
 
 [**Quickstart**](docs/quickstart.md): run it with Docker Compose behind your reverse proxy, in
-four steps. Ready-made deployments in [`deployment/`](deployment/README.md): Docker Compose on SQLite,
-PostgreSQL or MariaDB (`deployment/compose/`), and a Helm chart for Kubernetes
+four steps. Ready-made deployments in [`deploy/`](deploy/README.md): Docker Compose on SQLite,
+PostgreSQL or MariaDB (`deploy/compose/`), and a Helm chart for Kubernetes
 (`oci://harbor.rand0m.me/public/charts/picoidp`, SQLite or PostgreSQL). More (a separate admin
-host, preconfigured themes and sign-in policy, backups, upgrades): `deployment/README.md` and
+host, preconfigured themes and sign-in policy, backups, upgrades): `deploy/README.md` and
 `/docs/admin/` on your instance.
 
 ## Development

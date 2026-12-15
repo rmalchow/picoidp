@@ -34,6 +34,11 @@ import (
 var version = "dev"
 
 func main() {
+	// `idp version` prints the build's version and exits: the image self-test runs it (CI, image job).
+	if len(os.Args) == 2 && os.Args[1] == "version" {
+		fmt.Fprintln(os.Stdout, "picoidp", version)
+		return
+	}
 	// The process runs in UTC (platform "Times in UTC"): every time.Now() is UTC, log timestamps
 	// and bound query parameters included, whatever TZ says. Here, not in run(), which tests call.
 	time.Local = time.UTC

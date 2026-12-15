@@ -50,7 +50,7 @@ Then:
    `/.well-known/openid-configuration`.
 
 The same setup, ready to copy with a `.env.example`, is
-[`deployment/compose/sqlite`](../deployment/compose/sqlite/compose.yml); `deployment/compose/postgres`
-and `deployment/compose/mariadb` add a database beside it, and `deployment/helm/picoidp` is the Helm
+[`deploy/compose/sqlite`](../deploy/compose/sqlite/compose.yml); `deploy/compose/postgres`
+and `deploy/compose/mariadb` add a database beside it, and `deploy/helm/picoidp` is the Helm
 chart for Kubernetes. More: a separate admin host, preconfigured themes and sign-in policy, backups,
-upgrades: [`deployment/README.md`](../deployment/README.md) and `/docs/admin/` on your instance.
+upgrades: [`deploy/README.md`](../deploy/README.md) and `/docs/admin/` on your instance.

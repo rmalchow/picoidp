@@ -6,6 +6,15 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The build follows picotoot's shape.** The production image's folder is `deploy/` (was `deployment/`):
+  `deploy/Dockerfile`, `deploy/build.sh`, `deploy/compose/`, `deploy/helm/picoidp`. The version is the root
+  `VERSION` file; a main image is stamped `<VERSION>+<8-char sha>` and `idp version` prints it. Main pushes the
+  images straight to `harbor.rand0m.me/public` only after every check passed. A `vX.Y.Z` tag reruns the checks
+  on the tagged commit, requires `VERSION` to say `X.Y.Z`, and retags the checked `:<sha>` as `:X.Y.Z` and
+  `:latest` without rebuilding; the Helm chart is published as before.
+
 ## [0.8.2] - 2026-12-14
 
 ### Added

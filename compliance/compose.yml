@@ -50,7 +50,7 @@ services:
   idp:
     build:
       context: out/src
-      dockerfile: deployment/Dockerfile
+      dockerfile: deploy/Dockerfile
       args:
         VERSION: compliance
     image: idp-compliance/picoidp:local

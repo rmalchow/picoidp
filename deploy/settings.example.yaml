@@ -11,7 +11,7 @@
 # Each key of default: can also be set by a variable IDP_SETTING_<KEY>, its value read as YAML just
 # as here (IDP_SETTING_SECOND_FACTOR_METHODS=[totp, passkey], IDP_SETTING_ACCENT='"#0b5cad"'); a
 # variable wins over this file.
-# See deployment/README.md.
+# See deploy/README.md.
 
 default:
   # The sign-in pages' theme: texts, accent (any #rrggbb; text colours on it are derived), images.

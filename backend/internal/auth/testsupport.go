@@ -17,7 +17,7 @@ import (
 // sign-in flow (enrol.go), and no endpoint calls these. They store a factor as the flow's
 // enrolment stores it, recovery codes for a first second factor included, but outside a flow and
 // without ending any session, so that a test can give a signed-in user a factor in one line. The
-// release build (-tags release: deployment/Dockerfile, backend/scripts/check.sh) leaves them out.
+// release build (-tags release: deploy/Dockerfile, backend/scripts/check.sh) leaves them out.
 
 // AddTOTPForTest stores a new TOTP secret for u, its current step counted as used, and returns
 // the secret in base32 and the recovery codes issued with a first second factor.

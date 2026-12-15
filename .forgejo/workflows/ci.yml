@@ -2,11 +2,12 @@
 #
 #   pull requests and main   check: backend/scripts/check.sh, the test suite once per database (SQLite, PostgreSQL,
 #                            MariaDB), frontend/scripts/check.sh, openspec validate, helm lint/template
-#   main                     images: deployment/build.sh for picoidp and picoidp-rp (TARGET=rp), linux/amd64 +
-#                            linux/arm64, pushed to git.rand0m.me/share/<image>:<8-char sha> and :latest.
-#                            Pull requests build the images too (a broken Dockerfile fails the PR) but push nothing.
-#   tags vX.Y.Z              verify: the suite under the race detector on all three databases.
-#                            then release: copy :<sha> to harbor.rand0m.me/public/<image>:<tag>, then the chart.
+#   main                     images: deploy/build.sh for picoidp and picoidp-rp (TARGET=rp), linux/amd64 + linux/arm64,
+#                            pushed to harbor.rand0m.me/public/<image>:<8-char sha>, after every check (needs).
+#                            Pull requests build them too (a broken Dockerfile fails the PR) but push nothing.
+#   tags vX.Y.Z              the checks and the race suite run again on the tagged commit, then release: the VERSION
+#                            file must say X.Y.Z, :<sha> must report X.Y.Z+<sha>, retag :X.Y.Z and :latest (no
+#                            rebuild), then the Helm chart.
 #
 # Databases for the tests are started per job with `docker run` on the runner's job network (jobs get the host
 # docker socket), not as `services:`: they need server flags (max_connections=500, durability off) that services
@@ -27,7 +28,6 @@ env:
 
 jobs:
   backend-check:
-    if: github.ref_type != 'tag'
     runs-on: docker
     container: { image: "git.rand0m.me/share/ci-go:latest" }
     steps:
@@ -42,7 +42,6 @@ jobs:
       - run: backend/scripts/check.sh
 
   backend-test:
-    if: github.ref_type != 'tag'
     runs-on: docker
     container: { image: "git.rand0m.me/share/ci-go:latest" }
     strategy:
@@ -85,7 +84,6 @@ jobs:
         run: docker rm -f "ci-${{ github.run_id }}-${{ matrix.db }}" >/dev/null || true
 
   frontend-check:
-    if: github.ref_type != 'tag'
     runs-on: docker
     container: { image: "node:24-bookworm-slim" }
     env:
@@ -100,7 +98,6 @@ jobs:
       - run: frontend/scripts/check.sh
 
   openspec:
-    if: github.ref_type != 'tag'
     runs-on: docker
     container: { image: "node:24-bookworm-slim" }
     steps:
@@ -108,44 +105,16 @@ jobs:
       - run: npx -y @fission-ai/openspec@1.5.0 validate --all --strict
 
   helm:
-    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest   # ci-build: has helm
     steps:
       - uses: actions/checkout@v4
       - run: |
           set -eu
-          for f in deployment/helm/picoidp/examples/values-*.yaml; do
+          for f in deploy/helm/picoidp/examples/values-*.yaml; do
             echo "== $f"
-            helm lint --strict deployment/helm/picoidp -f "$f"
-            helm template picoidp deployment/helm/picoidp -f "$f" --api-versions postgresql.cnpg.io/v1 >/dev/null
+            helm lint --strict deploy/helm/picoidp -f "$f"
+            helm template picoidp deploy/helm/picoidp -f "$f" --api-versions postgresql.cnpg.io/v1 >/dev/null
           done
-
-  images:
-    if: github.ref_type != 'tag'
-    needs: [backend-check, backend-test, frontend-check, openspec, helm]
-    runs-on: ubuntu-latest   # ci-build: docker + buildx; the host daemon builds
-    steps:
-      - uses: actions/checkout@v4
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # build.sh reads git status
-      - name: Register QEMU (linux/arm64 under emulation)
-        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
-      - name: Log in to git.rand0m.me
-        if: github.event_name != 'pull_request'
-        env:
-          REGISTRY_USER: ${{ vars.REGISTRY_USER }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-        run: echo "$REGISTRY_TOKEN" | docker login git.rand0m.me -u "$REGISTRY_USER" --password-stdin
-      - name: Build (and push from main)
-        env:
-          REGISTRY: git.rand0m.me/share
-          PLATFORMS: linux/amd64,linux/arm64
-          PUSH: ${{ github.event_name != 'pull_request' && '1' || '0' }}
-          LATEST: ${{ github.event_name != 'pull_request' && '1' || '0' }}
-        run: |
-          set -eu
-          export TAG="${GITHUB_SHA:0:8}" CI_JOB_ID="${{ github.run_id }}"
-          deployment/build.sh
-          TARGET=rp deployment/build.sh
 
   backend-race:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
@@ -181,37 +150,62 @@ jobs:
         if: always()
         run: docker rm -f "ci-${{ github.run_id }}-race-postgres" "ci-${{ github.run_id }}-race-mysql" >/dev/null || true
 
-  # Release (tags vX.Y.Z): copy, without rebuilding, the images main pushed for the tagged commit from
-  # git.rand0m.me/share/<image>:<8-char sha> to harbor.rand0m.me/public/<image>:<tag>, :<sha> and :latest.
-  # Tag only commits whose main run pushed images. Harbor login: org secrets HARBOR_USER + HARBOR_PASSWORD.
+  # The images, after picotoot's shape: build on every push to main and every pull request, push from main
+  # only. Main's images wait for every check (needs), so an untested image never reaches Harbor.
+  images:
+    if: github.ref_type != 'tag'
+    needs: [backend-check, backend-test, frontend-check, openspec, helm]
+    runs-on: ubuntu-latest   # ci-build: docker + buildx; the host daemon builds
+    steps:
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # build.sh reads git status
+      - name: Register QEMU (linux/arm64 under emulation)
+        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - name: Log in to Harbor
+        if: github.event_name != 'pull_request'
+        env:
+          HARBOR_USER: ${{ secrets.HARBOR_USER }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: echo "$HARBOR_PASSWORD" | docker login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin
+      - name: Build (and push from main)
+        env:
+          REGISTRY: harbor.rand0m.me/public
+          PLATFORMS: linux/amd64,linux/arm64
+          PUSH: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+          LATEST: '0'
+        run: |
+          set -eu
+          export TAG="${GITHUB_SHA:0:8}" CI_JOB_ID="${{ github.run_id }}"
+          deploy/build.sh
+          TARGET=rp deploy/build.sh
+
+  # Release (tags vX.Y.Z): the checks run again on the tagged commit (needs), the VERSION file must say X.Y.Z,
+  # and :<sha> must exist and report X.Y.Z+<sha>. Then :<sha> is retagged as :X.Y.Z and :latest, no rebuild.
   release:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [backend-race]
+    needs: [backend-check, backend-test, frontend-check, openspec, helm, backend-race]
     runs-on: ubuntu-latest   # ci-build: docker + buildx + helm
     steps:
       - uses: actions/checkout@v4
-      - name: Log in to git.rand0m.me and harbor.rand0m.me
+      - name: Log in to Harbor
         env:
-          REGISTRY_USER: ${{ vars.REGISTRY_USER }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           HARBOR_USER: ${{ secrets.HARBOR_USER }}
           HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: echo "$HARBOR_PASSWORD" | docker login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin
+      - name: Check and retag
         run: |
           set -eu
-          echo "$REGISTRY_TOKEN" | docker login git.rand0m.me -u "$REGISTRY_USER" --password-stdin
-          echo "$HARBOR_PASSWORD" | docker login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin
-      - name: Copy the images to Harbor
-        run: |
-          set -eu
-          sha=${GITHUB_SHA:0:8}; tag=${{ github.ref_name }}
+          sha=${GITHUB_SHA:0:8}; tag=${{ github.ref_name }}; ver=${tag#v}
+          [ "$(tr -d '[:space:]' < VERSION)" = "$ver" ] || { echo "VERSION file is not $ver: the tag must match it"; exit 1; }
           for name in picoidp picoidp-rp; do
-            docker buildx imagetools inspect "git.rand0m.me/share/$name:$sha" >/dev/null || {
-              echo "no git.rand0m.me/share/$name:$sha - tag a commit whose main run pushed its images"; exit 1; }
+            docker buildx imagetools inspect "harbor.rand0m.me/public/$name:$sha" >/dev/null || {
+              echo "no harbor.rand0m.me/public/$name:$sha - tag a commit whose main run pushed its images"; exit 1; }
           done
+          got=$(docker run --rm --pull always "harbor.rand0m.me/public/picoidp:$sha" version)
+          [ "$got" = "picoidp $ver+$sha" ] || { echo "version: got '$got', want 'picoidp $ver+$sha'"; exit 1; }
           for name in picoidp picoidp-rp; do
-            dst=harbor.rand0m.me/public/$name
-            docker buildx imagetools create -t "$dst:$tag" -t "$dst:$sha" -t "$dst:latest" "git.rand0m.me/share/$name:$sha"
-            echo "$dst:{$tag,$sha,latest} <- git.rand0m.me/share/$name:$sha"
+            docker buildx imagetools create -t "harbor.rand0m.me/public/$name:$ver" -t "harbor.rand0m.me/public/$name:latest" \
+              "harbor.rand0m.me/public/$name:$sha"
           done
       - name: Helm chart to oci://harbor.rand0m.me/public/charts
         env:
@@ -221,5 +215,5 @@ jobs:
           set -eu
           echo "$HARBOR_PASSWORD" | helm registry login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin
           v=${{ github.ref_name }}
-          helm package deployment/helm/picoidp --version "${v#v}" --app-version "$v" -d deployment/out
-          helm push "deployment/out/picoidp-${v#v}.tgz" oci://harbor.rand0m.me/public/charts
+          helm package deploy/helm/picoidp --version "${v#v}" --app-version "$v" -d deploy/out
+          helm push "deploy/out/picoidp-${v#v}.tgz" oci://harbor.rand0m.me/public/charts

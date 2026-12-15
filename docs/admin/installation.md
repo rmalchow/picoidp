@@ -42,7 +42,7 @@ harbor.rand0m.me/public/picoidp:<tag>
 - The image contains no shell and **no `sqlite3`**; backups are taken from
   outside the container (see [Operations](/docs/admin/operations/#backups)).
 
-To build an image yourself from a checkout: `deployment/build.sh` (`DRY_RUN=1` prints what it would
+To build an image yourself from a checkout: `deploy/build.sh` (`DRY_RUN=1` prints what it would
 build, `PUSH=1` pushes to `$REGISTRY`, default `harbor.rand0m.me/public`).
 
 ## Generate the secrets
@@ -65,9 +65,9 @@ openssl rand -base64 32   # IDP_KEY_ENCRYPTION_KEY (exactly 32 bytes)
 The repository ships three ready-made Compose deployments, each a `compose.yml` with a
 `.env.example` beside it:
 
-- `deployment/compose/sqlite`: the smallest real deployment, SQLite in a named volume;
-- `deployment/compose/postgres`: the idp and PostgreSQL 17, started once the database reports healthy;
-- `deployment/compose/mariadb`: the idp and MariaDB 11, the database created with the collation the
+- `deploy/compose/sqlite`: the smallest real deployment, SQLite in a named volume;
+- `deploy/compose/postgres`: the idp and PostgreSQL 17, started once the database reports healthy;
+- `deploy/compose/mariadb`: the idp and MariaDB 11, the database created with the collation the
   schema needs.
 
 Copy one directory, `cp .env.example .env` and fill it in: the shipped files take the URL, the
@@ -288,7 +288,7 @@ helm show values oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z>
 ```
 
 Its version is the release without the `v` (`0.8.1` for `v0.8.1`), and it runs that release's
-image unless `image.tag` says otherwise. The repository's `deployment/helm/picoidp/examples/` holds
+image unless `image.tag` says otherwise. The repository's `deploy/helm/picoidp/examples/` holds
 a values file per database mode.
 
 1. Put the secrets in a Secret whose keys are the variables, and name it in

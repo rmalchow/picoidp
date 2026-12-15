@@ -35,7 +35,7 @@ services:
       # gateway with the port bound to loopback).
       IDP_TRUSTED_PROXIES: 172.16.0.0/12
       # Optional variables, metrics (never publish that port) and the settings file: as in
-      # ../sqlite/compose.yml and deployment/README.md.
+      # ../sqlite/compose.yml and deploy/README.md.
       # IDP_METRICS_ADDR: ":9090"
       # IDP_SETTINGS_FILE: /config/settings.yaml
     # volumes:

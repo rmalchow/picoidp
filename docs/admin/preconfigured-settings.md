@@ -41,7 +41,7 @@ side by side show what was added or released.
 
 ## The file
 
-Start from `deployment/settings.example.yaml`. Every key is optional.
+Start from `deploy/settings.example.yaml`. Every key is optional.
 
 ```yaml
 default:

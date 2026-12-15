@@ -111,7 +111,7 @@ software authenticator in `backend/internal/auth/authtest`. `IDP_PASSKEY_LEVEL` 
 `IDP_SETTING_REQUIRE_*` / `IDP_SETTING_PASSKEY_KEY*` variables and `IDP_SETTING_SIGN_IN` are gone:
 remove them from an old `development/.env` (a removed `IDP_SETTING_*` with a value stops the start,
 and so do `IDP_SETTING_SECOND_FACTORS` and `IDP_SETTING_PASSKEY_SIGN_IN`). Their replacements:
-`deployment/README.md`.
+`deploy/README.md`.
 
 The idp trusts `X-Forwarded-For` from the private ranges (`IDP_TRUSTED_PROXIES`), so the sign-in
 throttle and the session list in the profile app see the browser's address behind Traefik. Once signed
@@ -208,13 +208,13 @@ writing anything.
 
 ## Preconfigured settings
 
-Theme, sign-in and sign-up settings can be fixed by configuration (deployment/README.md,
+Theme, sign-in and sign-up settings can be fixed by configuration (deploy/README.md,
 "Preconfigured settings"). The idp service passes two variables from `development/.env`, both empty
 by default (nothing configured): `IDP_SETTINGS_FILE`, `IDP_SETTING_SECOND_FACTOR_METHODS` and
 `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR`. To try them, set them in `.env`:
 
 ```sh
-IDP_SETTINGS_FILE=/app/deployment/settings.example.yaml   # the repository is mounted at /app
+IDP_SETTINGS_FILE=/app/deploy/settings.example.yaml   # the repository is mounted at /app
 IDP_SETTING_SECOND_FACTOR_METHODS=[passkey]   # YAML, as in the settings file
 ```
 
@@ -371,7 +371,7 @@ include path; it is source, not a library.
   `backend/internal/spa/dist/<app>/` (git-ignored except `dist/.gitkeep`), which `backend/internal/spa`
   embeds with `//go:embed all:dist`. One admin build serves both layouts. A binary built without them
   still compiles and answers `/profile/` and `/admin/` with 503, so the Go checks and tests never need
-  Node. The release image builds the app in its own Node stage (`deployment/Dockerfile`). Air ignores
+  Node. The release image builds the app in its own Node stage (`deploy/Dockerfile`). Air ignores
   `internal/spa/dist`, so a local `ng build` does not restart the dev binary; it does not reload the
   embedded build either (restart the idp service to serve a new local build on port 8380).
 - **Fonts.** The apps bundle no font: they link the idp's `/static/fonts/fonts.css`, as the sign-in

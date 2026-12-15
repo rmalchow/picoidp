@@ -1,4 +1,4 @@
-# PicoIDP. Every value is documented here; deployment/README.md explains the choices.
+# PicoIDP. Every value is documented here; deploy/README.md explains the choices.
 
 image:
   repository: harbor.rand0m.me/public/picoidp
@@ -7,7 +7,7 @@ image:
 imagePullSecrets: []
 
 # More than one replica only with database.type postgres (refused on SQLite). Throttles and mail
-# caps are per replica; see deployment/README.md.
+# caps are per replica; see deploy/README.md.
 replicaCount: 1
 
 # IDP_BASE_URL, required: the issuer, scheme and host only (https://idp.example.com).
@@ -52,7 +52,7 @@ database:
         size: 1Gi
         storageClass: ""
 
-# The settings file (IDP_SETTINGS_FILE), as YAML: see deployment/settings.example.yaml. Empty: none.
+# The settings file (IDP_SETTINGS_FILE), as YAML: see deploy/settings.example.yaml. Empty: none.
 settings: {}
 
 service:

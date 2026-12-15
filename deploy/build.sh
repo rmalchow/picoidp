@@ -3,9 +3,9 @@
 # image). One build definition: CI (.forgejo/workflows/ci.yml, job "images") calls this script,
 # and so do you.
 #
-#   deployment/build.sh                 # build, tag :<TAG> + :latest
-#   PUSH=1 deployment/build.sh          # build + push (refused on a dirty tree)
-#   DRY_RUN=1 deployment/build.sh       # print the tag and image refs, build nothing
+#   deploy/build.sh                 # build, tag :<TAG> + :latest
+#   PUSH=1 deploy/build.sh          # build + push (refused on a dirty tree)
+#   DRY_RUN=1 deploy/build.sh       # print the tag and image refs, build nothing
 #
 # Knobs (env):
 #   REGISTRY    image namespace       (default harbor.rand0m.me/public)
@@ -27,7 +27,7 @@
 #               driver) and is pushed as one manifest list with PUSH=1, or only built otherwise
 #               (a multi-platform image cannot be loaded into the local docker).
 #
-# The compiling happens in deployment/Dockerfile's build stage, on the build machine for every
+# The compiling happens in deploy/Dockerfile's build stage, on the build machine for every
 # target platform (Go cross-compiles; the final stages run nothing), so the only tools needed
 # here are git (for the clean-tree check) and docker with BuildKit and buildx; no emulation.
 set -eu
@@ -78,6 +78,11 @@ if [ "$PUSH" = 1 ] && [ -n "$dirty" ]; then
 fi
 
 # Every tag the image gets: TAG first, then latest, then EXTRA_TAGS.
+# The version stamped into the binary: the VERSION file in the repository root, plus the tag
+# (picotoot's shape: <VERSION>+<sha8> on main; a dirty local build carries its suffix too).
+base=$(tr -d '[:space:]' < VERSION)
+version="$base+$TAG"
+
 all_tags=$TAG
 if [ "$LATEST" = 1 ]; then all_tags="$all_tags latest"; fi
 for t in $EXTRA_TAGS; do all_tags="$all_tags $t"; done
@@ -101,14 +106,14 @@ case $PLATFORMS in
 	trap 'docker buildx rm "$builder" >/dev/null 2>&1 || true' EXIT
 	if [ "$PUSH" = 1 ]; then output=--push; else output=; fi
 	# shellcheck disable=SC2086 # tags and output are intentional word lists
-	docker buildx build --builder "$builder" --pull --platform "$PLATFORMS" -f deployment/Dockerfile \
-		--target "$TARGET" --build-arg VERSION="$TAG" $tags $output .
+	docker buildx build --builder "$builder" --pull --platform "$PLATFORMS" -f deploy/Dockerfile \
+		--target "$TARGET" --build-arg VERSION="$version" $tags $output .
 	;;
 *)
 	echo "==> $img:$TAG${PLATFORMS:+ ($PLATFORMS)}"
 	# shellcheck disable=SC2086 # tags is an intentional word list
-	DOCKER_BUILDKIT=1 docker build --pull ${PLATFORMS:+--platform "$PLATFORMS"} -f deployment/Dockerfile \
-		--target "$TARGET" --build-arg VERSION="$TAG" $tags .
+	DOCKER_BUILDKIT=1 docker build --pull ${PLATFORMS:+--platform "$PLATFORMS"} -f deploy/Dockerfile \
+		--target "$TARGET" --build-arg VERSION="$version" $tags .
 	if [ "$PUSH" = 1 ]; then
 		for tag in $all_tags; do docker push "$img:$tag"; done
 	fi

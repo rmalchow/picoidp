@@ -15,7 +15,7 @@ backend/            Go module: cmd/idp (the one binary), internal/, migrations/<
 frontend/           Angular workspace, two apps (profile, admin) and a shared kit; built into backend/internal/spa/dist, embedded
 i18n/               every text the code shows, per language (README.md); frontend/scripts/i18n.mjs generates the files the code reads
 development/        local stack: `development/dev` is the entry point
-deployment/         production Dockerfile, compose/{sqlite,postgres,mariadb}, helm/picoidp (chart)
+deploy/             production Dockerfile, compose/{sqlite,postgres,mariadb}, helm/picoidp (chart)
 docs/               development.md (local stack), proposals/ (shaping)
 openspec/           specs and changes
 ```

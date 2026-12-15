@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 #
 # The production image: one static binary with the web apps and the documentation embedded, on
-# distroless (no shell, no package manager). deployment/build.sh builds it; CI calls that script.
+# distroless (no shell, no package manager). deploy/build.sh builds it; CI calls that script.
 #
-#   docker build -f deployment/Dockerfile --build-arg VERSION=dev -t idp .
+#   docker build -f deploy/Dockerfile --build-arg VERSION=dev -t idp .
 #
 # Build context: the repository root, narrowed to backend/, frontend/ and docs/site, docs/users,
 # docs/admin (without node_modules, caches and any local build) by Dockerfile.dockerignore next to
@@ -55,7 +55,7 @@ RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.
 # The run-time directories, created here because distroless has no mkdir.
 RUN mkdir -p /out/data /out/config
 
-# The demo relying party image (target rp, TARGET=rp deployment/build.sh): backend/cmd/rp as the
+# The demo relying party image (target rp, TARGET=rp deploy/build.sh): backend/cmd/rp as the
 # entrypoint and backend/scripts/seed as /seed, for demo stacks that share the idp's SQLite volume.
 # Never part of the release image; needs neither the web apps nor the documentation.
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS rpbuild

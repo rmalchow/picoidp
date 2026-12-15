@@ -19,10 +19,10 @@ backend/internal/docs/dist/*
 !backend/internal/docs/dist/.gitkeep
 
 # production build output and secrets (committed as *.example)
-deployment/out/
-deployment/.env
-deployment/compose/*/.env
-deployment/*.secret.env
+deploy/out/
+deploy/.env
+deploy/compose/*/.env
+deploy/*.secret.env
 
 # the conformance suite runs: secrets, exported source and results (compliance/run.sh)
 compliance/out/

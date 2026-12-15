@@ -309,7 +309,7 @@ kubectl create secret generic picoidp-secrets \
 ```
 
 ```yaml
-# values.yaml (as deployment/helm/picoidp/examples/values-postgres-cnpg.yaml)
+# values.yaml (as deploy/helm/picoidp/examples/values-postgres-cnpg.yaml)
 baseURL: https://idp.example.com
 replicaCount: 2
 env:
