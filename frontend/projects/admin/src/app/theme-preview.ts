@@ -95,7 +95,7 @@ export interface PreviewBand {
         [style.--accent-on]="shades()?.on" [style.--accent-text]="shades()?.text" [style.--accent-text-dark]="shades()?.textDark">
         <div class="tab"><span class="dot" aria-hidden="true"></span><span class="title">{{ title() }}</span></div>
         <div [class]="pageClass()" [style.background-image]="bg()">
-          <div class="top">
+          <div [class]="'top bar-' + theme().topbar" [attr.data-plate]="theme().logo_plate">
             @if (theme().logo; as l) {
               <span class="logo-box"><img class="logo" [src]="l.url" [alt]="theme().wordmark" /></span>
             } @else if (theme().wordmarkText) {
@@ -159,6 +159,12 @@ export interface PreviewBand {
     .top { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; gap: 0.4rem; height: 2.75rem; padding: 0 0.9rem; flex: none; background: var(--p-surface); border-bottom: 1px solid var(--p-border);
       position: relative; z-index: 1; box-shadow: 0 1px 2px rgb(22 26 32 / 0.05), 0 2px 10px rgb(22 26 32 / 0.06); }
     .frame.dark .top { box-shadow: none; }
+    /* The top bar's style and logo plate (topbar-style design.md Decisions 2, 3), as idp.css draws them. */
+    .top.bar-dark { background: #161a20; border-bottom-color: #161a20; box-shadow: none; --p-text: #e6e9ee; --p-link: #7ab4ff; }
+    .top.bar-accent { background: var(--accent, #0b5cad); border-bottom-color: var(--accent, #0b5cad); box-shadow: none; --p-text: var(--accent-on, #fff); --p-link: #161a20; }
+    .top.bar-follow.dark { --p-link: #7ab4ff; }
+    .top[data-plate='light'].bar-dark .logo, .top[data-plate='light'].bar-accent .logo,
+    .frame.dark .top[data-plate='light'].bar-follow .logo { padding: 0.1rem 0.3rem; border-radius: 4px; background: #f6f7f9; }
     .logo { display: block; max-height: 1.7rem; max-width: 8.5rem; }
     /* The name's baseline as on the sign-in page (builtin-lockup): the logo centred on the capitals. */
     .logo-box { display: block; flex: none; height: 0.65rem; }

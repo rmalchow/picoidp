@@ -44,10 +44,15 @@ export class BrandMark {}
 })
 export class BrandLockup {}
 
-/** The default theme's brand, as GET /api/me and GET /api/session carry it: its wordmark ("" unset) and logo URL. */
+/**
+ * The default theme's brand, as GET /api/me and GET /api/session carry it: its wordmark ("" unset), logo URL, and
+ * the top bar's style (follow, dark or accent) and logo plate (none or light).
+ */
 export interface ThemeBrand {
   wordmark: string;
   logo_url: string | null;
+  topbar: 'follow' | 'dark' | 'accent';
+  logo_plate: 'none' | 'light';
 }
 
 /**
@@ -55,7 +60,8 @@ export interface ThemeBrand {
  * draws it (one-top-bar): always a logo, the theme's (its text alternative the wordmark, else "PicoIDP")
  * or else the built-in mark with the theme's wordmark beside it (hidden below 40rem), or, with no wordmark set,
  * the built-in lockup (card and name in one).
- * In dark mode an uploaded logo sits on a light plate (--logo-plate).
+ * An uploaded logo sits on a light plate where the top bar's style and the logo plate call for one (the bar's
+ * classes and the rules in styles/_base.scss, topbar-style design.md Decision 3).
  */
 @Component({
   selector: 'idp-brand',
@@ -82,7 +88,7 @@ export interface ThemeBrand {
     .logo img { position: relative; top: 50%; transform: translateY(-50%); }
     img {
       display: block; flex: none; max-height: var(--topbar-logo-max-height); max-width: var(--topbar-logo-max-width);
-      padding: var(--logo-plate-padding); border-radius: var(--radius-m); background: var(--logo-plate);
+      border-radius: var(--radius-m);
     }
     .wordmark {
       min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

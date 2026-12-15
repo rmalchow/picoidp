@@ -3,7 +3,7 @@ import { BUILT_IN, applied } from './login-theme';
 import type { LoginTheme } from './admin-api';
 import { type PreviewBand, ThemePreview } from './theme-preview';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', topbar: '', logo_plate: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 
 function render(theme: ReturnType<typeof applied>, band: PreviewBand | null = null): HTMLElement {

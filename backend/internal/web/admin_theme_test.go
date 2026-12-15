@@ -322,7 +322,7 @@ func TestThemeAdminLocks(t *testing.T) {
 		m := jsonOf(t, resp)
 		def, _ := m["default"].(map[string]any)
 		if resp.StatusCode != 200 || def == nil || def["wordmark"] != "ACME" ||
-			!equalStrings(m["locked"], "message", "accent", "font", "corners", "shadow", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
+			!equalStrings(m["locked"], "message", "accent", "font", "corners", "shadow", "topbar", "logo_plate", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
 			t.Errorf("carol reads crm: %d %v", resp.StatusCode, m)
 		}
 
@@ -361,7 +361,7 @@ func TestThemeAdminLocks(t *testing.T) {
 		if err := gdb.Where("action = ? AND detail LIKE ?", "theme.update", "%overridable%").Take(&ev).Error; err != nil {
 			t.Fatal(err)
 		}
-		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","font","corners","shadow","logo","background"],["wordmark","heading"]]`) {
+		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","font","corners","shadow","topbar","logo_plate","logo","background"],["wordmark","heading"]]`) {
 			t.Errorf("overridable event: %+v", ev)
 		}
 	})

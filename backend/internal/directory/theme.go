@@ -28,6 +28,10 @@ type Theme struct {
 	Font     string `gorm:"column:font"`    // one of Fonts
 	Corners  string `gorm:"column:corners"` // one of CornersValues
 	Shadow   string `gorm:"column:shadow"`  // one of ShadowValues
+	// Topbar is the top bar's style, one of TopbarValues, and LogoPlate whether a logo sits on a light
+	// plate, one of LogoPlateValues (topbar-style design.md Decision 1).
+	Topbar    string `gorm:"column:topbar"`
+	LogoPlate string `gorm:"column:logo_plate"`
 	// BackgroundPreset is the background drawn by the pages' stylesheet, one of BackgroundPresets;
 	// at most one of it and the background image is stored (theme-looks design.md Decision 2).
 	BackgroundPreset string `gorm:"column:background_preset"`
@@ -49,12 +53,13 @@ func (t Theme) IsZero() bool { return t == Theme{} }
 type ThemePatch struct {
 	Wordmark, Heading, Message, Accent, Font *string
 	Corners, Shadow, BackgroundPreset        *string
+	Topbar, LogoPlate                        *string
 	Overridable                              *[]string
 }
 
 // ThemeFields are the theme's field names, in canonical order: the API's field names and the
 // names in the default's lists of fields clients may or may not override.
-var ThemeFields = []string{"wordmark", "heading", "message", "accent", "font", "corners", "shadow", "logo", "background"}
+var ThemeFields = []string{"wordmark", "heading", "message", "accent", "font", "corners", "shadow", "topbar", "logo_plate", "logo", "background"}
 
 // The values of the theme's choices (theme-looks design.md Decisions 3, 4), each list's built-in
 // value named by BuiltinLooks. background_preset is not a name of ThemeFields: it is half of the
@@ -63,12 +68,16 @@ var (
 	BackgroundPresets = []string{"plain", "aurora", "gradient", "dots", "grid", "spectrum", "deep"}
 	CornersValues     = []string{"square", "small", "medium", "large", "round"}
 	ShadowValues      = []string{"none", "soft", "strong"}
+	// TopbarValues: follow the colour scheme (today's look), dark in both, or the accent.
+	TopbarValues    = []string{"follow", "dark", "accent"}
+	LogoPlateValues = []string{"none", "light"}
 	// BuiltinLooks are the values the built-in look draws, by field.
-	BuiltinLooks = map[string]string{"background_preset": "aurora", "corners": "medium", "shadow": "soft"}
+	BuiltinLooks = map[string]string{"background_preset": "aurora", "corners": "medium", "shadow": "soft", "topbar": "follow", "logo_plate": "none"}
 )
 
 // lookValues are the choices' fields with their values.
-var lookValues = map[string][]string{"background_preset": BackgroundPresets, "corners": CornersValues, "shadow": ShadowValues}
+var lookValues = map[string][]string{"background_preset": BackgroundPresets, "corners": CornersValues, "shadow": ShadowValues,
+	"topbar": TopbarValues, "logo_plate": LogoPlateValues}
 
 // LockName is the name of the theme field that locks field: background_preset is locked as the
 // background; every other field by its own name.
@@ -202,7 +211,7 @@ func NormalizeFont(v string) (string, error) {
 }
 
 // NormalizeLook accepts "" or one of the values of the choice field ("background_preset",
-// "corners" or "shadow").
+// "corners", "shadow", "topbar" or "logo_plate").
 func NormalizeLook(field, v string) (string, error) {
 	v = strings.TrimSpace(v)
 	vals, ok := lookValues[field]
@@ -281,6 +290,7 @@ func (p ThemePatch) normalize() (ThemePatch, error) {
 		out   **string
 	}{
 		{"corners", p.Corners, &out.Corners}, {"shadow", p.Shadow, &out.Shadow}, {"background_preset", p.BackgroundPreset, &out.BackgroundPreset},
+		{"topbar", p.Topbar, &out.Topbar}, {"logo_plate", p.LogoPlate, &out.LogoPlate},
 	} {
 		if f.in == nil {
 			continue

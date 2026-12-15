@@ -5,9 +5,9 @@ TBD - created by archiving change login-theming. Update Purpose after archive.
 ## Requirements
 ### Requirement: Themes
 The idp SHALL keep at most one default theme and at most one theme per client. A theme SHALL have a
-wordmark, a heading, a message, an accent colour, a font, corners, a shadow, a logo and a background, each
-of which MAY be empty; an empty field SHALL be inherited. The background SHALL be either a background
-image or a background preset, never both: storing a preset SHALL remove the theme's background image, and
+wordmark, a heading, a message, an accent colour, a font, corners, a shadow, a top bar style, a logo plate, a logo
+and a background, each of which MAY be empty; an empty field SHALL be inherited. The background SHALL be either a
+background image or a background preset, never both: storing a preset SHALL remove the theme's background image, and
 storing a background image SHALL remove its preset, in the same write.
 
 A text SHALL be plain text, with line breaks normalised to `\n` and surrounding white space removed: the
@@ -16,8 +16,8 @@ characters. No text SHALL contain a control character other than a line break in
 Unicode format character, bidirectional overrides and isolates included. The accent SHALL be `#` followed
 by six hexadecimal digits, stored in lower case. The font SHALL be `roboto-condensed` or `noto-sans`; the
 background preset `plain`, `aurora`, `gradient`, `dots`, `grid`, `spectrum` or `deep`; the corners `square`, `small`, `medium`,
-`large` or `round`; the shadow `none`, `soft` or `strong`. A value outside these rules SHALL be refused
-naming the field.
+`large` or `round`; the shadow `none`, `soft` or `strong`; the top bar style `follow`, `dark` or `accent`; the logo
+plate `none` or `light`. A value outside these rules SHALL be refused naming the field.
 
 The default theme SHALL also hold the set of its fields that clients may override, every field unless set
 otherwise; a field outside that set is locked. The background SHALL be one field of that set, covering its
@@ -96,6 +96,18 @@ removed.
 #### Scenario: Preset under a locked background
 - **WHEN** the default does not let clients override the background and crm's background preset is set to `grid`
 - **THEN** it is refused as locked, naming `background_preset`
+
+#### Scenario: Top bar and plate chosen
+- **WHEN** crm's top bar style is set to `accent` and its logo plate to `light`
+- **THEN** crm's theme has those two values
+
+#### Scenario: Unknown top bar style
+- **WHEN** crm's top bar style is set to `pink`
+- **THEN** it is refused naming `topbar`, and the theme is unchanged
+
+#### Scenario: Top bar locked
+- **WHEN** the default does not let clients override the top bar style and crm's is set to `dark`
+- **THEN** it is refused as locked, naming `topbar`
 
 ### Requirement: Accent contrast
 Every accent of the form `#rrggbb` SHALL be accepted. Text on an accent fill SHALL be white where white has
@@ -243,7 +255,9 @@ and lockup SHALL be drawn in a shade of the accent. Beside a theme's logo or the
 SHALL show the wordmark as text when a theme sets one, and no text otherwise; on a narrow window that text
 SHALL be hidden, the lockup not. The name in the lockup, the wordmark and any text set beside the logo
 SHALL share one baseline, in every font; a theme's logo beside a wordmark SHALL be centred on the
-wordmark's capitals. In the dark colour scheme a theme's logo SHALL be drawn on a light plate.
+wordmark's capitals. A theme's logo SHALL be drawn on a light plate only where the logo plate is `light` and the
+top bar is dark or accent, or the top bar follows the colour scheme and the scheme is dark; on a light top bar no plate
+SHALL be drawn. The top bar's style is set as the Top bar style requirement states.
 
 The heading SHALL replace the sign-in page's heading, and the message SHALL be shown under it, line breaks
 kept, on the sign-in page except in its account choice. The accent SHALL colour buttons, links and the
@@ -277,8 +291,8 @@ serves itself. With no theme stored, every page SHALL be identical to the page w
 - **THEN** the top bar shows the logo and not the text `ACME`
 
 #### Scenario: Logo in the dark scheme
-- **WHEN** the default theme has a logo and `/login` is shown in the dark colour scheme
-- **THEN** the logo sits on a light plate; the built-in logo, where no theme sets a logo, sits on none
+- **WHEN** the default theme has a logo, its logo plate is `light`, and `/login` is shown in the dark colour scheme
+- **THEN** the logo sits on a light plate; with the logo plate `none` the logo sits on no plate, and the built-in logo, where no theme sets a logo, sits on none
 
 #### Scenario: Built-in logo in the client's accent
 - **WHEN** neither the default theme nor crm's has a logo, crm's theme has the accent `#c2410c`, and crm's sign-in page is served
@@ -479,4 +493,30 @@ name `PicoIDP` SHALL be the same in every language.
 #### Scenario: Built-in name
 - **WHEN** no theme is stored and `/login` is rendered in German
 - **THEN** the top bar's built-in lockup and the page title name `PicoIDP`
+
+### Requirement: Top bar style
+The top bar, on the sign-in pages and in the profile and admin apps, SHALL be drawn in the style its theme sets:
+`follow` (the default) as the colour scheme does, white in the light scheme and dark grey in the dark one; `dark`
+dark in both colour schemes, with light text; `accent` filled with the theme's accent, with white or black text,
+whichever reaches 4.5 : 1 on the accent. The page below the bar SHALL keep the colour scheme it has in every style.
+Menus opened from the bar SHALL keep the page's colours, so that their text is readable on the page. The built-in
+logo on an `accent` bar SHALL draw its tile in near-black, its lines showing the bar behind them. On a `dark` or `accent`
+bar the search field SHALL be a field slightly lighter or darker than the bar and remain readable. A theme's top bar
+style that a page does not know SHALL be drawn as `follow`.
+
+#### Scenario: Accent bar in both schemes
+- **WHEN** the default theme's accent is `#c2410c` and its top bar style is `accent`
+- **THEN** the apps' bar and the sign-in bar are `#c2410c` with white text in both colour schemes, and the page below keeps the scheme the person chose
+
+#### Scenario: Yellow accent
+- **WHEN** the accent is `#ffff00` and the top bar style is `accent`
+- **THEN** the bar's text is black and reads at 4.5 : 1 or better
+
+#### Scenario: Default unchanged
+- **WHEN** a theme sets no top bar style
+- **THEN** the bar is white in the light scheme and dark grey in the dark scheme, as before this change
+
+#### Scenario: Client's bar under the default's lock
+- **WHEN** the default lets clients override the top bar style and crm's theme sets `dark`
+- **THEN** crm's sign-in page shows a dark bar in both schemes, and the default's apps show their own style
 

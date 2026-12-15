@@ -1,7 +1,7 @@
 import type { LoginTheme } from './admin-api';
 import { BUILT_IN, applied, fontStack, isHex, normalAccent } from './login-theme';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', topbar: '', logo_plate: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
 const acmeLogo = { url: '/theme/00000000-0000-0000-0000-000000000000/logo?v=1', content_type: 'image/png' };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 const def: LoginTheme = { ...empty, wordmark: 'ACME', heading: 'Sign in to ACME', message: 'Use your company account.', accent: '#0b5cad', logo: acmeLogo };
@@ -9,7 +9,7 @@ const crm: LoginTheme = { ...empty, heading: 'Sign in to Sales CRM', accent: '#c
 
 describe('login theme', () => {
   it('pins the built-in look of the sign-in pages', () => {
-    expect(BUILT_IN).toEqual({ wordmark: 'PicoIDP', heading: 'Sign in', message: '', accent: '#0b5cad', font: 'roboto-condensed', corners: 'medium', shadow: 'soft', background_preset: 'aurora' });
+    expect(BUILT_IN).toEqual({ wordmark: 'PicoIDP', heading: 'Sign in', message: '', accent: '#0b5cad', font: 'roboto-condensed', corners: 'medium', shadow: 'soft', topbar: 'follow', logo_plate: 'none', background_preset: 'aurora' });
   });
 
   it('merges a client over the default over the built-in look, field by field', () => {
@@ -22,6 +22,8 @@ describe('login theme', () => {
       font: 'roboto-condensed',
       corners: 'medium',
       shadow: 'soft',
+      topbar: 'follow',
+      logo_plate: 'none',
       background_preset: 'aurora',
       logo: crmLogo,
       background: null,
@@ -40,6 +42,8 @@ describe('login theme', () => {
       font: 'roboto-condensed',
       corners: 'medium',
       shadow: 'soft',
+      topbar: 'follow',
+      logo_plate: 'none',
       background_preset: 'aurora',
       logo: acmeLogo,
       background: null,

@@ -35,7 +35,7 @@ type ConfiguredScope struct {
 // line lists them. theme_overridable, the theme's list of fields clients may override, keeps its
 // configuration name here and in Source (theming-follow-default design.md Decision 4); the theme
 // answer reports it under overridable. The sign-in setting's fields are the default's only.
-var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "font", "corners", "shadow", "logo", "background", "background_preset",
+var ConfiguredFields = []string{"wordmark", "heading", "message", "accent", "font", "corners", "shadow", "topbar", "logo_plate", "logo", "background", "background_preset",
 	"passkey_first_factor", "second_factor_required", "second_factor_methods", "second_factor_user_verification",
 	"mail_fallback", "admin_require_second_factor", "admin_second_factor_methods", "admin_require_user_verification",
 	"admin_refuse_passkey_alone", "admin_refuse_mail_fallback", "allow_signup", "require_approval",
@@ -154,6 +154,7 @@ func (sc ConfiguredScope) apply(st *Settings) {
 		{"message", &st.Theme.Message, &c.Theme.Message}, {"accent", &st.Theme.Accent, &c.Theme.Accent},
 		{"font", &st.Theme.Font, &c.Theme.Font},
 		{"corners", &st.Theme.Corners, &c.Theme.Corners}, {"shadow", &st.Theme.Shadow, &c.Theme.Shadow},
+		{"topbar", &st.Theme.Topbar, &c.Theme.Topbar}, {"logo_plate", &st.Theme.LogoPlate, &c.Theme.LogoPlate},
 		{"theme_overridable", &st.Theme.Locked, &c.Theme.Locked}, // stored negatively, as the column
 	} {
 		if sc.has(f.name) {
@@ -215,6 +216,7 @@ func (sc ConfiguredScope) themeConfigured(p *ThemePatch, locked **string) error 
 		{"message", &p.Message, c.Message}, {"accent", &p.Accent, c.Accent},
 		{"font", &p.Font, c.Font},
 		{"corners", &p.Corners, c.Corners}, {"shadow", &p.Shadow, c.Shadow},
+		{"topbar", &p.Topbar, c.Topbar}, {"logo_plate", &p.LogoPlate, c.LogoPlate},
 		{"background_preset", &p.BackgroundPreset, c.BackgroundPreset},
 	} {
 		if *f.v == nil || !sc.has(f.name) {

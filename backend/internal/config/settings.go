@@ -54,7 +54,8 @@ type settingField struct {
 var settingFields = []settingField{
 	{"wordmark", "wordmark", kText}, {"heading", "heading", kText}, {"message", "message", kText},
 	{"accent", "accent", kAccent}, {"font", "font", kFont},
-	{"corners", "corners", kLook}, {"shadow", "shadow", kLook}, {"logo", "logo", kImage}, {"background", "background", kImage},
+	{"corners", "corners", kLook}, {"shadow", "shadow", kLook}, {"topbar", "topbar", kLook}, {"logo_plate", "logo_plate", kLook},
+	{"logo", "logo", kImage}, {"background", "background", kImage},
 	{"background_preset", "background_preset", kLook},
 	{"passkey_first_factor", "passkey_first_factor", kBool}, {"second_factor_required", "second_factor_required", kBool},
 	{"second_factor_methods", "second_factor_methods", kMethods},
@@ -422,6 +423,10 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 			st.Theme.Corners = v
 		case "shadow":
 			st.Theme.Shadow = v
+		case "topbar":
+			st.Theme.Topbar = v
+		case "logo_plate":
+			st.Theme.LogoPlate = v
 		case "background_preset":
 			st.Theme.BackgroundPreset = v
 		}

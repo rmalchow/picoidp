@@ -1,6 +1,6 @@
 ---
 title: "Theming"
-description: "Branding the sign-in pages: wordmark, heading, message, accent colour, font, corners, shadow, logo and background, by default and per application."
+description: "Branding the sign-in pages: wordmark, heading, message, accent colour, font, corners, shadow, top bar, logo plate, logo and background, by default and per application."
 order: 9
 ---
 
@@ -20,7 +20,9 @@ share one top bar: the logo on the left (on a phone the logo alone), and once si
 | Font | The text of every page: **Roboto Condensed** (the built-in font) or **Noto Sans**, wider and rounder. The default theme's font is also the apps' | One of the two |
 | Corners | How round the card, fields and buttons of the sign-in pages are: **Square**, **Small**, **Medium** (built-in), **Large** or **Round** (pill-shaped fields and buttons). The apps keep their own | One of the five |
 | Shadow | The sign-in card's shadow: **None**, **Soft** (built-in) or **Strong** | One of the three |
-| Organisation logo | The top bar, in place of the built-in logo, at most 2rem high and 10rem wide; in dark mode on a light plate. The default theme's logo also heads the apps' top bar. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
+| Top bar | The colour of the top bar on the sign-in pages and in the apps: **Follow the colour scheme** (built-in: white in light mode, dark grey in dark mode), **Dark** (dark in both modes) or **Accent** (the accent colour, with white or black text, whichever reads better). The page below keeps its colour scheme | One of the three |
+| Logo plate | Whether the logo sits on a light plate in the top bar: **None** (built-in) or **Light**. A plate is drawn only on a dark or accent bar, and on a bar that follows the colour scheme in dark mode; a dark logo on a dark bar needs **Light** | One of the two |
+| Organisation logo | The top bar, in place of the built-in logo, at most 2rem high and 10rem wide; on a light plate where the logo plate says so. The default theme's logo also heads the apps' top bar. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
 | Background | Fills the page behind the sign-in card: either one of the included backgrounds, drawn in the accent colour (**Plain**, **Aurora** (built-in: the accent and its opposite colour glowing on a sky of a third colour), **Gradient**, **Dots**, **Grid**, and the bolder **Spectrum**, a rainbow from the accent to its opposite colour, and **Deep**, dark in both schemes). **Dots** and **Grid** have patches of brighter dots or lines that seem to stand off the page, arranged differently on every page load; or your own image, shown as it is, with a soft glow under the card (darker in light mode, lighter in dark mode). Choosing one replaces the other | An included background, or PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
 
 **Languages.** Both fonts cover Latin (with Central European and Vietnamese letters), Cyrillic and
@@ -118,7 +120,7 @@ switch it between the two colour schemes; it starts in the one the admin app sho
 - **A locked field** (one the default does not let clients override) shows the default's value in the
   same following look on the client, cannot be changed, and has a lock right of it. A value the
   client kept from before the lock is named under the row; while editing, **Clear** empties it on Save.
-- **Corners and shadow** are rows of buttons, like the font: the chosen one is marked.
+- **Corners, shadow, top bar and logo plate** are rows of buttons, like the font: the chosen one is marked.
 - **Background** shows the seven included backgrounds as tiles, drawn in the accent being edited,
   above the image's box. Choosing a tile drops the uploaded image on Save, and uploading an image
   deselects the tiles.

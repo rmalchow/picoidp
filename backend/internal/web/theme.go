@@ -35,10 +35,31 @@ type pageTheme struct {
 	Accent       bool      // body class "accent"
 	Backdrop     bool      // body class "backdrop"
 	Look         string    // body classes of the preset, corners and shadow: "bg-aurora corners-medium shadow-soft"
+	Bar          string    // the top bar's class: "bar-follow", "bar-dark" or "bar-accent" (topbar-style design.md Decision 2)
+	Plate        string    // the logo plate: "none" or "light" (Decision 3)
 }
 
 func builtinTheme() pageTheme {
-	return pageTheme{Wordmark: builtinWordmark, Heading: i18n.Of(i18n.LoginHeading), FontPreload: fontPreload[""], Look: lookClasses("", "", "", false)}
+	return pageTheme{Wordmark: builtinWordmark, Heading: i18n.Of(i18n.LoginHeading), FontPreload: fontPreload[""], Look: lookClasses("", "", "", false),
+		Bar: barClass(""), Plate: plateValue("")}
+}
+
+// barClass is the top bar's class for a style, "" for the built-in one (follow).
+func barClass(topbar string) string {
+	return "bar-" + lookOr(topbar, "topbar")
+}
+
+// plateValue is the logo plate for a stored value, "" for the built-in one (none).
+func plateValue(plate string) string {
+	return lookOr(plate, "logo_plate")
+}
+
+// lookOr is v, or the built-in value of field when v is "".
+func lookOr(v, field string) string {
+	if v == "" {
+		return directory.BuiltinLooks[field]
+	}
+	return v
 }
 
 // lookClasses are the body classes of the preset, corners and shadow (theme-looks design.md Decision
@@ -96,6 +117,7 @@ type mergedTheme struct {
 	wordmark, heading, message, accent string
 	font                               string // "noto-sans", else "" (Roboto Condensed, the built-in head)
 	corners, shadow, preset            string // a value of the choice's list, "" for the built-in one
+	topbar, logoPlate                  string // a value of the choice's list, "" for the built-in one
 	logoKey, logoDigest                string
 	backgroundKey, backgroundDigest    string
 	cssKey                             string // the stylesheet's key: the client's when it has a theme, else default
@@ -123,7 +145,7 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 		v    *string
 	}{
 		{"wordmark", &o.Wordmark}, {"heading", &o.Heading}, {"message", &o.Message}, {"accent", &o.Accent}, {"font", &o.Font},
-		{"corners", &o.Corners}, {"shadow", &o.Shadow},
+		{"corners", &o.Corners}, {"shadow", &o.Shadow}, {"topbar", &o.Topbar}, {"logo_plate", &o.LogoPlate},
 		{"logo", &o.LogoDigest}, {"background", &o.BackgroundDigest}, {"background", &o.BackgroundPreset},
 	} {
 		if d.IsLocked(f.name) {
@@ -150,6 +172,7 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 		v     string
 	}{
 		{"corners", &m.corners, pick(o.Corners, d.Corners)}, {"shadow", &m.shadow, pick(o.Shadow, d.Shadow)},
+		{"topbar", &m.topbar, pick(o.Topbar, d.Topbar)}, {"logo_plate", &m.logoPlate, pick(o.LogoPlate, d.LogoPlate)},
 	} {
 		if v, err := directory.NormalizeLook(f.field, f.v); err == nil {
 			*f.dst = v
@@ -324,6 +347,7 @@ func (m mergedTheme) page() pageTheme {
 	p.Accent, p.Backdrop = m.accent != "", m.backgroundDigest != ""
 	p.FontPreload = fontPreload[m.font]
 	p.Look = lookClasses(m.preset, m.corners, m.shadow, p.Backdrop)
+	p.Bar, p.Plate = barClass(m.topbar), plateValue(m.logoPlate)
 	if p.Accent || p.Backdrop || m.font != "" {
 		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(kek.Hash(m.css()))
 	}
@@ -470,6 +494,10 @@ func (h *handler) pageTheme(r *http.Request, v *view) pageTheme {
 type brandOut struct {
 	Wordmark string  `json:"wordmark"`
 	LogoURL  *string `json:"logo_url"`
+	// Topbar and LogoPlate are the default theme's top bar style and logo plate, "follow" and "none"
+	// where nothing sets them (topbar-style design.md Decision 4).
+	Topbar    string `json:"topbar"`
+	LogoPlate string `json:"logo_plate"`
 }
 
 func (h *handler) brand(ctx context.Context) (brandOut, error) {
@@ -478,7 +506,7 @@ func (h *handler) brand(ctx context.Context) (brandOut, error) {
 		return brandOut{}, err
 	}
 	m := h.merge(ctx, def, directory.Settings{})
-	out := brandOut{Wordmark: m.wordmark}
+	out := brandOut{Wordmark: m.wordmark, Topbar: lookOr(m.topbar, "topbar"), LogoPlate: plateValue(m.logoPlate)}
 	if u := m.logoURL(); u != "" {
 		out.LogoURL = &u
 	}

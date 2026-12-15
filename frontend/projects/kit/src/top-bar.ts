@@ -19,7 +19,8 @@ import { type TopBarUser, UserMenu } from './user-menu';
   imports: [Brand, LangMenu, UserMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header class="top">
+    <header class="top" [class.bar-follow]="barStyle() === 'follow'" [class.bar-dark]="barStyle() === 'dark'"
+      [class.bar-accent]="barStyle() === 'accent'" [attr.data-plate]="brand()?.logo_plate ?? 'none'">
       <div class="start">
         <ng-content select="[leading]" />
         <a class="brand" [href]="href()" [attr.aria-label]="sub() ? name() + ', ' + sub() : name()">
@@ -83,4 +84,6 @@ export class TopBar {
   /** Where the language menu stores a choice (LangMenu.save). */
   readonly languageSave = input('');
   protected readonly languages = LANGUAGES.length;
+  /** The bar's style from the default theme: follow the colour scheme (the built-in), dark or accent (topbar-style). */
+  protected readonly barStyle = computed(() => this.brand()?.topbar ?? 'follow');
 }

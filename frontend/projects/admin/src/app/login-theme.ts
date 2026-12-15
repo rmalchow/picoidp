@@ -17,15 +17,20 @@ export const BUILT_IN: Readonly<Record<ThemeText, string>> = {
   font: 'roboto-condensed',
   corners: 'medium',
   shadow: 'soft',
+  topbar: 'follow',
+  logo_plate: 'none',
   background_preset: 'aurora',
 };
 
-export const THEME_TEXTS: readonly ThemeText[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'background_preset'];
+export const THEME_TEXTS: readonly ThemeText[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'topbar', 'logo_plate', 'background_preset'];
 
 /** The choices of theme-looks, in order (directory/theme.go's lists). */
 export const BACKGROUND_PRESETS: readonly string[] = ['plain', 'aurora', 'gradient', 'dots', 'grid', 'spectrum', 'deep'];
 export const CORNERS: readonly string[] = ['square', 'small', 'medium', 'large', 'round'];
 export const SHADOWS: readonly string[] = ['none', 'soft', 'strong'];
+/** The top bar's styles and the logo plates (topbar-style; directory/theme.go's lists). */
+export const TOPBARS: readonly string[] = ['follow', 'dark', 'accent'];
+export const LOGO_PLATES: readonly string[] = ['none', 'light'];
 
 /** The fonts a theme may choose (theme-fonts), by value, with their family names in fonts.css. */
 export const FONTS: readonly { value: string; family: string }[] = [
@@ -79,6 +84,8 @@ export function applied(def: Values, own?: Values | null, locked: readonly Theme
     font: text('font'),
     corners: text('corners'),
     shadow: text('shadow'),
+    topbar: text('topbar'),
+    logo_plate: text('logo_plate'),
     background_preset: bg.preset,
     logo: mine('logo') ?? def.logo ?? null,
     background: bg.image,

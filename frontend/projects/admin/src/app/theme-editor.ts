@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { type ApiError, Dismiss, Icon, Toggle, apiError } from '@idp/kit';
 import { AdminApi, type ClientObj, type LoginTheme, type ThemeField, type ThemeImage, type ThemeImageField, type ThemeText, type ThemeValuesOf } from './admin-api';
 import { T, type Key, t } from './i18n';
-import { BACKGROUND_PRESETS, BUILT_IN, CORNERS, FONTS, SHADOWS, THEME_TEXTS, fontStack, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
+import { BACKGROUND_PRESETS, BUILT_IN, CORNERS, FONTS, LOGO_PLATES, SHADOWS, THEME_TEXTS, TOPBARS, fontStack, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
 import { Notices } from './notices';
 import { patchOf } from './rules';
 import { PRESET_STYLES, ThemePreview } from './theme-preview';
@@ -11,11 +11,11 @@ import { PRESET_STYLES, ThemePreview } from './theme-preview';
 /** A field's label, and its name in running text ("heading"; in German the label). */
 const LABEL = (k: ThemeField): Key => `theme.field.${k}`;
 const NAME = (k: ThemeField): Key => `theme.name.${k}`;
-const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'logo', 'background'];
+const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'topbar', 'logo_plate', 'logo', 'background'];
 /** The rows of the string fields: the background preset is part of the background's row (theme-looks). */
 const TEXT_ROWS = THEME_TEXTS.filter((k): k is Exclude<ThemeText, 'background_preset'> => k !== 'background_preset');
 /** The choices' levels, in order (theme-looks design Decision 4). */
-const LEVELS: Partial<Record<ThemeText, readonly string[]>> = { corners: CORNERS, shadow: SHADOWS };
+const LEVELS: Partial<Record<ThemeText, readonly string[]>> = { corners: CORNERS, shadow: SHADOWS, topbar: TOPBARS, logo_plate: LOGO_PLATES };
 const IMAGES: readonly ThemeImageField[] = ['logo', 'background'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 /** The image endpoints' body limit (admin-api "Theme administration"), checked when a file is picked. */
@@ -32,7 +32,7 @@ type Staged = { file: File; url: string } | 'remove';
 function valuesOf(t: LoginTheme | null): ThemeValues {
   return {
     wordmark: t?.wordmark ?? '', heading: t?.heading ?? '', message: t?.message ?? '', accent: t?.accent ?? '', font: t?.font ?? '',
-    corners: t?.corners ?? '', shadow: t?.shadow ?? '', background_preset: t?.background_preset ?? '',
+    corners: t?.corners ?? '', shadow: t?.shadow ?? '', topbar: t?.topbar ?? '', logo_plate: t?.logo_plate ?? '', background_preset: t?.background_preset ?? '',
   };
 }
 
@@ -140,6 +140,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                   }
                   @case ('corners') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
                   @case ('shadow') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
+                  @case ('topbar') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
+                  @case ('logo_plate') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
                   @default {
                     <input type="text" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
                       [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
@@ -211,7 +213,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       </form>
     }
 
-    <!-- A choice among levels (corners, shadow; theme-looks), drawn like the font's. -->
+    <!-- A choice among levels (corners, shadow; theme-looks; top bar and logo plate, topbar-style), drawn like the font's. -->
     <ng-template #levels let-k="k" let-inh="inh" let-desc="desc" let-conf="conf" let-off="off">
       <div class="levels" role="radiogroup" [attr.aria-label]="label(k) | t" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc"
         [attr.aria-describedby]="conf ? uid + 'tag-' + k : null">

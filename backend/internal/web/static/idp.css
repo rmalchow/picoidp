@@ -19,6 +19,12 @@
   --color-focus: rgb(11 92 173 / 0.28);
   --color-surface-raised: #ffffff;
   --color-topbar-bg: #ffffff;
+  /* The logo plate (topbar-style design.md Decision 3): the colour, and the padding a plated logo gets. */
+  --logo-plate: #f6f7f9;
+  --logo-plate-padding: 0.25rem 0.5rem;
+  /* The text the menus opened from the top bar keep, whatever the bar's own text (topbar-style). */
+  --page-text: var(--color-text);
+  --page-text-muted: var(--color-text-muted);
   --tone-ok: #1e7d3a;
   --tone-ok-bg: #ecf7ef;
   --tone-bad: #c22f2f;
@@ -30,8 +36,6 @@
   --shadow-pop: 0 4px 8px rgb(22 26 32 / 0.06), 0 12px 32px rgb(22 26 32 / 0.12);
   --shadow-topbar: 0 1px 2px rgb(22 26 32 / 0.05), 0 2px 10px rgb(22 26 32 / 0.06); /* light only */
   /* An uploaded logo's plate: none in light, a light one in dark (the page colour logos are made for). */
-  --logo-plate: transparent;
-  --logo-plate-padding: 0;
   /* Text on accent fills, and accent-coloured text on the accent's tint; body.accent sets them
      for a themed accent. Here they equal the built-in palette's values, in both schemes. */
   --color-on-primary: var(--color-text-inverse);
@@ -94,8 +98,6 @@
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
     --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
     --shadow-topbar: none;
-    --logo-plate: #f6f7f9;
-    --logo-plate-padding: 0.25rem 0.5rem;
   }
 }
 :root[data-theme="dark"] {
@@ -125,8 +127,6 @@
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
   --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
   --shadow-topbar: none;
-  --logo-plate: #f6f7f9;
-  --logo-plate-padding: 0.25rem 0.5rem;
 }
 
 /* Page: the top bar across the window, the card centred below it */
@@ -189,10 +189,29 @@ body.auth > .card { margin-block: auto; }
   display: block; flex: none; width: auto; height: auto;
   max-width: var(--topbar-logo-max-width); max-height: var(--topbar-logo-max-height);
 }
-.brand-logo:not(.builtin) { padding: var(--logo-plate-padding); border-radius: var(--radius-m); background: var(--logo-plate); }
+/* The logo plate (topbar-style design.md Decision 3): a light plate behind a logo only where the instance chose it
+   (plate light) and the bar is dark or accent, or the bar follows the colour scheme and the scheme is dark. On a
+   light bar no plate is drawn. */
+.brand-logo:not(.builtin) { border-radius: var(--radius-m); }
+.bar-dark[data-plate='light'] .brand-logo:not(.builtin),
+.bar-accent[data-plate='light'] .brand-logo:not(.builtin) {
+  padding: var(--logo-plate-padding); background: var(--logo-plate);
+}
+:root[data-theme="dark"] .bar-follow[data-plate="light"] .brand-logo:not(.builtin) { padding: var(--logo-plate-padding); background: var(--logo-plate); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bar-follow[data-plate="light"] .brand-logo:not(.builtin) { padding: var(--logo-plate-padding); background: var(--logo-plate); }
+}
 /* The built-in logo (docs/brand/builtin-logo.svg), inline in currentColor: the link shade of the accent,
    which keeps 3:1 against the bar in both schemes (builtin-logo design.md Decision 3). */
 .brand-logo.builtin { color: var(--color-link); height: 1.5rem; aspect-ratio: 3 / 2; }
+/* The top bar's style (topbar-style design.md Decision 2): a dark or accent bar takes its own tokens, and only the
+   bar does; the page below keeps its colour scheme. The menus the bar opens read the page's tokens back, so that
+   an accent bar's white text never reaches a white menu. On an accent bar the built-in mark is near-black: its
+   lines are the bar's colour, which stays readable on it. */
+.bar-dark { --color-topbar-bg: #161a20; --color-text: #e6e9ee; --color-text-muted: #aab2bf; }
+.bar-accent { --color-topbar-bg: var(--accent, #0b5cad); --color-text: var(--accent-on, #fff); --color-text-muted: var(--accent-on, #fff); }
+.bar-accent .brand-logo.builtin { color: #161a20; }
+.top .menu { --color-text: var(--page-text); --color-text-muted: var(--page-text-muted); }
 /* One baseline for the name, "PicoIDP" in the lockup or the wordmark, as in the apps' top bar (builtin-lockup):
    the card and the lockup end at the name's baseline (y 17.22 of 23.136; their viewBox stops there, the rest
    drawn into the margin below); an uploaded logo sits in a box one cap height tall that ends on the baseline,

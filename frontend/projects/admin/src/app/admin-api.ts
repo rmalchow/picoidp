@@ -311,6 +311,9 @@ export interface LoginTheme {
   /** theme-looks: the corners, the card's shadow, and the background preset (the background image's alternative); '' inherits. */
   corners: string;
   shadow: string;
+  /** topbar-style: the top bar's style (follow, dark or accent) and the logo plate (none or light); '' inherits. */
+  topbar: string;
+  logo_plate: string;
   background_preset: string;
   logo: ThemeImage | null;
   background: ThemeImage | null;
@@ -332,7 +335,7 @@ export interface LoginTheme {
 export type ThemeValuesOf = Pick<LoginTheme, ThemeText | ThemeImageField>;
 
 /** The theme's string fields: the texts, the accent, the font and the looks (theme-looks). */
-export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent' | 'font' | 'corners' | 'shadow' | 'background_preset';
+export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent' | 'font' | 'corners' | 'shadow' | 'topbar' | 'logo_plate' | 'background_preset';
 export type ThemeImageField = 'logo' | 'background';
 /** The fields "Clients may override" names: the background covers its preset. */
 export type ThemeField = Exclude<ThemeText, 'background_preset'> | ThemeImageField;

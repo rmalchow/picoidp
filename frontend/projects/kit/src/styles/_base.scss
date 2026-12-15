@@ -107,3 +107,42 @@ h1:focus, main:focus { outline: none; }
     scroll-behavior: auto !important;
   }
 }
+
+// The top bar's style and logo plate (topbar-style design.md Decisions 2, 3; the sign-in pages carry the same
+// rules in web/static/idp.css). A dark or accent bar takes its own tokens, and only the bar does; the page below
+// keeps its colour scheme. The menus a bar opens read the page's text back, so an accent bar's white text never
+// reaches a white menu. On an accent bar the built-in mark is near-black.
+.bar-dark { --color-topbar-bg: #161a20; --color-text: #e6e9ee; --color-text-muted: #aab2bf; }
+.bar-accent {
+  --color-topbar-bg: var(--accent, var(--blue-600));
+  --color-text: var(--accent-on, var(--white));
+  --color-text-muted: var(--accent-on, var(--white));
+}
+.bar-accent idp-brand-mark, .bar-accent idp-brand-lockup { color: #161a20; }
+.top .menu { --color-text: var(--page-text); --color-text-muted: var(--page-text-muted); }
+// The search field on a dark bar: a field slightly lighter than the bar, still readable.
+.bar-dark input { background: #262c36; color: #e6e9ee; border-color: #3a414d; }
+// On an accent bar the field is the page's own field, whatever the accent: its text is the page's, so it
+// reads on any accent (the on-colour is black on a light accent, and a field tinted by it would be dark).
+.bar-accent input { background: var(--color-surface-raised); color: var(--page-text); border-color: var(--color-border); }
+.bar-accent input::placeholder { color: var(--page-text-muted); }
+// The logo plate: a light plate where the setting asks for one on a dark or accent bar, and on a bar that
+// follows the colour scheme when the scheme is dark.
+.bar-dark[data-plate='light'] idp-brand img, .bar-accent[data-plate='light'] idp-brand img,
+:root[data-theme='dark'] .bar-follow[data-plate='light'] idp-brand img {
+  padding: var(--logo-plate-padding); background: var(--logo-plate);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .bar-follow[data-plate='light'] idp-brand img {
+    padding: var(--logo-plate-padding); background: var(--logo-plate);
+  }
+}
+
+// The search in a top bar (picogit's shape): a square box, no magnifier, and the
+// "/" key in it while it is empty and unfocused (.kit-key, search-key.ts).
+.top .kit-search > idp-icon { display: none; }
+.top .kit-search > input { padding-left: var(--space-3); border-radius: 0; }
+// The "/" key sits in the search field, which takes the page's colours (see .bar-accent input): so does the key.
+.top .kit-key { color: var(--page-text-muted); border-color: var(--color-border-strong); }
+// The search results are a panel opened from the bar: they take the page's text, as the menus do.
+.top [role='listbox'] { --color-text: var(--page-text); --color-text-muted: var(--page-text-muted); }

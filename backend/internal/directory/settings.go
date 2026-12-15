@@ -34,7 +34,7 @@ func (Settings) TableName() string { return "settings" }
 func (s Settings) IsZero() bool { return s.Theme.IsZero() && s.Policy.IsZero() }
 
 // settingsCols are every column but the images' bytes, which are megabytes.
-var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "font", "corners", "shadow", "background_preset", "logo_type", "logo_digest",
+var settingsCols = []string{"id", "wordmark", "heading", "message", "accent", "font", "corners", "shadow", "topbar", "logo_plate", "background_preset", "logo_type", "logo_digest",
 	"background_type", "background_digest", "theme_locked", "passkey_first_factor", "second_factor_required", "second_factor_methods",
 	"second_factor_user_verification", "mail_fallback", "admin_second_factor_methods", "admin_require_user_verification",
 	"admin_refuse_passkey_alone", "admin_refuse_mail_fallback", "allow_signup", "require_approval",
@@ -309,6 +309,8 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 			{"font", &st.Theme.Font, p.Font},
 			{"corners", &st.Theme.Corners, p.Corners},
 			{"shadow", &st.Theme.Shadow, p.Shadow},
+			{"topbar", &st.Theme.Topbar, p.Topbar},
+			{"logo_plate", &st.Theme.LogoPlate, p.LogoPlate},
 			{"background_preset", &st.Theme.BackgroundPreset, p.BackgroundPreset},
 		} {
 			if f.v != nil && *f.v != *f.dst {

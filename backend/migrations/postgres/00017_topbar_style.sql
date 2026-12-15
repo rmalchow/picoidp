@@ -1,0 +1,7 @@
+-- topbar-style: a theme's top bar style and logo plate (design.md Decision 1). '' inherits.
+-- One statement; IF NOT EXISTS keeps a rerun harmless (../README.md).
+
+-- +goose Up
+ALTER TABLE settings
+  ADD COLUMN IF NOT EXISTS topbar TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS logo_plate TEXT NOT NULL DEFAULT '';
