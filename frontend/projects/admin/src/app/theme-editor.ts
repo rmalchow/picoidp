@@ -263,6 +263,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     /* Each row of the grid is a kit row (a flex line, for lists). Here it spans the grid and takes its columns,
        so label, value and control line up across rows. */
     .grid > .kit-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; padding: 0; min-height: 0; }
+    /* The theme grid's settings are not separate list rows: no divider above each one (the kit's .kit-row ~ .kit-row::before). */
+    .grid > .kit-row::before { content: none; }
     .row { display: contents; }
     .lbl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: var(--control-height); justify-content: center; min-width: 0; }
     .lbl .adm-label { margin: 0; }
