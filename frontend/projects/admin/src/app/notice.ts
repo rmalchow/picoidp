@@ -16,7 +16,7 @@ const ICON: Record<Tone, IconName> = { info: 'info', ok: 'circle-check', warn: '
   selector: 'idp-notice',
   imports: [Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class]': '"notice " + tone()', '[attr.role]': 'role()' },
+  host: { '[class]': '"kit-notice " + tone()', '[attr.role]': 'role()' },
   template: `<idp-icon class="notice-icon" [name]="icon()" />
     <div class="notice-body"><ng-content /></div>
     @if (dismissible()) {
