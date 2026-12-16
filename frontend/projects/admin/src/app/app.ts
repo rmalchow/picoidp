@@ -44,15 +44,6 @@ import { Sidebar } from './sidebar';
         <idp-footer [docsHref]="docsHref()" [version]="api.session()?.version ?? ''" />
       </main>
     </div>
-    <div class="toast-region" role="status" aria-live="polite">
-      @if (notices.message(); as n) {
-        <div class="toast">
-          <idp-icon name="check" />
-          <span>{{ n }}</span>
-          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.common.dismiss' | t" [title]="'admin.common.dismiss' | t" (click)="notices.clear()"><idp-icon name="x" /></button>
-        </div>
-      }
-    </div>
     }
   `,
   styles: `
@@ -71,16 +62,6 @@ import { Sidebar } from './sidebar';
     .scrim { display: none; }
     main { display: flex; flex-direction: column; min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--space-6) var(--space-6) var(--space-7); }
     .view { flex: 1 0 auto; min-width: 0; }
-    .toast-region { position: fixed; inset-block-end: var(--space-5); inset-inline-end: var(--space-5); z-index: 60; max-inline-size: min(28rem, calc(100vw - 2 * var(--space-4))); }
-    .toast {
-      display: flex; align-items: center; gap: var(--space-3);
-      padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-l);
-      color: var(--color-text); background: var(--color-surface-raised); border: 1px solid var(--color-border);
-      box-shadow: var(--shadow-pop); font-weight: 500; animation: toast-in 160ms ease-out;
-    }
-    .toast > idp-icon { color: var(--tone-ok); flex: none; }
-    .toast span { flex: 1; }
-    @keyframes toast-in { from { opacity: 0; transform: translateY(0.5rem); } }
     @media (max-width: 48rem) {
       .menu-btn { display: inline-flex; }
       .shell { grid-template-columns: minmax(0, 1fr); }
@@ -91,7 +72,6 @@ import { Sidebar } from './sidebar';
       .drawer-open .side { transform: none; visibility: visible; box-shadow: var(--shadow-pop); }
       .drawer-open .scrim { display: block; position: fixed; inset: 0; z-index: 45; background: rgb(0 0 0 / 0.3); }
       main { padding: var(--space-4) var(--space-4) var(--space-6); }
-      .toast-region { inset-inline: var(--space-3); inset-block-end: var(--space-3); max-inline-size: none; }
     }
   `,
 })
@@ -137,9 +117,9 @@ export class App {
       .subscribe(() => this.drawer.set(false));
   }
 
-  /** The next action clears the notice: any button pressed outside the toast. */
+  /** The next action clears the notice: any button pressed outside the in-flow notice (the page head's .page-notice). */
   protected acted(e: Event): void {
     const t = e.target as HTMLElement | null;
-    if (this.notices.message() && t?.closest('button') && !t.closest('.toast')) this.notices.clear();
+    if (this.notices.message() && t?.closest('button') && !t.closest('.page-notice')) this.notices.clear();
   }
 }
