@@ -62,8 +62,8 @@ describe('ThemePreview', () => {
 
   it("begins a client's card with the band: its logo, or the generic disc, and its name", () => {
     const el = render(applied(empty), { name: 'Sales CRM', logo: '/logos/odoo.svg' });
-    const band = el.querySelector('.kit-card > .band')!;
-    expect(el.querySelector('.kit-card')!.firstElementChild).toBe(band);
+    const band = el.querySelector('.card > .band')!;
+    expect(el.querySelector('.card')!.firstElementChild).toBe(band);
     expect(band.querySelector('idp-app-logo img')!.getAttribute('src')).toBe('/logos/odoo.svg');
     expect(band.querySelector('.name')!.textContent).toBe('Sales CRM');
     const plain = render(applied(empty), { name: 'Wiki', logo: null }).querySelector('.band')!;
