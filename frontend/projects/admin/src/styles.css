@@ -6,10 +6,10 @@
 
 /* ---- page head: breadcrumb, title row ------------------------------------------------------------ */
 /* <idp-page-head> (page-head.ts): four rows of fixed height, kept when empty, so a page's content starts
-   at the same height on every page, before its data arrives and with or without tabs. */
+   at the same height on every page, before its data arrives and with or without tabs; the notice row follows. */
 .page-head {
   display: grid;
-  grid-template-rows: 1.5rem 2.5rem 1.5rem 2.5rem;
+  grid-template-rows: 1.5rem 2.5rem 1.5rem 2.5rem auto;
   row-gap: var(--space-2);
   margin-bottom: var(--space-5);
 }
@@ -31,6 +31,17 @@
   display: flex;
   align-items: center;
   overflow: visible;
+}
+/* The notice row: the in-flow notice of the last action, between the tabs and the content (picogit's .page-notice).
+   Hidden when empty, so no gap is left; with a notice it takes a space above. */
+.page-head > .page-notice {
+  overflow: visible;
+}
+.page-head > .page-notice:not(:has(*)) {
+  display: none;
+}
+.page-notice:not(:empty) {
+  margin-top: var(--space-4);
 }
 /* The bottom line drawn as an inset shadow, under the active tab's underline, also without tabs. */
 .page-head > .ph-tabs {

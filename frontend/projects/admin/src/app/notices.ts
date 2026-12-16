@@ -4,7 +4,8 @@ import { apiError } from '@idp/kit';
 import { filter } from 'rxjs';
 
 /**
- * The one success notice, shown in a region with role="status" (D13, ci-ux 6.1.10). It stays until the
+ * The one success notice, shown in the page head's notice row, in flow between the head and the content, with
+ * role="status" (D13, ci-ux 6.1.10, picorules ci-ux 4.9). It stays until the
  * person dismisses it, navigates (tab switches included) or starts the next action: never on a timer, so
  * a message is not gone before it is read. `carry` hands a notice over to the view a navigation opens.
  * Errors are not notices: they stay next to the form that failed.
