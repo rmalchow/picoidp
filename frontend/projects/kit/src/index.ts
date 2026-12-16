@@ -23,3 +23,4 @@ export { SearchKey } from './search-key';
 export { Paging, PAGE_SIZE, PAGE_SIZES, type Fetch, type Page } from './paging';
 export { Pager } from './pager';
 export { debounced } from './debounce';
+export { SHARED_UI_VERSION } from '@shared-ui';

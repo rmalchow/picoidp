@@ -29,12 +29,12 @@
             },
             "tsConfig": "projects/profile/tsconfig.app.json",
             "styles": [
-              "projects/kit/src/styles/tokens.css",
-              "projects/kit/src/styles/base.css",
-              "projects/kit/src/styles/forms.css",
-              "projects/kit/src/styles/tabs.css",
-              "projects/kit/src/styles/lists.css",
-              "projects/kit/src/styles/menu.css"
+              "../shared-ui/styles/tokens.css",
+              "../shared-ui/styles/base.css",
+              "../shared-ui/styles/forms.css",
+              "../shared-ui/styles/tabs.css",
+              "../shared-ui/styles/lists.css",
+              "../shared-ui/styles/menu.css"
             ]
           },
           "configurations": {
@@ -117,12 +117,12 @@
             "tsConfig": "projects/admin/tsconfig.app.json",
             "assets": [{ "glob": "**/*", "input": "projects/admin/public" }],
             "styles": [
-              "projects/kit/src/styles/tokens.css",
-              "projects/kit/src/styles/base.css",
-              "projects/kit/src/styles/forms.css",
-              "projects/kit/src/styles/tabs.css",
-              "projects/kit/src/styles/lists.css",
-              "projects/kit/src/styles/menu.css",
+              "../shared-ui/styles/tokens.css",
+              "../shared-ui/styles/base.css",
+              "../shared-ui/styles/forms.css",
+              "../shared-ui/styles/tabs.css",
+              "../shared-ui/styles/lists.css",
+              "../shared-ui/styles/menu.css",
               "projects/admin/src/styles.css"
             ]
           },

@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared UI</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Shared UI</h1>
+<p class="status">Shaping · started 2026-12-16 · <a href="changes.html">OpenSpec changes</a> (not yet written)</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<p>
+  Terms used on this page. The <strong>kit</strong> is the set of shared styles and components that the
+  Angular apps import today, in <code>frontend/projects/kit/</code>. <strong>Shared UI</strong> is the new
+  home for the parts of that kit, and of the sign-in pages, that more than one app or rendering path needs.
+  A <strong>field test</strong> is running the shared UI inside picoidp, with its real screens, before any
+  of it leaves this repository. The <strong>look</strong> is the visual result: spacing, colours, type,
+  positions. The <strong>catalogue</strong> is the set of translated texts in <code>i18n/</code>.
+</p>
+
+<h2>Goal</h2>
+<ul>
+  <li><strong>One look and one behaviour</strong> for every screen of picoidp, whichever technology draws it: the
+    two Angular apps (My profile at <code>/profile</code>, the admin app at <code>/admin</code>) and the
+    server-rendered sign-in pages (<code>backend/internal/web/templates/</code>, Go <code>html/template</code>, no
+    framework).</li>
+  <li><strong>Everything generic moves into shared-ui</strong>: the shell (top bar, brand, footer), the account
+    menu (avatar and name), the language menu, page headers, lists and pagination, the combobox, menus, dialogs,
+    notices, icons, and the i18n plumbing (the generator, its checks, the language list and the <code>kit.*</code>
+    catalogue). Picoidp-specific parts stay where they are.</li>
+  <li><strong>Field-tested here first.</strong> Shared UI lives in <code>shared-ui/</code> inside this repository and
+    only later becomes its own repository (a git subtree split, decided in the earlier discussion, not in this
+    proposal). Nothing in <code>shared-ui/</code> may import from picoidp.</li>
+  <li><strong>Provable, not assumed.</strong> A reference page renders every shared component, and a screenshot
+    check compares it with the design pages in <code>picorules/ci-ux/</code>. The sign-in pages and the apps must
+    match the same reference.</li>
+</ul>
+
+<h2>Affected services</h2>
+<ul>
+  <li><strong>Components (backend binaries, ui, cli, mcp):</strong></li>
+  <li>Angular: <code>frontend/projects/kit</code> (the parts that move out), <code>frontend/projects/profile</code>
+    and <code>frontend/projects/admin</code> (their shell and screens switch to the shared parts),
+    <code>frontend/tsconfig.json</code> and <code>frontend/angular.json</code> (paths, styles).</li>
+  <li>Server-rendered: <code>backend/internal/web/templates/layout.html</code> and the sign-in pages,
+    <code>backend/internal/web/static/idp.css</code> (1004 lines, the sign-in stylesheet, which becomes the shared CSS
+    or is removed), <code>backend/internal/web/web.go</code> (the <code>go:embed</code> lines).</li>
+  <li>Text: <code>i18n/</code> (the <code>kit</code> area of <code>en/</code> and the other languages, and
+    <code>config.json</code>), <code>frontend/scripts/i18n.mjs</code> and its checks.</li>
+  <li>Build and CI: <code>deploy/Dockerfile</code> (the <code>uibuild</code> stage copies only <code>frontend/</code>
+    today), <code>deploy/Dockerfile.dockerignore</code>, <code>frontend/scripts/check.sh</code>, the
+    <code>development/dev</code> targets.</li>
+  <li><strong>Outside this repo (hosting, DNS, registries, package indexes):</strong> none in this proposal. The
+    later extraction into its own repository (and the other three apps adopting it) is a separate proposal.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li><strong>No database tables and no new HTTP endpoints.</strong> The language menu keeps saving through the
+    existing <code>PATCH /api/me</code>, and the sign-in pages keep their routes.</li>
+  <li><strong>New internal surfaces, each one a contract:</strong>
+    <ul>
+      <li>The component API of the Angular shared UI: the selectors and inputs that exist today, renamed from
+        <code>idp-*</code> to <code>kit-*</code> where the component is generic (<code>ui.md</code> 2.2).</li>
+      <li>The markup and class-name contract, written once in <code>shared-ui/reference/</code>. A component's HTML
+        shape is the same whether Angular or Go writes it.</li>
+      <li>The Go template partials (invoked as <code>{{ template "kit-lang-menu" . }}</code>) for the same
+        components on the server side, with the same class names.</li>
+      <li>The <code>kit.*</code> keys in the catalogue, for the words the shared parts show.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>None. The binary still embeds its assets; the image gets one more directory in the build context.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li><strong>Build context:</strong> <code>deploy/Dockerfile.dockerignore</code> must allow <code>shared-ui/</code>,
+    and the <code>uibuild</code> stage must copy it next to <code>frontend/</code> before <code>ng build</code>.</li>
+  <li><strong>Angular paths:</strong> a <code>@shared-ui/*</code> alias in <code>frontend/tsconfig.json</code>, and
+    the CSS files listed under <code>styles</code> in <code>frontend/angular.json</code> (today they point at
+    <code>projects/kit/src/styles/</code>).</li>
+  <li><strong>Go embedding:</strong> <code>go:embed</code> cannot reach outside the <code>backend/</code> module, so
+    the shared CSS is copied into <code>backend/internal/web/static/</code> by a build step, and a check fails when
+    the copy differs from <code>shared-ui/styles/</code>. (The same reason applies to picotoot later.)</li>
+  <li><strong>i18n:</strong> <code>i18n/config.json</code> gets the shared-ui paths, so the generator reads the
+    <code>kit</code> area from the shared-ui sources. The generator checks (keys, placeholders, no literal text in
+    templates, no markup in catalogue entries) run on the shared-ui files too.</li>
+  <li><strong>Boundary check:</strong> a check script fails when a file under <code>shared-ui/</code> imports from
+    <code>frontend/projects/profile</code>, <code>admin</code>, or <code>backend/</code>, or names a picoidp route,
+    role or domain object.</li>
+  <li><strong>Reference page and screenshot check:</strong> <code>shared-ui/reference/</code> renders each
+    component with fixed data, in both themes, at the widths of <code>ci-ux</code> (320, 768 and 1280 px). Its
+    screenshots are compared with the design pages. The tool is decided in the field test; the picogit check
+    (<code>development/e2e/shots.py</code>) is the model.</li>
+  <li><strong>Tests:</strong> the existing Angular specs for the moved components move with them.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>1. The layers</h3>
+<p>
+  Shared UI has four layers. Each one is a different kind of thing, so each one is checked in its own way.
+</p>
+<table>
+  <tr><th>Layer</th><th>What it holds</th><th>Where</th><th>Checked by</th></tr>
+  <tr><td>Styles</td><td>Design tokens (the colour, spacing, type and radius values, as CSS custom properties), base
+    rules, one CSS file per component family</td><td><code>shared-ui/styles/</code></td><td>the copy check
+    (the server copy equals the source), the reference screenshots</td></tr>
+  <tr><td>Angular components</td><td>Behaviour and markup for the apps: the shell, the account menu, the language menu,
+    the page head, the pager, the combobox, menus, dialogs, notices, icons</td><td><code>shared-ui/angular/</code></td>
+    <td>unit specs (moved with the components), the reference screenshots</td></tr>
+  <tr><td>Server templates</td><td>The same markup as Go partials, used by the sign-in pages, with no script</td>
+    <td><code>backend/internal/web/templates/kit/</code>, copied from the shared markup</td><td>a test that renders each
+    partial and compares its class names with the reference page</td></tr>
+  <tr><td>Texts</td><td>The <code>kit.*</code> keys, the language list, the generator</td><td><code>shared-ui/i18n/</code>
+    (the generator) and <code>i18n/en/kit.json</code> and the other languages</td><td>the generator's checks</td></tr>
+</table>
+
+<h3>2. What counts as generic</h3>
+<p>A part moves into shared-ui only when all four hold:</p>
+<ol>
+  <li><strong>No picoidp words in its name or API.</strong> No <code>idp-</code> prefix, no role, route, or domain object
+    such as "group" or "client". The name follows <code>ui.md</code> 2.2 (<code>kit-</code> prefix).</li>
+  <li><strong>No text of its own.</strong> Every label comes in as an input, and the app's catalogue supplies it (for
+    example the top bar's <code>sub="Administration"</code>, which the admin app passes in).</li>
+  <li><strong>It has a design page in <code>picorules/ci-ux/</code>, or a second rendering path needs it.</strong> This
+    keeps speculative parts out.</li>
+  <li><strong>It imports nothing from picoidp</strong>, enforced by the boundary check.</li>
+</ol>
+<p>
+  A part that fails only the third rule is a <em>candidate</em>: it stays in <code>frontend/projects/kit/</code> until a
+  second app or page needs it. Nothing moves speculatively.
+</p>
+
+<h3>3. Worked example: the language menu</h3>
+<p>
+  The language menu is the clearest case, because it exists twice already, with the same behaviour and two
+  implementations:
+</p>
+<ul>
+  <li><strong>Angular</strong>: <code>frontend/projects/kit/src/lang-menu.ts</code> (120 lines), the component
+    <code>&lt;idp-lang-menu save="/api/me" /&gt;</code>. A choice switches the app at once and sends
+    <code>{ locale }</code> with a PATCH to <code>/api/me</code>, which stores it.</li>
+  <li><strong>Sign-in pages</strong>: <code>backend/internal/web/templates/layout.html</code>, a
+    <code>&lt;details class="lang" name="top-menu"&gt;</code> element. It opens without any script, and each language
+    is a link to the same page in that language.</li>
+</ul>
+<p>
+  Both show the current language in its own name, list every offered language, each in its own name, and mark the
+  current one. Today the two are written separately, and their class names are different.
+</p>
+<p>After the move, one markup shape is written in <code>shared-ui/reference/</code> and used by both:</p>
+<table>
+  <tr><th>Part</th><th>Shape (illustrative, the field test fixes the exact names)</th></tr>
+  <tr><td>Trigger</td><td><code>&lt;summary class="kit-lang-trigger"&gt;</code> with the name in its own language, and the
+    globe and caret icons</td></tr>
+  <tr><td>List</td><td><code>&lt;nav class="kit-lang-list"&gt;</code> with one entry per language</td></tr>
+  <tr><td>Current entry</td><td><code>&lt;span aria-current="true"&gt;</code>, unlinked, with a check icon</td></tr>
+  <tr><td>Other entries</td><td><code>&lt;a lang hreflang href&gt;</code> to the same page in that language</td></tr>
+</table>
+<p>
+  The Angular component renders that shape and adds behaviour: it turns the links into buttons, sends the PATCH, and
+  keeps the menu keys of <code>ui.md</code> 2.6. The sign-in partial renders the shape with no script at all. The
+  reference page is the one that must match both.
+</p>
+
+<h3>4. The other shared parts, by group</h3>
+<table>
+  <tr><th>Group</th><th>Parts that move (from today's kit unless noted)</th><th>Notes</th></tr>
+  <tr><td>Shell</td><td><code>top-bar.ts</code>, <code>brand-mark.ts</code>, <code>app-logo.ts</code>, <code>footer.ts</code>,
+    <code>app-tiles.ts</code></td><td>The brand is an input (<code>[brand]</code>), so each app supplies its own
+    mark. The sign-in pages get the same bar, without the account menu when nobody is signed in.</td></tr>
+  <tr><td>Account</td><td><code>user-menu.ts</code>, <code>avatar.ts</code>, the person chip</td><td>Shows the name and
+    avatar, then a menu with profile, admin (when allowed) and sign out. The sign-out action is an input.</td></tr>
+  <tr><td>Language</td><td><code>lang-menu.ts</code>, <code>i18n.ts</code> (the pipe and the language state),
+    <code>languages.generated.ts</code></td><td>The worked example above.</td></tr>
+  <tr><td>Page and lists</td><td>page head (title, subtitle, actions), <code>pager.ts</code>, <code>paging.ts</code>,
+    the list and table styles in <code>styles/lists.css</code></td><td>The paging rules are the ones decided in
+    <code>ui.md</code> D16 (a total when the API has one, one extra row otherwise).</td></tr>
+  <tr><td>Input</td><td>the combobox (today the top search in <code>admin/live-search.ts</code>, a candidate for the
+    shared one), <code>toggle.ts</code>, the form styles in <code>styles/forms.css</code></td><td>The combobox moves
+    only after the field test shows its keyboard behaviour is the same as picogit's (<code>ui.md</code> UI-5).</td></tr>
+  <tr><td>Overlays</td><td><code>menu-keys.ts</code>, the menu styles, dialogs and confirm, notices</td><td>Focus returns to
+    the opener after a dialog closes (<code>ui.md</code> UI-7).</td></tr>
+  <tr><td>Icons and helpers</td><td><code>icon.ts</code>, <code>icons.ts</code>, <code>debounce.ts</code>,
+    <code>dismiss.ts</code>, <code>search-key.ts</code>, <code>digits.ts</code>, <code>http.ts</code></td><td>Icons are
+    Lucide, vendored; the list of icons is a generated file with a drift check.</td></tr>
+  <tr><td>Theme</td><td><code>theme.ts</code>, the <code>data-theme</code> attribute, the <code>scheme.js</code> script of
+    the sign-in pages</td><td>One rule for the choice and for the system default, written once (<code>ui.md</code> UI-12).</td></tr>
+</table>
+
+<h3>5. The i18n plumbing</h3>
+<p>
+  The generator (<code>frontend/scripts/i18n.mjs</code>) checks the catalogue and writes the two generated files the
+  code reads: <code>messages.generated.ts</code> (the Angular side, 811 lines) and the Go catalogue. It is app-specific
+  today only in its paths, which already live in <code>i18n/config.json</code>. So the generator moves into
+  <code>shared-ui/i18n/</code> and each app keeps only its config. The rule in <code>picorules/i18n.md</code> (one
+  canonical generator, vendored and compared by check C16) is then met by construction: there is one generator
+  file, not a copy.
+</p>
+<ul>
+  <li><strong>The <code>kit.*</code> area</strong> already exists (<code>i18n/en/kit.json</code>: the top bar, menus, pager,
+    footer, API errors, field refusals). It is the only catalogue area shared-ui owns. The app areas
+    (<code>profile.*</code>, <code>admin.*</code>, <code>server.*</code>) stay with their apps.</li>
+  <li><strong>The language list</strong> (<code>i18n/languages.json</code>, generated into
+    <code>languages.generated.ts</code> and the Go side) stays in picoidp's config. A kit default is not needed in
+    the field test. The shared generator only reads it.</li>
+  <li><strong>This proposal adds no languages.</strong> Eight languages, right to left, and the translation review are
+    the roadmap's items D1 to D3 (<a href="../roadmap/index.html">roadmap</a>, languages). They build on this
+    plumbing, and the roadmap decides their order.</li>
+</ul>
+
+<h3>6. Phasing</h3>
+<p>
+  Each wave is a set of OpenSpec changes, split later in <code>changes.html</code>. A wave finishes with the checks
+  green and the reference page matching the design pages.
+</p>
+<table>
+  <tr><th>Wave</th><th>What it does</th><th>Done when</th></tr>
+  <tr><td>1 · Foundation</td><td>The folder, the build context, the Angular path and styles, the Go copy step, the boundary
+    check, the reference page skeleton, the tokens and base CSS</td><td>picoidp builds in Docker with shared-ui in the
+    context; the copy check passes; the reference page renders the tokens</td></tr>
+  <tr><td>2 · Shell and account</td><td>Top bar, brand, footer, user menu, language menu, both in Angular; the sign-in
+    pages move onto the shared layout and the shared CSS</td><td>The screenshot check passes for the shell in both themes
+    and at three widths; the sign-in pages match the reference</td></tr>
+  <tr><td>3 · Page, lists and inputs</td><td>Page head, pager, paging, list styles, the combobox (after the picogit
+    comparison), menus, dialogs, notices, icons</td><td>Every list page in the admin and profile apps uses the shared
+    parts; the screenshot check passes</td></tr>
+  <tr><td>4 · i18n plumbing</td><td>The generator moves into shared-ui; the <code>kit.*</code> area is owned by shared-ui;
+    the boundary and text checks cover it</td><td>The generator check passes on both sides; the vendored-copy check
+    (C16) has nothing left to compare</td></tr>
+  <tr><td>5 · Extraction</td><td>A git subtree split of <code>shared-ui/</code> into its own repository. The four apps adopt
+    it through the submodule plan from the earlier discussion. A separate proposal</td><td>Out of scope here</td></tr>
+</table>
+
+<h3>7. Rejected alternatives</h3>
+<table>
+  <tr><th>Alternative</th><th>Why it is rejected</th></tr>
+  <tr><td>Copy the shared parts into each app and keep them in step by hand</td><td>This is the state today. acmealias's
+    <code>shared/src/kit/</code> is already a drifted copy of picoidp's kit.</td></tr>
+  <tr><td>A published npm package</td><td>The owner excluded an extra package. A package would also need a build step the
+    server pages do not have.</td></tr>
+  <tr><td>Sign-in pages rewritten in Angular</td><td>The sign-in pages run without script by design (AGENTS.md: JavaScript
+    only for passkeys, the recovery copy button and the Remember me key). Moving them into Angular would ship a framework
+    to the sign-in path.</td></tr>
+  <tr><td>Share CSS only, not markup</td><td>Class names and element order would still differ, and the look would drift
+    with the first new component. The markup shape is part of the contract.</td></tr>
+  <tr><td>Share the components as a Go module and render everything server-side</td><td>The profile and admin apps need
+    reactive state, menus and the combobox; a server-only design would rebuild a framework.</td></tr>
+  <tr><td>Move everything at once, with no field test</td><td>The shell and the language menu are the riskiest parts for
+    sign-in. The field test catches what a reference page cannot show, such as the behaviour of the sign-in login flow.</td></tr>
+  <tr><td>Keep the look per page, each page with its own styles</td><td>This is the current situation on the sign-in
+    pages, where <code>idp.css</code> and the Angular kit already differ.</td></tr>
+</table>
+
+<h3>8. What the field test must show before extraction</h3>
+<ul>
+  <li>Both themes render the shell and the sign-in layout with no difference from the reference, at 320, 768 and 1280 px.</li>
+  <li>The language menu works with script (Angular) and without script (sign-in), with the same markup.</li>
+  <li>The boundary check fails when a picoidp word is added to a shared file, which is shown with a test file, not assumed.</li>
+  <li>The Docker image builds from a clean checkout with <code>shared-ui/</code> in the build context.</li>
+</ul>
+
+<div class="open">
+<h2>Decided</h2>
+<ul>
+  <li><strong>Login theming is cut to four things.</strong> A client's sign-in page may change its <em>wordmark</em> (the
+    name in the header and the tab title), its <em>logo</em>, its <em>background image</em> and its <em>accent colour</em>.
+    Every other colour, the status text and heading, fonts and custom CSS are dropped. The accent's shades (hover, subtle tint,
+    focus ring) are derived from it in CSS, as the archived proposal already says. Dropping the heading and text fields
+    needs its own OpenSpec change against the <code>login-theming</code> spec; this proposal only records the decision.</li>
+  <li><strong>Go partials are hand-written.</strong> <code>html/template</code> partials, one per shared component the
+    sign-in pages use, with a test per partial that checks its class names against the reference page. There are few
+    of them, so no generator.</li>
+</ul>
+<h2>Open</h2>
+<ul>
+  <li><strong>The sign-in stylesheet.</strong> The sign-in pages load their own file, <code>backend/internal/web/static/idp.css</code>
+    (1004 lines), and not the Angular kit's CSS. So there are two stylesheets for one product, and the sign-in pages can
+    look different from the apps. There are two ways to end that:
+    <ol>
+      <li><strong>Replace.</strong> Delete <code>idp.css</code>. The sign-in pages load the shared CSS, and every sign-in
+        template is changed to the shared class names. One stylesheet, but every sign-in screen is touched in wave 2.</li>
+      <li><strong>Rebase.</strong> Keep <code>idp.css</code>, and move its colours and sizes onto the shared tokens one
+        rule at a time. Smaller steps, but the old and new rules sit side by side for a while, which is the drift we
+        want to avoid.</li>
+    </ol>
+    Recommendation: replace, in wave 2, because the sign-in pages are the screens most in need of matching the reference, and
+    their templates are few (about 20 files in templates/, most of them short). The reference page and the screenshot check catch any
+    screen that changes unexpectedly.</li>
+  <li><strong>Which tool runs the screenshot check.</strong> Reuse <code>development/e2e/shots.py</code> from picogit, or
+    a Playwright run in <code>development/dev</code>. Decided in wave 1.</li>
+  <li><strong>The combobox.</strong> Whether picoidp's top search (<code>live-search.ts</code>) is replaced by the
+    picogit combobox or kept and re-styled. Decided in wave 3 after the comparison.</li>
+  <li><strong>Names.</strong> The rename from <code>idp-</code> to <code>kit-</code> is breaking for every template that
+    uses the names. Whether to rename in one change or per component. Preference: per component, in the wave that moves it.</li>
+  <li><strong>Roadmap overlap.</strong> The roadmap's languages item (D1 to D3) and its i18n changes are in shaping as well.
+    Which proposal carries the generator move is to be agreed with the roadmap before wave 4.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>
