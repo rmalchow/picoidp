@@ -45,7 +45,7 @@ describe('The admin app in German', () => {
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('[role=menuitemradio][lang=de]')!.click();
     const req = TestBed.inject(HttpTestingController).expectOne({ method: 'PATCH', url: '/api/session' });
-    expect(req.request.body).toEqual({ locale: 'de' });
+    expect(req.request.body).toEqual({ language: 'de' });
     expect(document.documentElement.lang).toBe('de');
   });
 

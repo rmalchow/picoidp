@@ -760,19 +760,14 @@ instead.
 - **THEN** her request is stored
 
 ### Requirement: Language field of the account API
-`PATCH /api/me` SHALL accept `language` as the name of the caller's language. It SHALL also accept `locale` as an
-alias: the same validation and the same effect, to be removed in a later change. When a request carries both,
-`language` SHALL be used. A refused value SHALL be named by the field the request sent.
+`PATCH /api/me` SHALL accept `language` as the name of the caller's language, and no other name for it. A refused
+value SHALL be refused with 422 naming `language`, and the language SHALL be unchanged.
 
-#### Scenario: Alias
-- **WHEN** alice, holding no entry, patches `{"locale":"de"}`
+#### Scenario: Language
+- **WHEN** alice, holding no entry, patches `{"language":"de"}`
 - **THEN** her language is `de` and the response is her profile with `language` `de`
 
-#### Scenario: Both names
-- **WHEN** alice patches `{"language":"fr","locale":"de"}`
-- **THEN** her language is `fr`
-
-#### Scenario: Refused under the alias
-- **WHEN** alice patches `{"locale":"xx"}`
-- **THEN** the request is refused with 422 naming `locale`, and her language is unchanged
+#### Scenario: Refused
+- **WHEN** alice patches `{"language":"xx"}`
+- **THEN** the request is refused with 422 naming `language`, and her language is unchanged
 

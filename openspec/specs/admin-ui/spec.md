@@ -106,7 +106,7 @@ origin.
 
 #### Scenario: Language chosen in the admin app
 - **WHEN** alice chooses "Deutsch" in the admin app's language menu on the admin host
-- **THEN** the app turns German without a reload and `PATCH /api/session` on the admin host carries `{"locale":"de"}`
+- **THEN** the app turns German without a reload and `PATCH /api/session` on the admin host carries `{"language":"de"}`
 
 ### Requirement: Directory browser
 The app SHALL offer a sidebar with Overview, Approvals (the Pending approvals page) only when offered, Users, Groups, Clients and Folders and, under the heading

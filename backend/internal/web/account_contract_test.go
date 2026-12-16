@@ -22,7 +22,7 @@ import (
 
 // TestAccountContract checks GET and PATCH /api/me against the account API contract
 // (picorules api-account.md): the core field set, the brand's accent and background URL, and the
-// language field named `language` with `locale` kept as its alias (api-account-contract change).
+// language field named `language` (api-account-contract change).
 func TestAccountContract(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		ctx := context.Background()
@@ -77,6 +77,9 @@ func TestAccountContract(t *testing.T) {
 				t.Errorf("brand lacks %q", k)
 			}
 		}
+		if brand(m)["accent"] != "#0b5cad" {
+			t.Errorf("unset accent: %v, want the built-in blue #0b5cad", brand(m)["accent"])
+		}
 
 		// Brand without a background image: the accent set, background_url null.
 		if _, err := dir.UpdateTheme(ctx, sys, directory.DefaultSettingsID, directory.ThemePatch{Accent: strPtr("#0b5cad")}); err != nil {
@@ -116,27 +119,10 @@ func TestAccountContract(t *testing.T) {
 			t.Errorf("stored locale %q after PATCH language", u.Locale)
 		}
 
-		// PATCH with the alias locale does the same.
-		resp = s.call(t, "PATCH", "/api/me", cookie, js, []byte(`{"locale":"de"}`))
-		if p := decodeBody[map[string]any](t, resp); resp.StatusCode != 200 || p["language"] != "de" {
-			t.Errorf("PATCH locale: %d %v", resp.StatusCode, p["language"])
-		}
-		if u, _ := dir.User(ctx, alice.ID); u.Locale != "de" {
-			t.Errorf("stored locale %q after PATCH locale", u.Locale)
-		}
-
-		// Both names: language is used.
-		resp = s.call(t, "PATCH", "/api/me", cookie, js, []byte(`{"language":"fr","locale":"de"}`))
-		if p := decodeBody[map[string]any](t, resp); resp.StatusCode != 200 || p["language"] != "fr" {
-			t.Errorf("PATCH both: %d %v", resp.StatusCode, p["language"])
-		}
-
 		// A language that is not offered is refused, naming the field the caller sent.
-		for body, field := range map[string]string{`{"language":"xx"}`: "language", `{"locale":"xx"}`: "locale"} {
-			resp := s.call(t, "PATCH", "/api/me", cookie, js, []byte(body))
-			if resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != field {
-				t.Errorf("PATCH %s: %d", body, resp.StatusCode)
-			}
+		resp = s.call(t, "PATCH", "/api/me", cookie, js, []byte(`{"language":"xx"}`))
+		if resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != "language" {
+			t.Errorf("PATCH language xx: %d", resp.StatusCode)
 		}
 	})
 }

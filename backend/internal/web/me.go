@@ -312,24 +312,19 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		GivenName   *string `json:"given_name"`
 		FamilyName  *string `json:"family_name"`
 		Language    *string `json:"language"`
-		Locale      *string `json:"locale"` // the alias of language, to be removed in a later change
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	u := m.cur.User
 	// The user's language: their own to choose, no permission; kept in the browser's pick as well, so
-	// that the sign-in pages agree (i18n-profile design.md Decision 3, language-pick design.md). When
-	// both names are sent, language is used (api-account-contract design.md Decision 2).
+	// that the sign-in pages agree (i18n-profile design.md Decision 3, language-pick design.md).
 	lang := h.appLang(r)
-	if sent, field := in.Language, "language"; sent != nil || in.Locale != nil {
-		if sent == nil {
-			sent, field = in.Locale, "locale"
-		}
-		if !h.setLanguage(w, r, u.ID, *sent, field) {
+	if in.Language != nil {
+		if !h.setLanguage(w, r, u.ID, *in.Language, "language") {
 			return
 		}
-		u.Locale, lang = *sent, *sent
+		u.Locale, lang = *in.Language, *in.Language
 	}
 	// Fields equal to the current value are no change, and need no permission.
 	same := func(v *string, cur string) *string {

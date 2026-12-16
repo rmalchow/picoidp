@@ -505,6 +505,9 @@ type brandOut struct {
 	LogoPlate string `json:"logo_plate"`
 }
 
+// defaultAccent is the built-in accent: the blue of the kit, for a theme that sets none.
+const defaultAccent = "#0b5cad"
+
 func (h *handler) brand(ctx context.Context) (brandOut, error) {
 	def, _, err := h.dir.PageSettings(ctx, "")
 	if err != nil {
@@ -512,6 +515,9 @@ func (h *handler) brand(ctx context.Context) (brandOut, error) {
 	}
 	m := h.merge(ctx, def, directory.Settings{})
 	out := brandOut{Wordmark: m.wordmark, Accent: m.accent, Topbar: lookOr(m.topbar, "topbar"), LogoPlate: plateValue(m.logoPlate)}
+	if out.Accent == "" {
+		out.Accent = defaultAccent // the built-in blue, always, when no theme sets one (api-account contract)
+	}
 	if u := m.logoURL(); u != "" {
 		out.LogoURL = &u
 	}

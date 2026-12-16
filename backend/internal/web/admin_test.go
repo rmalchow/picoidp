@@ -653,7 +653,7 @@ func TestAdminHost(t *testing.T) {
 		}
 		prior, _ := f.dir.User(context.Background(), f.alice.ID)
 		for _, c := range pickCases {
-			r := httptest.NewRequest("PATCH", "https://"+adminHost+"/api/session", strings.NewReader(`{"locale":"`+c.chosen+`"}`))
+			r := httptest.NewRequest("PATCH", "https://"+adminHost+"/api/session", strings.NewReader(`{"language":"`+c.chosen+`"}`))
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Accept-Language", c.accept)
 			addCookies(r, admins[0])
@@ -671,7 +671,7 @@ func TestAdminHost(t *testing.T) {
 			}
 		}
 		// Her stored language (de) decides no app; the pick does, and GET /api/session says which.
-		f.req("PATCH", adminHost, "/api/session", map[string]string{"locale": "de"}, admins[0])
+		f.req("PATCH", adminHost, "/api/session", map[string]string{"language": "de"}, admins[0])
 		if b := lang(f.req("GET", adminHost, "/admin/", nil, admins[0])); b != `<html lang="en" dir="ltr"><app-root></app-root></html>` {
 			t.Errorf("stored language decided the app: %s", b)
 		}
@@ -681,7 +681,7 @@ func TestAdminHost(t *testing.T) {
 		if s := jsonOf(t, f.req("GET", adminHost, "/api/session", nil, admins[0], langCookie+"=de")); s["language"] != "de" {
 			t.Errorf("GET /api/session language: %v", s["language"])
 		}
-		if resp := f.req("PATCH", adminHost, "/api/session", map[string]string{"locale": "de-AT"}, admins[0]); resp.StatusCode != 422 {
+		if resp := f.req("PATCH", adminHost, "/api/session", map[string]string{"language": "de-AT"}, admins[0]); resp.StatusCode != 422 {
 			t.Errorf("unoffered: %d", resp.StatusCode)
 		}
 
