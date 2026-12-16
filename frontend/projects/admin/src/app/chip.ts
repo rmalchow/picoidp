@@ -37,7 +37,7 @@ export function marksOf(o: Ref): Mark[] {
   imports: [AppLogo, Avatar, Icon, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[class]': '"chip chip-" + size() + " k-" + kind()',
+    '[class]': '"kit-chip kit-chip-" + size() + " k-" + kind()',
     '[class.is-inactive]': 'dim()',
   },
   template: `
