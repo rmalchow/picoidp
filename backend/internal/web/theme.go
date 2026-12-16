@@ -491,9 +491,14 @@ func (h *handler) pageTheme(r *http.Request, v *view) pageTheme {
 // brandOut is the default theme's brand, for the top bars of the profile and admin apps
 // (apps-use-theme): its wordmark ("" when unset) and its logo's URL (null without one). The apps
 // draw the built-in mark without a logo, and the wordmark beside the logo or mark when set (one-top-bar).
+// Accent and BackgroundURL are the account API contract's fields (api-account-contract design.md
+// Decision 3): the accent as the stylesheet reads it ("" when unset), the background image's URL
+// (null for none, or a preset).
 type brandOut struct {
-	Wordmark string  `json:"wordmark"`
-	LogoURL  *string `json:"logo_url"`
+	Wordmark      string  `json:"wordmark"`
+	LogoURL       *string `json:"logo_url"`
+	Accent        string  `json:"accent"`
+	BackgroundURL *string `json:"background_url"`
 	// Topbar and LogoPlate are the default theme's top bar style and logo plate, "follow" and "none"
 	// where nothing sets them (topbar-style design.md Decision 4).
 	Topbar    string `json:"topbar"`
@@ -506,9 +511,12 @@ func (h *handler) brand(ctx context.Context) (brandOut, error) {
 		return brandOut{}, err
 	}
 	m := h.merge(ctx, def, directory.Settings{})
-	out := brandOut{Wordmark: m.wordmark, Topbar: lookOr(m.topbar, "topbar"), LogoPlate: plateValue(m.logoPlate)}
+	out := brandOut{Wordmark: m.wordmark, Accent: m.accent, Topbar: lookOr(m.topbar, "topbar"), LogoPlate: plateValue(m.logoPlate)}
 	if u := m.logoURL(); u != "" {
 		out.LogoURL = &u
+	}
+	if u := m.backgroundURL(); u != "" {
+		out.BackgroundURL = &u
 	}
 	return out, nil
 }

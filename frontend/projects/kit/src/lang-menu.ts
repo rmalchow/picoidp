@@ -59,7 +59,7 @@ import { KitT } from './messages';
   `,
 })
 export class LangMenu {
-  /** Where a choice is stored (PATCH { locale }); empty: not stored. */
+  /** Where a choice is stored (PATCH { language } on /api/me, PATCH { locale } on the admin session); empty: not stored. */
   readonly save = input('');
   protected readonly languages = LANGUAGES;
   protected readonly current = computed(() => LANGUAGES.find((l) => l.tag === language()) ?? LANGUAGES[0]);
@@ -74,7 +74,9 @@ export class LangMenu {
     this.close(true);
     if (l === language()) return;
     useLanguage(l);
-    if (this.save() && this.http) this.http.patch(this.save(), { locale: l }).subscribe({ error: () => undefined });
+    // /api/me takes the contract's name, language; the admin session keeps locale until its own change.
+    const body = this.save() === '/api/me' ? { language: l } : { locale: l };
+    if (this.save() && this.http) this.http.patch(this.save(), body).subscribe({ error: () => undefined });
   }
 
   protected toggle(): void {

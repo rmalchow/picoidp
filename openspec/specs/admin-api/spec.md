@@ -145,8 +145,8 @@ end it by ending.
 
 ### Requirement: Caller identity
 `GET /api/session` SHALL return the caller's id, username, display name and avatar URL, the absolute URL of
-the profile app, the server's version, `brand` as `GET /api/me` carries it (the default theme's wordmark and
-logo URL), `language`, the app's language for the requesting browser on this host (platform, App languages),
+the profile app, the server's version, `brand` as `GET /api/me` carries it (the default theme's wordmark, logo URL, accent and
+background URL), `language`, the app's language for the requesting browser on this host (platform, App languages),
 and the caller's roots: every object targeted by an ACL entry of one of the caller's
 principals that does not lie below the target of such an entry that is recursive, each with the folders
 above it, from the root down. `PATCH /api/session` with `{"locale": …}` SHALL store the caller's language as

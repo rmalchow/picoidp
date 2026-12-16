@@ -77,7 +77,7 @@ func (h *handler) patchAdminSession(w http.ResponseWriter, r *http.Request, a ad
 	if !decode(w, r, &in) {
 		return
 	}
-	if h.setLocale(w, r, a.id(), in.Locale) {
+	if h.setLanguage(w, r, a.id(), in.Locale, "locale") {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
