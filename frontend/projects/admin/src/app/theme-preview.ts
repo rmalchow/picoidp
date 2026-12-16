@@ -105,7 +105,7 @@ export interface PreviewBand {
             }
             @if (theme().wordmarkText; as w) { <span class="wordmark">{{ w }}</span> }
           </div>
-          <div class="kit-card">
+          <div class="card">
             @if (band(); as b) {
               <p class="band"><idp-app-logo [src]="b.logo" /><span class="name">{{ b.name }}</span></p>
             }
