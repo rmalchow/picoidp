@@ -260,6 +260,9 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     /* label | value | right: a client's right column is one icon wide, the default's as wide as its header. */
     .grid { display: grid; grid-template-columns: 9rem minmax(0, 1fr) var(--control-height); gap: var(--space-3); align-items: start; }
     .grid.def { grid-template-columns: 9rem minmax(0, 1fr) max-content; }
+    /* Each row of the grid is a kit row (a flex line, for lists). Here it spans the grid and takes its columns,
+       so label, value and control line up across rows. */
+    .grid > .kit-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; padding: 0; min-height: 0; }
     .row { display: contents; }
     .lbl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: var(--control-height); justify-content: center; min-width: 0; }
     .lbl .adm-label { margin: 0; }
