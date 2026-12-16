@@ -21,6 +21,8 @@ FROM --platform=$BUILDPLATFORM node:24-alpine AS uibuild
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+# The shared UI (shared-ui/, openspec shared-ui-foundation): beside frontend/, where the relative paths expect it.
+COPY shared-ui/ /src/shared-ui/
 COPY frontend/ ./
 RUN node_modules/.bin/ng build profile && node_modules/.bin/ng build admin
 

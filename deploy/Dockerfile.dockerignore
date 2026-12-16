@@ -3,6 +3,7 @@
 *
 !backend/
 !frontend/
+!shared-ui/
 !docs/site/
 !docs/users/
 !docs/admin/

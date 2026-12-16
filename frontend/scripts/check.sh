@@ -11,6 +11,10 @@ node scripts/i18n.mjs --check
 # font size outside the token file (kit/src/styles/tokens.css), and every var(--name) is defined somewhere.
 # Needs no package.
 node scripts/check-css.mjs
+# The shared UI's boundary (openspec shared-ui-foundation): no relative reach out of shared-ui/, no picoidp word beyond the
+# counted baseline (scripts/shared-ui-boundary.baseline.json, lowered as names are renamed), and the check's own test.
+node scripts/check-shared-ui.mjs --baseline scripts/shared-ui-boundary.baseline.json
+node --test scripts/check-shared-ui.test.mjs
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
 # The fonts the binary serves (backend/internal/web/static/fonts) are generated from the font
 # packages and committed (theme-fonts design Decision 4): a package bump without npm run fonts, or a

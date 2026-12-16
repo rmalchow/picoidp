@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared UI: OpenSpec changes</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="index.html">← Shared UI</a></p>
+<h1>OpenSpec changes</h1>
+<p class="status">Split of <a href="index.html">Shared UI</a> · 2026-12-16</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Where this page and the <a href="index.html">index</a> disagree,
+  the index wins.
+</div>
+
+<h2>What this page is</h2>
+<ul>
+  <li>The split of the Shared UI proposal into OpenSpec changes, each one proposable, implementable and
+    archivable on its own. Every change is a folder under <code>openspec/changes/</code> when it is proposed.</li>
+  <li>The proposal moves to <code>archive/</code> only when every part of it is carried by an archived change.
+    The coverage table at the end checks that.</li>
+  <li>Two lanes, as AGENTS.md sets them. <strong>Full lane</strong> for behaviour, security, data and API changes:
+    propose, adversarial review, implement, verify, archive. <strong>Fast lane</strong> for UI-only tweaks with no new
+    behaviour. Every change below is full lane unless it says otherwise.</li>
+</ul>
+
+<h2>Recommended order</h2>
+<p>Each change waits only for the ones in its "Depends on" line. Changes in one row do not depend on each other.</p>
+<table>
+  <tr><th>Step</th><th>Changes</th><th>Waits for</th></tr>
+  <tr><td>1</td><td>S1</td><td>nothing</td></tr>
+  <tr><td>2</td><td>S2, S4, S6</td><td>S1 (S6 also waits for S2)</td></tr>
+  <tr><td>3</td><td>S3, S7, S9, S10, S11</td><td>S2 (S3); S6 (the others)</td></tr>
+  <tr><td>4</td><td>S5</td><td>S2, S3, S4</td></tr>
+  <tr><td>5</td><td>S8</td><td>S5, S6</td></tr>
+  <tr><td>6</td><td>S12</td><td>S6 to S11</td></tr>
+</table>
+<ul>
+  <li>A change is proposed only once the specs it MODIFIES exist, so its predecessors must be archived first.</li>
+</ul>
+
+<h2>A · Foundation</h2>
+<p>Where the shared files live, and how the apps and the image reach them. No screen changes.</p>
+
+<div class="chg">
+<h3>S1 · <code>shared-ui-foundation</code></h3>
+<dl>
+  <dt>Why</dt><dd>Nothing can be shared until the files have a home the build can reach. Today the tokens and
+    component styles sit inside <code>frontend/projects/kit/src/styles/</code>, which only the two apps read.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>shared-ui/styles/</code> takes the six kit stylesheets (tokens, base, forms, tabs, lists, menu), moved with
+      <code>git mv</code>, so their history follows them.</li>
+    <li><code>shared-ui/angular/index.ts</code> exists and exports a version constant, reached through a
+      <code>@shared-ui</code> path alias in <code>frontend/tsconfig.json</code>.</li>
+    <li><code>angular.json</code> lists the moved stylesheets in both apps' build configurations.</li>
+    <li><code>deploy/Dockerfile</code> copies <code>shared-ui/</code> into the frontend build stage;
+      <code>deploy/Dockerfile.dockerignore</code> admits it.</li>
+    <li><code>frontend/scripts/check-css.mjs</code> reads the token file from its new place.</li>
+    <li><code>shared-ui/reference/index.html</code>: a skeleton page that lists the tokens. No screenshot check yet (S2).</li>
+    <li><code>frontend/scripts/check-shared-ui.mjs</code>: the boundary check. It fails when a file under
+      <code>shared-ui/</code> reaches outside it, or names a picoidp word (<code>idp-</code>, <code>@idp/</code>,
+      <code>/api/</code>, <code>/admin</code>, <code>/profile</code>, <code>picoidp</code>). Wired into
+      <code>check.sh</code>, with a test of its own that feeds it a bad fixture.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> (new capability: location, the boundary, the build reach)</dd>
+  <dt>Depends on</dt><dd>none</dd>
+  <dt>Carries</dt><dd>Proposal: goal 3 (field test in this repo), affected services (build, Angular config),
+    integration tasks: build context, Angular paths, boundary check; phase 1 of the plan.</dd>
+  <dt>Settles</dt><dd>Nothing open. The Go copy of the CSS waits for S3, where the sign-in pages first need it.</dd>
+</dl>
+</div>
+
+<h2>B · Sign-in and theming</h2>
+<p>The sign-in pages and the look a client may set on them.</p>
+
+<div class="chg">
+<h3>S2 · <code>reference-screenshots</code></h3>
+<dl>
+  <dt>Why</dt><dd>"Pixel-perfect" is a claim until a check makes it. This change makes the check, before any screen moves,
+    so that each later change can show it changed nothing it should not have.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>The reference page renders every shared component with fixed data, in both themes, at 320, 768 and 1280 px.</li>
+    <li>A screenshot tool, reusing the approach of picogit's <code>development/e2e/shots.py</code>, writes the
+      screenshots to a folder and compares them with the baseline taken from the current apps and sign-in pages.</li>
+    <li><code>development/dev ui-check</code> runs it. A difference fails the run unless the baseline is regenerated on
+      purpose.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: the reference page is screenshot-checked.</dd>
+  <dt>Depends on</dt><dd>S1</dd>
+  <dt>Carries</dt><dd>Proposal: goal 4, integration task "reference page and screenshot check", decision on the tool.</dd>
+  <dt>Settles</dt><dd>The tool (decided: the picogit approach, run in Docker, so that the browser is the same everywhere).</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S3 · <code>login-theme-cut</code></h3>
+<dl>
+  <dt>Why</dt><dd>Login theming today lets a client change its heading, message, font, corners, shadow, top bar and logo plate,
+    on top of wordmark, logo, background and accent. The owner's decision cuts it to four things: wordmark, logo,
+    background and accent. Each dropped field is a second visual system the shared sign-in pages would have to carry.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Kept: wordmark, logo, background (image or preset), accent. The accent's shades stay derived in CSS.</li>
+    <li>Removed: heading, message, font, corners, shadow, top bar style, logo plate, and the colour and style choices in the
+      theme editor that set them. The top bar style and logo plate are the two fields of the archived
+      <code>topbar-style</code> change, reverted here.</li>
+    <li>Migration: a stored value of a removed field is dropped, and a theme left empty is removed, as the theming rules
+      already say for an emptied theme. The migration is written for all three dialects (sqlite, postgres, mysql).</li>
+    <li>Sign-in pages draw the header from the wordmark or logo, and the heading row goes.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>theming</code> (the Themes requirement, the field list and its scenarios; the
+    per-client override set shrinks to the four kept fields). MODIFIED <code>admin-ui</code> (Theme editor rows).</dd>
+  <dt>Depends on</dt><dd>S2 (the sign-in pages must be checked before their header changes)</dd>
+  <dt>Carries</dt><dd>Proposal: the login theming decision (section "Decided").</dd>
+  <dt>Settles</dt><dd>Whether the top bar's accent option survives. Reading taken: the bar is always the normal look;
+    "colours from accent" means the accent is the only colour a client sets. Confirm before proposing.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S4 · <code>shared-ui-go-sync</code></h3>
+<dl>
+  <dt>Why</dt><dd><code>go:embed</code> cannot read outside <code>backend/</code>, so the server's stylesheet must be a copy. A
+    copy that can differ silently is the drift this proposal exists to stop.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>frontend/scripts/sync-shared-css.mjs</code> copies <code>shared-ui/styles/</code> into
+      <code>backend/internal/web/static/shared/</code>, byte for byte.</li>
+    <li>The copy is committed. <code>check.sh</code> runs the script in <code>--check</code> mode and fails on a difference,
+      as it does for fonts today.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: the server copy equals the source.</dd>
+  <dt>Depends on</dt><dd>S1</dd>
+  <dt>Carries</dt><dd>Proposal: integration task "Go embedding".</dd>
+  <dt>Settles</dt><dd>Nothing open.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S5 · <code>signin-stylesheet-replace</code></h3>
+<dl>
+  <dt>Why</dt><dd>The sign-in pages use their own 1004-line <code>idp.css</code>, a second stylesheet for one product. Replacing it
+    is the only option that ends the second look (the rebase option keeps both alive). Decided here:
+    replace, as the proposal recommends.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>layout.html</code> and the sign-in templates use the shared class names. The shared CSS (from S4) is loaded;
+      <code>idp.css</code> is deleted.</li>
+    <li>Hand-written <code>html/template</code> partials, one per shared component the sign-in pages use (top bar, brand,
+      notice, button, field, language menu), in <code>backend/internal/web/templates/kit/</code>. Each has a test that
+      checks its class names against the reference page.</li>
+    <li>The per-client accent (from S3) is written as a token override, as the apps already do.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>MODIFIED <code>authentication</code> (the sign-in page look requirement, if one states the stylesheet).
+    ADD <code>shared-ui</code> requirement: the sign-in pages draw the shared components.</dd>
+  <dt>Depends on</dt><dd>S2, S3, S4</dd>
+  <dt>Carries</dt><dd>Proposal: the sign-in stylesheet decision, the Go partials decision, the sign-in part of the field-test
+    list.</dd>
+  <dt>Settles</dt><dd>How the login theme's accent reaches the shared CSS on the sign-in pages (token override, not a second
+    stylesheet).</dd>
+</dl>
+</div>
+
+<h2>C · Angular shell and account</h2>
+<p>The parts every screen of the two apps shares: the shell, the account menu, the language menu.</p>
+
+<div class="chg">
+<h3>S6 · <code>shell-shared</code></h3>
+<dl>
+  <dt>Why</dt><dd>The top bar, brand, footer and app tiles are drawn the same in both apps but live in the picoidp kit under
+    <code>idp-</code> names.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>top-bar.ts</code>, <code>brand-mark.ts</code>, <code>app-logo.ts</code>, <code>footer.ts</code>,
+      <code>app-tiles.ts</code> move to <code>shared-ui/angular/</code> with <code>kit-</code> selectors.</li>
+    <li>Each takes its brand, subtitle and links as inputs. Nothing in them names a picoidp route.</li>
+    <li>Both apps and the reference page use the moved components.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: the shell components are generic and take their text as inputs.</dd>
+  <dt>Depends on</dt><dd>S1, S2</dd>
+  <dt>Carries</dt><dd>Proposal: the Shell group of section 4.</dd>
+  <dt>Settles</dt><dd>Nothing open.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S7 · <code>account-menu-shared</code></h3>
+<dl>
+  <dt>Why</dt><dd>The avatar and the user menu are the account surface of both apps and the sign-in bar.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>user-menu.ts</code>, <code>avatar.ts</code> and the person chip move to <code>shared-ui/angular/</code>.</li>
+    <li>The sign-out action and the profile and admin links are inputs. Nothing hard-codes <code>/profile</code> or
+      <code>/admin</code>.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: the account menu takes its links and sign-out action as inputs.</dd>
+  <dt>Depends on</dt><dd>S6</dd>
+  <dt>Carries</dt><dd>Proposal: the Account group of section 4.</dd>
+  <dt>Settles</dt><dd>Nothing open.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S8 · <code>language-menu-shared</code></h3>
+<dl>
+  <dt>Why</dt><dd>The language menu exists twice, as an Angular component and as the sign-in <code>details</code> element, with
+    different class names. The proposal's worked example.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>One markup shape, written in <code>shared-ui/reference/</code>: trigger, list, current entry, other entries.</li>
+    <li>The Angular component (<code>lang-menu.ts</code>) renders that shape and adds the PATCH to <code>/api/me</code>
+      through an input; the sign-in partial renders it with no script.</li>
+    <li>The copy in <code>frontend/projects/app/…</code> of picogit is not touched; this is picoidp only.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: one language menu shape, with and without script.</dd>
+  <dt>Depends on</dt><dd>S5, S6</dd>
+  <dt>Carries</dt><dd>Proposal: section 3, the worked example.</dd>
+  <dt>Settles</dt><dd>Nothing open.</dd>
+</dl>
+</div>
+
+<h2>D · Page, lists and controls</h2>
+<p>The parts of a screen below the shell.</p>
+
+<div class="chg">
+<h3>S9 · <code>page-head-pager-shared</code></h3>
+<dl>
+  <dt>Why</dt><dd>The page head and the pager are on every list page of both apps. The paging contract is the one
+    <code>ui.md</code> D16 already decided: a total when the API returns one, one extra row otherwise.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>The page head (title, subtitle, actions, tab row slot) moves to <code>shared-ui/angular/</code>.</li>
+    <li><code>pager.ts</code> and <code>paging.ts</code> move, and the two modes of D16 are one component with an input.</li>
+    <li>Lists and tables use the shared styles from S1 under their <code>kit-</code> names.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: the page head and the pager are shared; the paging modes are the
+    ones of D16.</dd>
+  <dt>Depends on</dt><dd>S6</dd>
+  <dt>Carries</dt><dd>Proposal: the Page and lists group of section 4.</dd>
+  <dt>Settles</dt><dd>Nothing open.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S10 · <code>combobox-shared</code></h3>
+<dl>
+  <dt>Why</dt><dd>The top search in <code>admin/live-search.ts</code> is a combobox, the pattern picogit already has as
+    <code>pg-combobox</code>. Two versions of the keyboard behaviour is the drift to avoid.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Comparison first, written in the change's <code>design.md</code>: the keyboard table of <code>ui.md</code> and
+      <code>ci-ux/combobox.html</code> against both implementations.</li>
+    <li>The chosen one moves to <code>shared-ui/angular/</code>, and the top search uses it.</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: one combobox, with the keyboard behaviour of the reference.</dd>
+  <dt>Depends on</dt><dd>S6</dd>
+  <dt>Carries</dt><dd>Proposal: the Input group, the combobox decision.</dd>
+  <dt>Settles</dt><dd>Replace or re-style the top search: decided by the comparison in its <code>design.md</code>.</dd>
+</dl>
+</div>
+
+<div class="chg">
+<h3>S11 · <code>overlays-and-helpers-shared</code></h3>
+<dl>
+  <dt>Why</dt><dd>Menus, dialogs, confirm, notices, icons, and the small helpers (debounce, dismiss, search key, digits, http,
+    toggle) are used by many screens and by the sign-in pages. None has an app name in it.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li>Moved to <code>shared-ui/angular/</code> with <code>kit-</code> names: <code>menu-keys.ts</code>, the menu,
+      dialog and confirm parts, notices, <code>icon.ts</code>, <code>icons.ts</code>, the helpers listed above, and the
+      theme service of <code>theme.ts</code>.</li>
+    <li>Focus returns to the opener after a dialog closes (<code>ui.md</code> UI-7).</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: the overlays and helpers are generic and carry no app text.</dd>
+  <dt>Depends on</dt><dd>S6</dd>
+  <dt>Carries</dt><dd>Proposal: the Overlays and Icons and helpers groups, and the Theme group.</dd>
+  <dt>Settles</dt><dd>Nothing open.</dd>
+</dl>
+</div>
+
+<h2>E · Texts</h2>
+<p>The translation plumbing the shared parts depend on.</p>
+
+<div class="chg">
+<h3>S12 · <code>i18n-shared-generator</code></h3>
+<dl>
+  <dt>Why</dt><dd>The generator and its checks are the one piece of plumbing every shared part relies on. <code>ui.md</code>
+    5.3 wants one canonical copy, not a second one that drifts.</dd>
+  <dt>What changes</dt><dd><ul>
+    <li><code>frontend/scripts/i18n.mjs</code> moves to <code>shared-ui/i18n/</code>, and each app's paths stay in
+      <code>i18n/config.json</code>.</li>
+    <li>The <code>kit.*</code> area is named as owned by shared-ui, and the boundary check covers its files.</li>
+    <li>The language list stays in <code>i18n/languages.json</code>. No language is added (roadmap D1 to D3).</li>
+  </ul></dd>
+  <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: the translation generator is shared-ui's, and it checks the
+    <code>kit.*</code> area. MODIFIED <code>i18n</code> only if the requirement names the generator's path.</dd>
+  <dt>Depends on</dt><dd>S6, S7, S8, S9, S10, S11 (so the generator's inputs are final)</dd>
+  <dt>Carries</dt><dd>Proposal: section 5, the i18n plumbing.</dd>
+  <dt>Settles</dt><dd>The roadmap overlap: which proposal carries the generator move. Agreed with the roadmap before
+    this change is proposed.</dd>
+</dl>
+</div>
+
+<h2>F · Extraction</h2>
+<p>Not split here. The move of <code>shared-ui/</code> into its own repository, and the adoption by the other three apps,
+  is a separate proposal once S1 to S12 are archived.</p>
+
+<h2>Coverage check</h2>
+<table>
+  <tr><th>Proposal part</th><th>Carried by</th></tr>
+  <tr><td>Goal 1 · one look and behaviour across Angular and sign-in</td><td>S5, S6, S7, S8, S9</td></tr>
+  <tr><td>Goal 2 · everything generic moves into shared-ui</td><td>S6, S7, S8, S9, S10, S11, S12</td></tr>
+  <tr><td>Goal 3 · field-tested here, nothing imports from picoidp</td><td>S1 (boundary check)</td></tr>
+  <tr><td>Goal 4 · provable against ci-ux</td><td>S2</td></tr>
+  <tr><td>Affected: Angular config and paths</td><td>S1</td></tr>
+  <tr><td>Affected: sign-in templates and <code>idp.css</code></td><td>S5 (with S3 and S4)</td></tr>
+  <tr><td>Affected: i18n config and generator</td><td>S12</td></tr>
+  <tr><td>Affected: Dockerfile and dockerignore</td><td>S1</td></tr>
+  <tr><td>Integration: Go embedding</td><td>S4</td></tr>
+  <tr><td>Integration: boundary check</td><td>S1</td></tr>
+  <tr><td>Integration: reference page and screenshot check</td><td>S2</td></tr>
+  <tr><td>Decided: login theming cut to four fields</td><td>S3</td></tr>
+  <tr><td>Decided: sign-in stylesheet replaced, partials hand-written</td><td>S5</td></tr>
+  <tr><td>Section 3 worked example (language menu)</td><td>S8</td></tr>
+  <tr><td>Section 6 phasing</td><td>this page, waves 1 to 4; wave 5 is F</td></tr>
+  <tr><td>Rejected alternatives</td><td>archived with the proposal (each rejection is restated in the change it affects)</td></tr>
+</table>
+
+<div class="open">
+<h2>Open, and who settles it</h2>
+<table>
+  <tr><th>Open question</th><th>Settled by</th></tr>
+  <tr><td>Whether the top bar accent option survives the cut</td><td>S3, before it is proposed (confirm with the owner)</td></tr>
+  <tr><td>Combobox: replace or re-style</td><td>S10 (comparison in its design)</td></tr>
+  <tr><td>Roadmap overlap on the generator move</td><td>S12, before it is proposed</td></tr>
+  <tr><td>Rename per component or in one change</td><td>Decided: per component, in the change that moves it (S6 to S11)</td></tr>
+</table>
+</div>
+</main>
+</body>
+</html>

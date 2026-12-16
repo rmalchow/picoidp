@@ -13,7 +13,9 @@
     "target": "ES2022",
     "module": "preserve",
     "paths": {
-      "@idp/kit": ["./projects/kit/src/index.ts"]
+      "@idp/kit": ["./projects/kit/src/index.ts"],
+      "@shared-ui": ["../shared-ui/angular/index.ts"],
+      "@shared-ui/*": ["../shared-ui/angular/*"]
     }
   },
   "angularCompilerOptions": {
