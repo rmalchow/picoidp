@@ -31,7 +31,7 @@ openspec/           specs and changes
 - Run everything through `development/dev` (`up`, `status`, `logs`, `test`, `check`, `ui-check`, …).
   `test` and `check` run `backend/scripts/*.sh`, `ui-check` runs `frontend/scripts/check.sh`, exactly
   what CI runs. Details: `docs/development.md`.
-- Locally the issuer is https://www.idp.acmealias.org, the admin app https://www.idp.acmealias.org/admin
+- Locally the issuer is https://www.test.acmealias.org, the admin app https://www.test.acmealias.org/admin
   (Traefik on :443, shared with the owner's other stacks, which never run at the same time). The domain
   is `BASE_DOMAIN` in `development/.env`; everything else derives from it.
 - Images: own images go to `harbor.rand0m.me/public/`. Never use the owner's work registries

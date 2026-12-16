@@ -261,7 +261,7 @@ Signing keys are created at the idp's start (encrypted under `IDP_KEY_ENCRYPTION
 
 ## Traefik and the certificate
 
-`BASE_DOMAIN` in `development/.env` (default `idp.acmealias.org`) is the only place the domain is
+`BASE_DOMAIN` in `development/.env` (default `test.acmealias.org`) is the only place the domain is
 written down; `IDP_BASE_URL` is `https://www.$BASE_DOMAIN` and `IDP_ADMIN_URL` `https://admin.$BASE_DOMAIN`. Its wildcard resolves to 127.0.0.1, so
 no `/etc/hosts` entries are needed. The apex has no DNS record, so there is no apex redirect.
 

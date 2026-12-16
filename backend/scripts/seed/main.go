@@ -34,7 +34,7 @@ func main() {
 func run(log *slog.Logger) error {
 	domain := os.Getenv("SEED_DOMAIN")
 	if domain == "" {
-		domain = "idp.acmealias.org"
+		domain = "test.acmealias.org"
 	}
 	target, err := db.Parse(os.Getenv("IDP_DATABASE_URL"))
 	if err != nil {

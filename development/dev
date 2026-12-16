@@ -139,7 +139,7 @@ status)
 	prepare
 	compose ps
 	echo
-	domain=$(setting BASE_DOMAIN idp.acmealias.org)
+	domain=$(setting BASE_DOMAIN test.acmealias.org)
 	echo "site      https://www.$domain   (also https://www.idp.localhost, self-signed)"
 	echo "profile   https://www.$domain/profile/   (ng serve: http://127.0.0.1:$(setting DEV_PROFILE_UI_PORT 4420)/profile/)"
 	echo "admin     https://admin.$domain/admin/   (signs in through www; ng serve: http://127.0.0.1:$(setting DEV_ADMIN_UI_PORT 4410)/admin/)"
@@ -213,7 +213,7 @@ seed)
 		set -- "$@" -e IDP_PASSWORD_PEPPER
 	fi
 	compose --profile tools run --rm --no-deps \
-		-e IDP_DATABASE_URL="$DEV_DATABASE_URL" -e SEED_DOMAIN="$(setting BASE_DOMAIN idp.acmealias.org)" \
+		-e IDP_DATABASE_URL="$DEV_DATABASE_URL" -e SEED_DOMAIN="$(setting BASE_DOMAIN test.acmealias.org)" \
 		"$@" tools go run ./scripts/seed
 	;;
 help | -h | --help)
