@@ -101,8 +101,8 @@ describe('words for people', () => {
   it('the Overview states what a delegation allows and does not', () => {
     const bob = folder(['read', 'write', 'credentials']);
     expect(scopeSentence(bob)).toBe(
-      'You can see and change everything in this folder, and send sign-in mails and remove second factors. ' +
-        'You cannot create, delete or move objects, manage group members or grant access.',
+      'You can see and change everything in this folder and send sign-in mails and remove second factors. ' +
+        'You cannot create, delete, or move objects, manage group members, or grant access.',
     );
     expect(scopeSentence({ ...folder(['read', 'admin']), folder_id: null })).toBe('You can do everything in the whole directory.');
   });

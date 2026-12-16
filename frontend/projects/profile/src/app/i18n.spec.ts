@@ -11,24 +11,24 @@ describe('My profile in German', () => {
   afterEach(() => useLanguage('en'));
 
   it('says a key in the current language, with placeholders and plural forms', () => {
-    expect(t('nav.security')).toBe('Security');
+    expect(t('profile.nav.security')).toBe('Security');
     useLanguage('de');
-    expect(t('nav.security')).toBe('Sicherheit');
-    expect(t('security.revoke_q', { name: 'Wiki' })).toBe('Wiki widerrufen?');
-    expect(t('list.range', { from: 1, to: 10, total: 1234 })).toBe('1–10 von 1.234');
-    expect(t('mfa.codes_left', { n: 1 })).toBe('1 übrig');
+    expect(t('profile.nav.security')).toBe('Sicherheit');
+    expect(t('profile.security.revoke_q', { name: 'Wiki' })).toBe('Wiki widerrufen?');
+    expect(t('profile.list.range', { from: 1, to: 10, total: 1234 })).toBe('1–10 von 1.234');
+    expect(t('profile.mfa.codes_left', { n: 1 })).toBe('1 übrig');
     expect(document.documentElement.lang).toBe('de');
   });
 
   it('picks each language’s plural form and keeps Western digits', () => {
     useLanguage('fr');
-    expect(t('mfa.codes_left', { n: 0 })).toBe('0 restant');
-    expect(t('list.range', { from: 1, to: 10, total: 1234 })).toBe('1–10 sur 1\u202f234');
+    expect(t('profile.mfa.codes_left', { n: 0 })).toBe('0 restant');
+    expect(t('profile.list.range', { from: 1, to: 10, total: 1234 })).toBe('1–10 sur 1\u202f234');
     useLanguage('es');
-    expect(t('mfa.codes_left', { n: 0 })).toBe('Quedan 0');
+    expect(t('profile.mfa.codes_left', { n: 0 })).toBe('Quedan 0');
     useLanguage('ja');
-    expect(t('mfa.codes_left', { n: 1 })).toBe('残り 1 個');
-    expect(t('list.range', { from: 1, to: 10, total: 1234 })).toBe('1,234 件中 1–10 件');
+    expect(t('profile.mfa.codes_left', { n: 1 })).toBe('残り 1 個');
+    expect(t('profile.list.range', { from: 1, to: 10, total: 1234 })).toBe('1,234 件中 1–10 件');
     expect(document.documentElement.lang).toBe('ja');
     expect(document.documentElement.dir).toBe('ltr');
   });
@@ -38,12 +38,13 @@ describe('My profile in German', () => {
     expect(formatDate('2026-12-01T10:00:00Z')).toBe('01.12.2026');
   });
 
-  it('translates an API error by its code, or by its message where the code has several', () => {
+  it('translates an API error by its code and reason, never by English text', () => {
     useLanguage('de');
-    const err = (error: string, message: string) => new HttpErrorResponse({ status: 409, error: { error, message } });
-    expect(apiError(err('requested', 'a request for this group is already open')).message).toBe('Für diese Gruppe ist bereits eine Anfrage offen.');
-    expect(apiError(err('conflict', 'username already exists')).message).toBe('Dieser Benutzername ist vergeben.');
-    expect(apiError(err('invalid', 'something new')).message).toBe('something new');
+    const err = (error: string, reason?: string) => new HttpErrorResponse({ status: 409, error: { error, reason } });
+    expect(apiError(err('requested')).message).toBe('Für diese Gruppe ist bereits eine Anfrage offen.');
+    expect(apiError(err('conflict', 'username_taken')).message).toBe('Dieser Benutzername ist vergeben.');
+    expect(apiError(err('invalid')).message).toBe('Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.');
+    expect(apiError(err('conflict', 'username_taken')).reason).toBe('username_taken');
   });
 
   it('switches with the language menu and stores the choice through PATCH /api/me', async () => {

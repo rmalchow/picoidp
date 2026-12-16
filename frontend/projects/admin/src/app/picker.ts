@@ -34,7 +34,7 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
   template: `
     <label class="visually-hidden" [for]="fieldId">{{ shownLabel() }}</label>
     <div class="bar">
-      <div class="kit-search search-field">
+      <div class="kit-search kit-search-field">
         <idp-icon name="search" />
         <input #field [id]="fieldId" type="search" maxlength="100" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="placeholder() || shownLabel()" />
         @if (asked()) {
@@ -42,28 +42,28 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
             @for (o of results(); track o.id) {
               <li><button type="button" class="pick" (mousedown)="$event.preventDefault()" (click)="choose(o)"><idp-chip [obj]="o" [link]="false" /></button></li>
             } @empty {
-              @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || ('search.nothing_found' | t) }}</li> }
+              @if (!searching()) { <li class="none">{{ (!q().trim() && emptyText()) || ('admin.search.nothing_found' | t) }}</li> }
             }
           </ul>
         }
       </div>
       @if (kinds().includes('folder') && browsable()) {
-        <button type="button" class="ghost" [attr.aria-expanded]="browsing()" (click)="browsing.set(!browsing())">
-          <idp-icon [name]="browsing() ? 'folder-open' : 'folder'" /> {{ 'picker.browse' | t }}
+        <button type="button" class="kit-btn ghost" [attr.aria-expanded]="browsing()" (click)="browsing.set(!browsing())">
+          <idp-icon [name]="browsing() ? 'folder-open' : 'folder'" /> {{ 'admin.picker.browse' | t }}
         </button>
       }
     </div>
-    @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+    @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
     @if (browsing()) {
       <div class="tree" [class.float]="!browse()">
-        <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal() || ('picker.refusal' | t)" (picked)="choose($event)" />
+        <idp-tree class="top" [nodes]="store.nodes()" [expanded]="expanded" [need]="need()" [refusal]="refusal() || ('admin.picker.refusal' | t)" (picked)="choose($event)" />
       </div>
     }
   `,
   styles: `
     :host { display: block; position: relative; min-width: 0; }
     .bar { display: flex; gap: var(--space-2); align-items: center; }
-    .bar .search-field { max-width: none; }
+    .bar .kit-search-field { max-width: none; }
     .results, .tree {
       padding: var(--space-1); max-height: 18rem; overflow: auto;
       background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-l);
@@ -86,7 +86,7 @@ export class Picker {
   /** The field's label; "Search" when unset. */
   readonly label = input('');
   protected shownLabel(): string {
-    return this.label() || t('common.search');
+    return this.label() || t('admin.common.search');
   }
   /** The field's placeholder; the label when unset ("Add…" in the add rows that end a list). */
   readonly placeholder = input('');

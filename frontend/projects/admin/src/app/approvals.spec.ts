@@ -47,7 +47,7 @@ async function shown(signups = [user('nina', ['read', 'write', 'delete']), user(
   };
   await settle();
   const el = fixture.nativeElement as HTMLElement;
-  const rows = (card: string) => [...el.querySelectorAll<HTMLElement>(`.${card} .rows > .row`)];
+  const rows = (card: string) => [...el.querySelectorAll<HTMLElement>(`.${card} .kit-rows > .kit-row`)];
   const button = (row: HTMLElement, text: string) => [...row.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === text);
   return { fixture, el, api, rows, button, settle };
 }
@@ -55,9 +55,9 @@ async function shown(signups = [user('nina', ['read', 'write', 'delete']), user(
 describe('Approvals', () => {
   it('lists the sign-ups and the group requests', async () => {
     const { rows, api, el } = await shown();
-    expect([...el.querySelectorAll('.list-foot')].map((f) => f.textContent!.trim())).toEqual(['1–2 of 2', '1–2 of 2']);
+    expect([...el.querySelectorAll('.kit-list-foot')].map((f) => f.textContent!.trim())).toEqual(['1–2 of 2', '1–2 of 2']);
     expect(api.search).toHaveBeenCalledWith('', expect.objectContaining({ kinds: ['user'], awaiting: true, permission: 'write' }));
-    expect(rows('signups').map((r) => r.querySelector('.chip-name')!.textContent)).toEqual(['nina', 'otto']);
+    expect(rows('signups').map((r) => r.querySelector('.kit-chip-name')!.textContent)).toEqual(['nina', 'otto']);
     const [extend, join] = rows('requests');
     expect(extend.textContent).toContain('asks to extend');
     expect(extend.textContent).toContain('(ends 2027-01-31)');
@@ -123,7 +123,7 @@ describe('Approvals', () => {
     button(row, 'Decline')!.click();
     fixture.detectChanges();
     expect(row.textContent).toContain("Decline alice's request for finance?");
-    row.querySelector<HTMLButtonElement>('.ask button.danger')!.click();
+    row.querySelector<HTMLButtonElement>('.idp-ask button.danger')!.click();
     await settle();
     expect(api.declineRequest).toHaveBeenCalledWith('r2');
     expect(api.requests).toHaveBeenCalledTimes(2);
@@ -135,9 +135,9 @@ describe('Approvals', () => {
     const row = rows('requests')[0];
     button(row, 'Decline')!.click();
     fixture.detectChanges();
-    row.querySelector<HTMLButtonElement>('.ask button.danger')!.click();
+    row.querySelector<HTMLButtonElement>('.idp-ask button.danger')!.click();
     await settle();
-    expect(el.querySelector('.requests .kit-msg')!.textContent).toContain('Already decided');
+    expect(el.querySelector('.requests .kit-notice')!.textContent).toContain('Already decided');
     expect(api.requests).toHaveBeenCalledTimes(2);
   });
 });

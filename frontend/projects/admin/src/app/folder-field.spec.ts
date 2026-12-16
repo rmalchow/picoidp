@@ -25,7 +25,7 @@ describe('FolderField', () => {
 
   it('shows the folder with × to clear it, and searches for another on a click', () => {
     const { fixture, el } = setup(staff);
-    expect(el.querySelector('.chip-name')!.textContent).toContain('staff');
+    expect(el.querySelector('.kit-chip-name')!.textContent).toContain('staff');
     const cleared = vi.fn();
     fixture.componentInstance.cleared.subscribe(cleared);
     el.querySelector<HTMLButtonElement>('button[aria-label="Clear Sign-up folder"]')!.click();

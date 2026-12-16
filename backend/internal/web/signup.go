@@ -58,16 +58,16 @@ func (h *handler) signupForm(w http.ResponseWriter, r *http.Request, st *state) 
 	h.render(w, r, http.StatusOK, "signup", &view{st: st, Return: ret, Signup: &signupView{}})
 }
 
-// fieldReasons are directory's refusals of a sign-up field, by the catalog entry the page says them
-// with (i18n-sign-in design.md Decision 3).
+// fieldReasons are directory's refusals of a sign-up field, by their machine code, with the catalog entry the page says them
+// (i18n-sign-in design.md Decision 3).
 var fieldReasons = map[string]i18n.Key{
-	"required": i18n.FieldRequired,
-	"too long": i18n.FieldTooLong,
-	"must be a bare address such as alice@example.org": i18n.FieldEmailBare,
-	"contains white space":                             i18n.FieldWhiteSpace,
-	"contains control or invisible characters":         i18n.FieldControl,
-	"has leading or trailing white space":              i18n.FieldTrim,
-	`contains "@"`:                                     i18n.FieldAt,
+	"required":    i18n.FieldRequired,
+	"too_long":    i18n.FieldTooLong,
+	"email_bare":  i18n.FieldEmailBare,
+	"white_space": i18n.FieldWhiteSpace,
+	"control":     i18n.FieldControl,
+	"trim":        i18n.FieldTrim,
+	"at":          i18n.FieldAt,
 }
 
 // fieldMessage is a directory refusal as the page says it: any reason without an entry in the
@@ -102,7 +102,7 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request, st *state) {
 		h.notice(w, r, st, http.StatusForbidden, i18n.MsgSignupClosed)
 		return
 	case errors.As(err, &ie):
-		form.Errors[ie.Field] = fieldMessage(ie.Reason)
+		form.Errors[ie.Field] = fieldMessage(ie.Code)
 	case errors.As(err, &ce) && ce.Field == "username":
 		form.Errors["username"] = i18n.MsgUsernameTaken
 	case err != nil:

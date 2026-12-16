@@ -72,7 +72,7 @@ describe('Approve', () => {
     expect(button(el, 'Approve…')).toBeUndefined();
     expect(el.querySelector('.page-title')!.textContent).not.toContain('Awaiting approval');
     // Approve… went with the approval: the focus lands on the ⋯ button, not on the page.
-    expect(document.activeElement).toBe(el.querySelector('.pop > .icon-btn'));
+    expect(document.activeElement).toBe(el.querySelector('.idp-pop > .kit-btn.icon'));
   });
 
   it('leaves out the mail when the approved user is not active', async () => {
@@ -114,7 +114,7 @@ describe('Approve', () => {
 describe('Unverified email in the head', () => {
   it('marks an unverified user beside the name, a verified one not, and offers nothing to verify', async () => {
     const { el } = await pane({ ...APPROVED, email_verified: false } as UserObj);
-    const pill = [...el.querySelectorAll<HTMLElement>('.page-title .pill')].find((p) => p.textContent!.trim() === 'Unverified');
+    const pill = [...el.querySelectorAll<HTMLElement>('.page-title .kit-pill')].find((p) => p.textContent!.trim() === 'Unverified');
     expect(pill?.classList.contains('warn')).toBe(true);
     expect(pill?.title).toBe('The address has not been confirmed since it was last set');
     expect(el.textContent).not.toMatch(/mark.*verified/i);

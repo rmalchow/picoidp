@@ -29,21 +29,21 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">{{ 'nav.profile' | t }}</h1>
+    <h1 class="kit-page-title">{{ 'profile.nav.profile' | t }}</h1>
     @if (me.profile(); as p) {
-      <section class="kit-section">
-        <div class="kit-section-head">
+      <section class="kit-card">
+        <div class="kit-card-head">
           <div class="kit-form-actions actions">
             @if (editing()) {
-              <button type="submit" form="names" class="primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> {{ 'common.save' | t }}</button>
-              <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">{{ 'common.cancel' | t }}</button>
+              <button type="submit" form="names" class="kit-btn primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> {{ 'profile.common.save' | t }}</button>
+              <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'profile.common.cancel' | t }}</button>
             } @else {
-              <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'common.edit' | t }}</button>
+              <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'profile.common.edit' | t }}</button>
             }
           </div>
         </div>
-        @if (saved()) { <p class="kit-msg ok" role="status">{{ 'profile.saved' | t }}</p> }
-        @if (topError(); as e) { <p class="kit-msg bad" role="alert">{{ e.message }}</p> }
+        @if (saved()) { <p class="kit-notice ok" role="status">{{ 'profile.saved' | t }}</p> }
+        @if (topError(); as e) { <p class="kit-notice bad" role="alert">{{ e.message }}</p> }
         <div class="body">
           <div class="picture">
             <idp-avatar class="avatar" [name]="me.profile()?.display_name ?? ''" [src]="shownAvatar()" [alt]="'profile.picture' | t" />
@@ -62,7 +62,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
                   <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" (change)="pick($event)" [disabled]="busy()" />
                 </label>
                 @if (shownAvatar()) {
-                  <button type="button" class="danger" (click)="removePicture()" [disabled]="busy()"><idp-icon name="delete" /> {{ 'profile.remove_picture' | t }}</button>
+                  <button type="button" class="kit-btn danger" (click)="removePicture()" [disabled]="busy()"><idp-icon name="delete" /> {{ 'profile.remove_picture' | t }}</button>
                 }
               </div>
             }
@@ -153,7 +153,7 @@ export class ProfileSection {
 
   /** A field's API error as a sentence: "required" names the field ("Enter a display name."), others as the kit says them. */
   protected fieldMessage(required: Key, e: ApiError): string {
-    return e.sent === 'required' ? t(required) : e.message;
+    return e.reason === 'required' ? t(required) : e.message;
   }
   /** Changed only through setPending(), which frees the previous preview's object URL. */
   private readonly pending = signal<Pending>(null);

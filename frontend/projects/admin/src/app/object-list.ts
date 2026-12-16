@@ -18,83 +18,83 @@ import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, day, displayName, factorPills, la
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <nav class="adm-crumbs" [attr.aria-label]="'list.location' | t"><span>{{ 'common.directory' | t }}</span><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ title() }}</span></nav>
+      <nav class="adm-crumbs" [attr.aria-label]="'admin.list.location' | t"><span>{{ 'admin.common.directory' | t }}</span><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ title() }}</span></nav>
       <div class="page-title">
-        <span class="big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span>
+        <span class="idp-big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span>
         <h1>{{ title() }}</h1>
         <span class="grow"></span>
         @if (mayCreate()) {
-          <a class="button primary" [routerLink]="['/', plural(), 'new']"><idp-icon name="plus" /> {{ k('new') | t }}</a>
+          <a class="kit-btn primary" [routerLink]="['/', plural(), 'new']"><idp-icon name="plus" /> {{ k('new') | t }}</a>
         }
       </div>
       <p class="page-sub" aria-live="polite">{{ countText() }}</p>
     </idp-page-head>
-    <section class="card flush">
-      <div class="toolbar">
-        <div class="kit-search search-field">
+    <section class="kit-card flush">
+      <div class="kit-toolbar">
+        <div class="kit-search kit-search-field">
           <idp-icon name="search" />
           <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="k('search') | t" [placeholder]="placeholder()" [value]="text()" (input)="type($event)" />
         </div>
         @if (kind() === 'user') {
-          <button type="button" class="toggle-chip" [attr.aria-pressed]="awaiting() === '1'" (click)="setParams({ awaiting: awaiting() === '1' ? null : '1' })">{{ 'list.awaiting' | t }}</button>
+          <button type="button" class="idp-toggle-chip" [attr.aria-pressed]="awaiting() === '1'" (click)="setParams({ awaiting: awaiting() === '1' ? null : '1' })">{{ 'admin.list.awaiting' | t }}</button>
           <!-- Awaiting users are inactive: while that filter is on, including the inactive changes nothing. -->
           @if (awaiting() !== '1') {
-            <button type="button" class="toggle-chip" [attr.aria-pressed]="inactive() === '1'" (click)="setParams({ inactive: inactive() === '1' ? null : '1' })">{{ 'list.include_inactive' | t }}</button>
+            <button type="button" class="idp-toggle-chip" [attr.aria-pressed]="inactive() === '1'" (click)="setParams({ inactive: inactive() === '1' ? null : '1' })">{{ 'admin.list.include_inactive' | t }}</button>
           }
         }
         <idp-pager [paging]="paging" />
       </div>
-      @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
+      @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
       @if (paging.items().length) {
-        <div class="list-head" [class.users]="kind() === 'user'" aria-hidden="true">
-          <span>{{ (kind() === 'user' ? 'list.name_email' : 'common.name') | t }}</span><span>{{ 'kind.folder' | t }}</span><span>{{ 'list.status' | t }}</span>@if (kind() === 'user') { <span>{{ 'list.last_signin' | t }}</span> }<span></span>
+        <div class="idp-list-head" [class.users]="kind() === 'user'" aria-hidden="true">
+          <span>{{ (kind() === 'user' ? 'admin.list.name_email' : 'admin.common.name') | t }}</span><span>{{ 'admin.kind.folder' | t }}</span><span>{{ 'admin.list.status' | t }}</span>@if (kind() === 'user') { <span>{{ 'admin.list.last_signin' | t }}</span> }<span></span>
         </div>
       }
-      <ul class="rows">
+      <ul class="kit-rows">
         @for (o of paging.items(); track o.id) {
-          <li class="row lrow" [class.users]="kind() === 'user'">
-            <idp-chip class="c-name" [obj]="o" size="list" [showPath]="false" [showMarks]="false" />
-            <span class="c-path">
+          <li class="kit-row idp-lrow" [class.users]="kind() === 'user'">
+            <idp-chip class="idp-c-name" [obj]="o" size="list" [showPath]="false" [showMarks]="false" />
+            <span class="idp-c-path">
               @for (f of o.path ?? []; track f.id; let last = $last) {
                 <a [routerLink]="['/objects', f.id, 'attributes']">{{ name(f) }}</a>@if (!last) { <span class="sep" aria-hidden="true">›</span> }
               }
             </span>
-            <span class="c-state">
-              @for (m of marks(o); track m.text) { <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span> }
-              @for (p of factorPills(o); track p) { <span class="pill">{{ p }}</span> }
-              @if (unverified(o)) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
+            <span class="idp-c-state">
+              @for (m of marks(o); track m.text) { <span class="kit-pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span> }
+              @for (p of factorPills(o); track p) { <span class="kit-pill">{{ p }}</span> }
+              @if (unverified(o)) { <span class="kit-pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             </span>
             @if (kind() === 'user') {
-              <span class="c-seen"><span class="c-label">{{ 'list.last_signin' | t }} </span>@if (lastSignIn(o); as t) { <time [attr.datetime]="t" [title]="localTime(t)">{{ day(t) }}</time> } @else { <em>{{ 'list.never' | t }}</em> }</span>
+              <span class="idp-c-seen"><span class="idp-c-label">{{ 'admin.list.last_signin' | t }} </span>@if (lastSignIn(o); as t) { <time [attr.datetime]="t" [title]="localTime(t)">{{ day(t) }}</time> } @else { <em>{{ 'admin.list.never' | t }}</em> }</span>
             }
-            <span class="c-act row-actions">
-              <a class="icon-btn" [routerLink]="['/objects', o.id, 'attributes']" [attr.aria-label]="'list.open' | t: { name: name(o) }" [title]="'list.open_title' | t"><idp-icon name="chevron-right" /></a>
+            <span class="idp-c-act kit-row-actions">
+              <a class="kit-btn icon" [routerLink]="['/objects', o.id, 'attributes']" [attr.aria-label]="'admin.list.open' | t: { name: name(o) }" [title]="'admin.list.open_title' | t"><idp-icon name="chevron-right" /></a>
             </span>
           </li>
         }
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
-        <div class="empty">
-          <span class="big-ico" [class]="'big-ico k-' + kind()"><idp-icon [name]="icon()" /></span>
+        <div class="kit-empty">
+          <span class="idp-big-ico" [class]="'big-ico k-' + kind()"><idp-icon [name]="icon()" /></span>
           @if (!filtered() && awaiting() === '1' && kind() === 'user') {
-            <p>{{ 'list.none_awaiting' | t }}</p>
+            <p>{{ 'admin.list.none_awaiting' | t }}</p>
           } @else if (filtered()) {
             <p>{{ text() ? (k('no_match_q') | t: { q: text() }) : (k('no_match') | t) }}</p>
-            <button type="button" (click)="clear()">{{ 'list.clear' | t }}</button>
+            <button type="button" (click)="clear()">{{ 'admin.list.clear' | t }}</button>
           } @else {
             <p>{{ k('none_yet') | t }}</p>
           }
         </div>
       }
       @if (paging.items().length) {
-        <div class="list-foot">
-          <span>{{ 'common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span>
+        <div class="kit-list-foot">
+          <span>{{ 'admin.common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span>
         </div>
       }
     </section>
   `,
   styles: `
-    .toolbar .search-field { flex-basis: 20rem; }
+    .kit-toolbar .kit-search-field { flex-basis: 20rem; }
   `,
 })
 export class ObjectList {
@@ -122,10 +122,10 @@ export class ObjectList {
   protected readonly plural = computed(() => PLURAL[this.kind()]);
   /** The kind's own wording of a text (German nouns differ in gender and plural). */
   protected k(what: 'new' | 'search' | 'no_match' | 'no_match_q' | 'none_yet'): Key {
-    return `list.${what}_${this.kind()}` as const;
+    return `admin.list.${what}_${this.kind()}` as const;
   }
   protected placeholder(): string {
-    return t(`list.placeholder_${this.kind()}`);
+    return t(`admin.list.placeholder_${this.kind()}`);
   }
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);
   protected readonly filtered = computed(() => !!this.q());
@@ -133,7 +133,7 @@ export class ObjectList {
   protected readonly countText = computed(() => {
     const n = this.paging.total();
     if (n == null) return ' ';
-    return t(this.filtered() ? `list.matches_${this.kind()}` : `list.count_${this.kind()}`, { n });
+    return t(this.filtered() ? `admin.list.matches_${this.kind()}` : `admin.list.count_${this.kind()}`, { n });
   });
 
   constructor() {

@@ -35,7 +35,7 @@ import { KitT } from './messages';
       <idp-icon class="caret" name="chevron-down" />
     </button>
     @if (open()) {
-      <div #menu class="menu" role="menu" [attr.aria-label]="'lang.label' | t" (keydown)="menuKeys($event)">
+      <div #menu class="kit-menu" role="menu" [attr.aria-label]="'lang.label' | t" (keydown)="menuKeys($event)">
         @for (l of languages; track l.tag) {
           <button type="button" role="menuitemradio" [attr.aria-checked]="l.tag === current().tag" [attr.lang]="l.tag" (click)="choose(l.tag)">
             {{ l.name }}
@@ -54,20 +54,7 @@ import { KitT } from './messages';
     }
     .cur:hover, .cur[aria-expanded='true'] { background: var(--color-surface-hover); color: var(--color-text); }
     .caret { width: 0.9em; height: 0.9em; }
-    .menu {
-      position: absolute; top: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: 40;
-      min-width: 11rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-1);
-      background: var(--color-surface-raised); border: 1px solid var(--color-border);
-      border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
-    }
-    .menu button {
-      display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%;
-      min-height: 2.25rem; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-m);
-      background: transparent; color: var(--color-text); font: inherit; font-weight: 400; cursor: pointer;
-    }
-    .menu button[aria-checked='true'] { font-weight: 500; }
-    .menu button:hover, .menu button:focus-visible { background: var(--color-surface-hover); outline: none; box-shadow: none; }
-    .tick { color: var(--color-link); }
+    .tick { margin-inline-start: auto; color: var(--color-link); }
     @media (max-width: 48rem) { .caret { display: none; } }
   `,
 })

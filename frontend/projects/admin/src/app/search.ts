@@ -14,24 +14,24 @@ const LIMIT = 50;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="search" /></span><h1>{{ 'common.search' | t }}</h1></div>
+      <div class="page-title"><span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="search" /></span><h1>{{ 'admin.common.search' | t }}</h1></div>
       @if (items(); as list) {
-        <p class="page-sub">{{ list.length >= limit ? ('search.first' | t: { q: q() ?? '' }) : ('search.matches' | t: { n: list.length, q: q() ?? '' }) }}</p>
+        <p class="page-sub">{{ list.length >= limit ? ('admin.search.first' | t: { q: q() ?? '' }) : ('admin.search.matches' | t: { n: list.length, q: q() ?? '' }) }}</p>
       }
     </idp-page-head>
     @if ((q() ?? '').trim().length < 2) {
-      <div class="card empty"><span class="big-ico k-user"><idp-icon name="search" /></span><p>{{ 'search.too_short' | t }}</p></div>
+      <div class="kit-card kit-empty"><span class="idp-big-ico idp-k-user"><idp-icon name="search" /></span><p>{{ 'admin.search.too_short' | t }}</p></div>
     } @else {
-      @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+      @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       @if (items(); as list) {
-        @if (list.length >= limit) { <p class="kit-msg info">{{ 'search.capped' | t }}</p> }
-        <section class="card flush">
-          <ul class="rows">
+        @if (list.length >= limit) { <p class="kit-notice info">{{ 'admin.search.capped' | t }}</p> }
+        <section class="kit-card flush">
+          <ul class="kit-rows">
             @for (o of list; track o.id) {
-              <li class="row"><idp-chip [obj]="o" size="list" /></li>
+              <li class="kit-row"><idp-chip [obj]="o" size="list" /></li>
             }
           </ul>
-          @if (!list.length) { <div class="empty"><p>{{ 'search.nothing' | t: { q: q() ?? '' } }}</p></div> }
+          @if (!list.length) { <div class="kit-empty"><p>{{ 'admin.search.nothing' | t: { q: q() ?? '' } }}</p></div> }
         </section>
       }
     }

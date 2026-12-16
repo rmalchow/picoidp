@@ -1,0 +1,28 @@
+{
+  "//": "The app's paths and key rules: the only app-specific file of the generator (frontend/scripts/i18n.mjs). Each area's file is relative to i18n/<tag>/.",
+  "server": {
+    "file": "server.json",
+    "prefixes": ["app", "band", "chip", "code", "common", "consent", "date", "device", "device_confirm", "digits", "enrol", "field", "lang", "layout", "login", "logout", "mfa", "msg", "passkey", "password", "password_new", "recovery", "remember", "scope", "signup", "totp", "unavailable"],
+    "go": "backend/internal/i18n/catalogs/<tag>.json"
+  },
+  "kit": {
+    "file": "kit.json",
+    "prefixes": ["lang", "menu", "footer", "pager", "apps", "digits", "api", "field"],
+    "ts": "frontend/projects/kit/src/messages.generated.ts",
+    "import": "./i18n"
+  },
+  "apps": [
+    { "area": "profile", "file": "app/profile.json", "ts": "frontend/projects/profile/src/app/messages.generated.ts", "import": "@idp/kit" },
+    { "area": "admin", "file": "app/admin.json", "ts": "frontend/projects/admin/src/app/messages.generated.ts", "import": "@idp/kit" }
+  ],
+  "mail": "backend/internal/mail/templates/<tag>/",
+  "languages": {
+    "go": "backend/internal/i18n/languages.go",
+    "ts": "frontend/projects/kit/src/languages.generated.ts"
+  },
+  "templates": {
+    "angular": ["frontend/projects/kit/src", "frontend/projects/profile/src", "frontend/projects/admin/src"],
+    "go": "backend/internal/web/templates"
+  },
+  "allow": "i18n/allow.txt"
+}

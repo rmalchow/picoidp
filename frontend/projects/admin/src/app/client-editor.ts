@@ -27,46 +27,46 @@ import { SecretBox } from './secret-box';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <section class="kit-section">
-      <idp-attr-form [title]="'client.identity_protocol' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
+    <section class="kit-card">
+      <idp-attr-form [title]="'admin.client.identity_protocol' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
     </section>
     <idp-client-logo [obj]="obj()" (changed)="changed.emit($event)" />
-    <section class="card flush">
-      <div class="kit-section-head">
-        <h2>{{ 'client.who' | t }}</h2>
+    <section class="kit-card flush">
+      <div class="kit-card-head">
+        <h2>{{ 'admin.client.who' | t }}</h2>
       </div>
-      <div class="toolbar">
-        <div class="kit-search search-field">
+      <div class="kit-toolbar">
+        <div class="kit-search kit-search-field">
           <idp-icon name="search" />
-          <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'client.filter_who' | t" [placeholder]="'client.filter' | t" [value]="q()" (input)="type($event)" />
+          <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'admin.client.filter_who' | t" [placeholder]="'admin.client.filter' | t" [value]="q()" (input)="type($event)" />
         </div>
-        <select [attr.aria-label]="'client.kind' | t" (change)="setKind($event)">
-          <option value="" [selected]="!kind()">{{ 'client.all_kinds' | t }}</option>
+        <select [attr.aria-label]="'admin.client.kind' | t" (change)="setKind($event)">
+          <option value="" [selected]="!kind()">{{ 'admin.client.all_kinds' | t }}</option>
           @for (k of kinds; track k) { <option [value]="k" [selected]="kind() === k">{{ kindLabel[k] | t }}</option> }
         </select>
         <idp-pager [paging]="paging" />
       </div>
-      @if (paging.error() || error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
-      <ul class="rows">
+      @if (paging.error() || error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
+      <ul class="kit-rows">
         @for (p of paging.items(); track p.row.principal_id) {
-          <li class="row">
+          <li class="kit-row">
             <idp-chip [obj]="p.other" />
-            @if (p.row.principal_kind === 'folder') { <span class="below-tag" [title]="'client.below_title' | t"><idp-icon name="corner-down-right" /> {{ 'client.below' | t }}</span> }
+            @if (p.row.principal_kind === 'folder') { <span class="idp-below-tag" [title]="'admin.client.below_title' | t"><idp-icon name="corner-down-right" /> {{ 'admin.client.below' | t }}</span> }
             @if (can(obj(), 'write')) {
-              <span class="row-actions">
-                <idp-confirm [iconOnly]="true" icon="x" [label]="'common.remove' | t" [confirmLabel]="'common.remove' | t" [busy]="busy()" [question]="question(p)" (confirmed)="remove(p)" />
+              <span class="kit-row-actions">
+                <idp-confirm [iconOnly]="true" icon="x" [label]="'admin.common.remove' | t" [confirmLabel]="'admin.common.remove' | t" [busy]="busy()" [question]="question(p)" (confirmed)="remove(p)" />
               </span>
             }
           </li>
         }
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
-        <div class="empty small">
+        <div class="kit-empty small">
           @if (filtered()) {
-            <p>{{ 'client.nothing' | t }}</p>
+            <p>{{ 'admin.client.nothing' | t }}</p>
           } @else {
-            <span class="big-ico k-client"><idp-icon name="lock" /></span>
-            <p>{{ 'client.nobody' | t: { name: obj().name } }}</p>
+            <span class="idp-big-ico idp-k-client"><idp-icon name="lock" /></span>
+            <p>{{ 'admin.client.nobody' | t: { name: obj().name } }}</p>
           }
         </div>
       }
@@ -75,37 +75,37 @@ import { SecretBox } from './secret-box';
           @if (adding(); as p) {
             <div class="form-row"><idp-chip [obj]="p" [link]="false" /></div>
             <div class="form-foot">
-              <button type="button" class="ghost" (click)="adding.set(null)">{{ 'common.cancel' | t }}</button>
-              <button type="button" class="primary" [disabled]="busy()" (click)="add(p)"><idp-icon name="check" /> {{ 'common.add' | t }}</button>
+              <button type="button" class="kit-btn ghost" (click)="adding.set(null)">{{ 'admin.common.cancel' | t }}</button>
+              <button type="button" class="kit-btn primary" [disabled]="busy()" (click)="add(p)"><idp-icon name="check" /> {{ 'admin.common.add' | t }}</button>
             </div>
           } @else {
-            <idp-picker [label]="'client.add_who' | t" [placeholder]="'attr.add_placeholder' | t" [kinds]="['user', 'group', 'folder']" [listedIn]="{ principal_of: obj().id }" (picked)="adding.set($event)" />
+            <idp-picker [label]="'admin.client.add_who' | t" [placeholder]="'admin.attr.add_placeholder' | t" [kinds]="['user', 'group', 'folder']" [listedIn]="{ principal_of: obj().id }" (picked)="adding.set($event)" />
           }
         </div>
       }
       @if (paging.items().length) {
-        <div class="list-foot"><span>{{ 'common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
+        <div class="kit-list-foot"><span>{{ 'admin.common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
       }
-      <p class="muted foot">{{ 'client.foot' | t }}</p>
+      <p class="muted foot">{{ 'admin.client.foot' | t }}</p>
     </section>
     @if (obj().confidential && can(obj(), 'credentials')) {
-      <section class="kit-section">
-        <div class="kit-section-head">
-          <h2>{{ 'client.secret' | t }}</h2>
+      <section class="kit-card">
+        <div class="kit-card-head">
+          <h2>{{ 'admin.client.secret' | t }}</h2>
           @if (!secret()) {
-            <idp-confirm [label]="'client.rotate_secret' | t" icon="refresh" [danger]="false" [confirmLabel]="'client.rotate' | t" [busy]="busy()" [question]="'client.rotate_q' | t" (confirmed)="rotate()" />
+            <idp-confirm [label]="'admin.client.rotate_secret' | t" icon="refresh" [danger]="false" [confirmLabel]="'admin.client.rotate' | t" [busy]="busy()" [question]="'admin.client.rotate_q' | t" (confirmed)="rotate()" />
           }
         </div>
-        @if (secretError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+        @if (secretError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
         @if (secret(); as s) {
-          <idp-secret-box [secret]="s" [doneLabel]="'common.close' | t" (done)="secret.set(null)" />
+          <idp-secret-box [secret]="s" [doneLabel]="'admin.common.close' | t" (done)="secret.set(null)" />
         } @else {
-          <p class="muted">{{ 'client.rotate_hint' | t }}</p>
+          <p class="muted">{{ 'admin.client.rotate_hint' | t }}</p>
         }
       </section>
     }
   `,
-  styles: `.toolbar { border-top: 0; padding-top: 0; } .toolbar select { width: auto; }
+  styles: `.kit-toolbar { border-top: 0; padding-top: 0; } .kit-toolbar select { width: auto; }
     .foot { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); font-size: var(--font-size-s); border-top: 1px solid var(--color-border); }`,
 })
 export class ClientEditor {
@@ -128,7 +128,7 @@ export class ClientEditor {
   protected readonly q = signal('');
   protected readonly kind = signal<'' | PrincipalKind>('');
   protected readonly kinds: PrincipalKind[] = ['user', 'group', 'folder'];
-  protected readonly kindLabel: Record<PrincipalKind, Key> = { user: 'client.users', group: 'client.groups', folder: 'client.folders' };
+  protected readonly kindLabel: Record<PrincipalKind, Key> = { user: 'admin.client.users', group: 'admin.client.groups', folder: 'admin.client.folders' };
   protected readonly filtered = computed(() => !!this.q().trim() || !!this.kind());
   private readonly id = computed(() => this.obj().id);
 
@@ -165,18 +165,18 @@ export class ClientEditor {
   }
 
   protected question(p: Resolved<ClientPrincipal>): string {
-    const q = t(`client.remove_${p.row.principal_kind}` as Key, { name: displayName(p.other) });
-    return !this.filtered() && this.paging.total() === 1 ? t('client.remove_last', { question: q, client: this.obj().name }) : q;
+    const q = t(`admin.client.remove_${p.row.principal_kind}` as Key, { name: displayName(p.other) });
+    return !this.filtered() && this.paging.total() === 1 ? t('admin.client.remove_last', { question: q, client: this.obj().name }) : q;
   }
 
   protected add(p: ListObj): Promise<void> {
-    return this.change(() => this.api.addClientPrincipal(this.obj().id, p.id), t('client.added', { name: displayName(p), client: this.obj().name }), true);
+    return this.change(() => this.api.addClientPrincipal(this.obj().id, p.id), t('admin.client.added', { name: displayName(p), client: this.obj().name }), true);
   }
 
   protected remove(p: Resolved<ClientPrincipal>): Promise<void> {
     return this.change(
       () => this.api.removeClientPrincipal(this.obj().id, p.row.principal_id),
-      t('client.removed', { name: displayName(p.other), client: this.obj().name }),
+      t('admin.client.removed', { name: displayName(p.other), client: this.obj().name }),
       false,
     );
   }
@@ -195,7 +195,7 @@ export class ClientEditor {
     this.secretError.set(null);
     await this.action.run(async () => {
       this.secret.set(await this.api.rotateSecret(this.obj().id));
-      this.notices.say(t('client.rotated'));
+      this.notices.say(t('admin.client.rotated'));
     }, (m) => this.secretError.set(m));
   }
 }

@@ -122,7 +122,7 @@ func (t Theme) OverridableTheme() []string {
 func ThemeLocked(overridable []string) (string, error) {
 	for _, n := range overridable {
 		if !slices.Contains(ThemeFields, n) {
-			return "", invalid("overridable", "unknown field "+n)
+			return "", invalid("overridable", "unknown_field", "unknown field "+n)
 		}
 	}
 	var out []string
@@ -151,7 +151,7 @@ func (t Theme) Image(which string) (contentType, digest string) {
 // most max characters.
 func normalizeText(field, v string, max int, multiline bool) (string, error) {
 	if !utf8.ValidString(v) {
-		return "", invalid(field, "not valid UTF-8")
+		return "", invalid(field, "not_utf8", "not valid UTF-8")
 	}
 	v = strings.ReplaceAll(v, "\r\n", "\n")
 	v = strings.ReplaceAll(v, "\r", "\n")
@@ -160,15 +160,15 @@ func normalizeText(field, v string, max int, multiline bool) (string, error) {
 		switch {
 		case r == '\n' && multiline:
 		case r == '\n' || r == '\t':
-			return "", invalid(field, "must be one line")
+			return "", invalid(field, "one_line", "must be one line")
 		case unicode.Is(unicode.Cc, r):
-			return "", invalid(field, "contains control characters")
+			return "", invalid(field, "control_chars", "contains control characters")
 		case unicode.Is(unicode.Cf, r):
-			return "", invalid(field, "contains invisible formatting characters (such as direction overrides)")
+			return "", invalid(field, "invisible", "contains invisible formatting characters (such as direction overrides)")
 		}
 	}
 	if utf8.RuneCountInString(v) > max {
-		return "", invalid(field, fmt.Sprintf("must be at most %d characters", max))
+		return "", invalid(field, "too_long", fmt.Sprintf("must be at most %d characters", max))
 	}
 	return v, nil
 }
@@ -182,7 +182,7 @@ func normalizeAccent(v string) (string, error) {
 		return "", nil
 	}
 	if _, ok := ParseAccent(v); !ok {
-		return "", invalid("accent", "must be # followed by six hexadecimal digits, like #0b5cad")
+		return "", invalid("accent", "accent", "must be # followed by six hexadecimal digits, like #0b5cad")
 	}
 	return v, nil
 }
@@ -198,14 +198,14 @@ func NormalizeThemeText(field, v string) (string, error) {
 	case "message":
 		return normalizeText(field, v, maxMessage, true)
 	}
-	return "", invalid(field, "not a theme text")
+	return "", invalid(field, "not_text", "not a theme text")
 }
 
 // NormalizeFont accepts "" or one of Fonts.
 func NormalizeFont(v string) (string, error) {
 	v = strings.TrimSpace(v)
 	if v != "" && !slices.Contains(Fonts, v) {
-		return "", invalid("font", "must be one of "+strings.Join(Fonts, ", "))
+		return "", invalid("font", "one_of", "must be one of "+strings.Join(Fonts, ", "))
 	}
 	return v, nil
 }
@@ -216,10 +216,10 @@ func NormalizeLook(field, v string) (string, error) {
 	v = strings.TrimSpace(v)
 	vals, ok := lookValues[field]
 	if !ok {
-		return "", invalid(field, "not a theme choice")
+		return "", invalid(field, "not_choice", "not a theme choice")
 	}
 	if v != "" && !slices.Contains(vals, v) {
-		return "", invalid(field, "must be one of "+strings.Join(vals, ", "))
+		return "", invalid(field, "one_of", "must be one of "+strings.Join(vals, ", "))
 	}
 	return v, nil
 }

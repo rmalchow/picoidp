@@ -32,7 +32,7 @@ const LENGTH = 6;
       flex: 1 1 0; min-width: 0; height: 3.25rem; padding: 0; text-align: center;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem;
     }
-    input.code::placeholder { color: var(--color-text-muted); opacity: 0.45; }
+    input.code::placeholder { color: var(--color-text-muted); opacity: 1; }
   `,
 })
 export class Digits {

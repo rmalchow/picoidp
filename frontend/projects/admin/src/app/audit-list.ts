@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Icon, Pager, Paging } from '@idp/kit';
+import { Icon, Pager, Paging, listOf } from '@idp/kit';
 import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { type Key, T, t } from './i18n';
@@ -42,7 +42,7 @@ export function shown(v: unknown): { text: string; title?: string } {
 
 /** One side of a change: a list of plain values (an overridable list) as its names, an empty one as "none". */
 function changeText(v: unknown): string {
-  if (Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object')) return v.length ? v.map((x) => shown(x).text).join(', ') : t('audit.none');
+  if (Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object')) return v.length ? listOf(v.map((x) => shown(x).text), 'unit') : t('admin.audit.none');
   return shown(v).text;
 }
 
@@ -57,22 +57,22 @@ function wordsOf(keys: Record<string, Key>): Record<string, string> {
 const WORDS: Record<string, Record<string, string>> = {
   step: STEPS,
   reason: wordsOf({
-    unknown: 'audit.reason.unknown', password: 'audit.reason.password', inactive: 'audit.reason.inactive',
-    awaiting_approval: 'audit.reason.awaiting_approval',
+    unknown: 'admin.audit.reason.unknown', password: 'admin.audit.reason.password', inactive: 'admin.audit.reason.inactive',
+    awaiting_approval: 'admin.audit.reason.awaiting_approval',
   }),
-  factor: wordsOf({ totp: 'audit.factor.totp', recovery: 'audit.factor.recovery', passkey: 'audit.factor.passkey', other: 'audit.factor.other' }),
-  by: wordsOf({ account: 'audit.by.account', address: 'audit.by.address' }),
+  factor: wordsOf({ totp: 'admin.audit.factor.totp', recovery: 'admin.audit.factor.recovery', passkey: 'admin.audit.factor.passkey', other: 'admin.audit.factor.other' }),
+  by: wordsOf({ account: 'admin.audit.by.account', address: 'admin.audit.by.address' }),
 };
 
 /** A sign-in's factor kinds (the detail's `factors`), each in words (audit-factor-words). */
 export const FACTOR_WORDS: Record<string, string> = wordsOf({
-  password: 'audit.factor.password', totp: 'audit.factor.totp', recovery: 'audit.factor.recovery', passkey: 'audit.factor.passkey',
-  passkey_alone: 'audit.passkey_pin', mail: 'audit.factor.mail',
+  password: 'admin.audit.factor.password', totp: 'admin.audit.factor.totp', recovery: 'admin.audit.factor.recovery', passkey: 'admin.audit.factor.passkey',
+  passkey_alone: 'admin.audit.passkey_pin', mail: 'admin.audit.factor.mail',
 });
 
 /** A passkey answer's kind (the detail's `passkeys`): with user verification or touch only. */
 function passkeyWords(kinds: string): string {
-  return kinds.split(/[ ,]+/).filter(Boolean).every((k) => k.endsWith('-uv')) ? t('audit.passkey_pin') : t('audit.passkey_touch');
+  return kinds.split(/[ ,]+/).filter(Boolean).every((k) => k.endsWith('-uv')) ? t('admin.audit.passkey_pin') : t('admin.audit.passkey_touch');
 }
 
 /**
@@ -121,12 +121,12 @@ export function detailLines(detail: Record<string, unknown> | null, clientAddr?:
     } else if (Array.isArray(v) && v.length === 2 && v.every((x) => x === null || typeof x !== 'object')) {
       out.push({ key, from: shown(v[0]).text, to: shown(v[1]).text });
     } else if (Array.isArray(v) && v.every((x) => typeof x !== 'object')) {
-      out.push({ key, text: v.map((x) => shown(x).text).join(', ') });
+      out.push({ key, text: listOf(v.map((x) => shown(x).text), 'unit') });
     } else {
       out.push({ key, ...shown(v) });
     }
   }
-  if (clientAddr) out.push({ key: t('audit.client_address'), text: clientAddr });
+  if (clientAddr) out.push({ key: t('admin.audit.client_address'), text: clientAddr });
   return out;
 }
 
@@ -134,14 +134,14 @@ export function detailLines(detail: Record<string, unknown> | null, clientAddr?:
 function keysOf(prefix: string, codes: readonly string[]): Record<string, Key> {
   return Object.fromEntries(codes.map((c) => [c, `${prefix}.${c}` as Key]));
 }
-const NOUN = keysOf('audit.noun', [
+const NOUN = keysOf('admin.audit.noun', [
   'acl', 'membership', 'membership.request', 'user', 'group', 'folder', 'client',
   'client.principals', 'client.groups', 'client.secret',
   'user.avatar', 'user.email', 'user.password', 'user.password.reset', 'user.mfa',
   'directory', 'policy', 'theme', 'consent', 'signin', 'signin.code', 'user.signin',
   'device',
 ]);
-const VERB = keysOf('audit.verb', [
+const VERB = keysOf('admin.audit.verb', [
   'create', 'delete', 'update', 'move', 'add', 'remove', 'expire',
   'grant', 'revoke', 'set', 'rotate', 'request', 'bootstrap',
   'principals', 'groups', 'approve', 'verified', 'withdraw', 'decline',
@@ -159,7 +159,7 @@ export function actionLabel(action: string): { text: string; tone: '+' | '-' | '
   const noun = NOUN[action] && !OWN_VERB.has(action) ? action : parts.slice(0, -1).join('.');
   const nounKey = NOUN[noun] ?? NOUN[parts[0]];
   const name = nounKey ? t(nounKey) : parts[0];
-  const text = t('audit.label', { noun: name, verb: VERB[verb] ? t(VERB[verb]) : verb.replace(/_/g, ' ') });
+  const text = t('admin.audit.label', { noun: name, verb: VERB[verb] ? t(VERB[verb]) : verb.replace(/_/g, ' ') });
   return { text, tone: PLUS.has(verb) ? '+' : MINUS.has(verb) ? '-' : '' };
 }
 
@@ -173,21 +173,21 @@ export function subject(e: Pick<AuditEvent, 'action' | 'detail'>): string {
   const { tone } = actionLabel(e.action);
   const sign = tone === '-' ? '−' : '+';
   if (e.action.startsWith('membership.')) return d['member'] ? `${tone === '-' ? '−' : '+'} ${refName(d['member'])}` : '';
-  if (e.action.startsWith('acl.')) return d['permission'] ? t('audit.subject_acl', { sign, permission: String(d['permission']), name: refName(d['principal']) }) : '';
+  if (e.action.startsWith('acl.')) return d['permission'] ? t('admin.audit.subject_acl', { sign, permission: String(d['permission']), name: refName(d['principal']) }) : '';
   if (e.action === 'client.principals' || e.action === 'client.groups') {
     const names = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).map(refName).filter(Boolean) : []);
-    return [...names('added').map((n) => '+ ' + n), ...names('removed').map((n) => '− ' + n)].join(', ');
+    return listOf([...names('added').map((n) => '+ ' + n), ...names('removed').map((n) => '− ' + n)], 'unit');
   }
   return '';
 }
 
 /** The time presets; `label` a catalog key. */
 const PRESETS = [
-  { key: 'any', label: 'audit.preset.any', hours: 0 },
-  { key: '24h', label: 'audit.preset.24h', hours: 24 },
-  { key: '7d', label: 'audit.preset.7d', hours: 24 * 7 },
-  { key: '30d', label: 'audit.preset.30d', hours: 24 * 30 },
-  { key: 'custom', label: 'audit.preset.custom', hours: 0 },
+  { key: 'any', label: 'admin.audit.preset.any', hours: 0 },
+  { key: '24h', label: 'admin.audit.preset.24h', hours: 24 },
+  { key: '7d', label: 'admin.audit.preset.7d', hours: 24 * 7 },
+  { key: '30d', label: 'admin.audit.preset.30d', hours: 24 * 30 },
+  { key: 'custom', label: 'admin.audit.preset.custom', hours: 0 },
 ] as const;
 
 /**
@@ -215,14 +215,14 @@ export function range(preset: string, from: string, to: string, now: Date): { si
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (paged()) {
-      <div class="toolbar">
-        <div class="range" role="group" [attr.aria-label]="'audit.time' | t">
-          <label class="visually-hidden" [for]="id + '-from'">{{ 'audit.from' | t }}</label>
-          <input [id]="id + '-from'" type="date" [title]="'audit.from_title' | t" [disabled]="preset() !== 'custom'" [value]="from()" (change)="setDay('from', $event)" />
+      <div class="kit-toolbar">
+        <div class="range" role="group" [attr.aria-label]="'admin.audit.time' | t">
+          <label class="visually-hidden" [for]="id + '-from'">{{ 'admin.audit.from' | t }}</label>
+          <input [id]="id + '-from'" type="date" [title]="'admin.audit.from_title' | t" [disabled]="preset() !== 'custom'" [value]="from()" (change)="setDay('from', $event)" />
           <span class="muted" aria-hidden="true">–</span>
-          <label class="visually-hidden" [for]="id + '-to'">{{ 'audit.to' | t }}</label>
-          <input [id]="id + '-to'" type="date" [title]="'audit.to_title' | t" [disabled]="preset() !== 'custom'" [value]="to()" (change)="setDay('to', $event)" />
-          <label class="visually-hidden" [for]="id + '-when'">{{ 'audit.time_range' | t }}</label>
+          <label class="visually-hidden" [for]="id + '-to'">{{ 'admin.audit.to' | t }}</label>
+          <input [id]="id + '-to'" type="date" [title]="'admin.audit.to_title' | t" [disabled]="preset() !== 'custom'" [value]="to()" (change)="setDay('to', $event)" />
+          <label class="visually-hidden" [for]="id + '-when'">{{ 'admin.audit.time_range' | t }}</label>
           <select [id]="id + '-when'" (change)="choose($event)">
             @for (p of presets; track p.key) { <option [value]="p.key" [selected]="preset() === p.key">{{ p.label | t }}</option> }
           </select>
@@ -230,24 +230,24 @@ export function range(preset: string, from: string, to: string, now: Date): { si
         <idp-pager [paging]="paging" />
       </div>
     }
-    @if (paging.error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
-    <div class="ev-list" [class.no-target]="!!object()" role="list">
-      <div class="ev ev-head" aria-hidden="true">
-        <span></span><span>{{ 'audit.time' | t }}</span><span>{{ 'audit.actor' | t }}</span><span>{{ 'audit.action' | t }}</span>@if (!object()) { <span>{{ 'audit.target' | t }}</span> }
+    @if (paging.error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
+    <div class="idp-ev-list" [class.no-target]="!!object()" role="list">
+      <div class="idp-ev ev-head" aria-hidden="true">
+        <span></span><span>{{ 'admin.audit.time' | t }}</span><span>{{ 'admin.audit.actor' | t }}</span><span>{{ 'admin.audit.action' | t }}</span>@if (!object()) { <span>{{ 'admin.audit.target' | t }}</span> }
       </div>
       @for (e of paging.items(); track e.id) {
-        <div class="ev" role="listitem" [class.open]="open().has(e.id)">
+        <div class="idp-ev" role="listitem" [class.open]="open().has(e.id)">
           <span class="tog">
-            <button type="button" class="icon-btn" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'audit.details_of' | t: { action: label(e).text }" [title]="'audit.details' | t" (click)="toggle(e.id)">
+            <button type="button" class="kit-btn icon" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'admin.audit.details_of' | t: { action: label(e).text }" [title]="'admin.audit.details' | t" (click)="toggle(e.id)">
               <idp-icon name="chevron-right" />
             </button>
           </span>
           <span class="time" [title]="e.occurred_at | date: 'yyyy-MM-dd HH:mm:ss'">{{ e.occurred_at | date: 'yyyy-MM-dd HH:mm' }}</span>
           <span class="actor">
             @if (e.actor.id === null && e.actor.name === 'anonymous') {
-              <span class="anon">{{ 'audit.anonymous' | t }}</span>
+              <span class="anon">{{ 'admin.audit.anonymous' | t }}</span>
             } @else if (e.actor.id === null && !e.actor.deleted) {
-              <span class="chip chip-compact sys"><span class="chip-ico"><idp-icon name="cog" /></span><span class="chip-name">{{ e.actor.name }}</span></span>
+              <span class="kit-chip kit-chip-compact sys"><span class="kit-chip-ico"><idp-icon name="cog" /></span><span class="kit-chip-name">{{ e.actor.name }}</span></span>
             } @else {
               <idp-chip [obj]="$any(e.actor)" [showPath]="false" />
             }
@@ -256,7 +256,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
             @if (label(e); as a) { <span class="tag" [class]="'tag t' + (a.tone === '+' ? 'p' : a.tone === '-' ? 'm' : 'n')"><span class="dot" aria-hidden="true"></span>{{ a.text }}</span> }
           </span>
           @if (!object()) {
-            <span class="target"><span class="arrow" aria-hidden="true">→</span>@if (e.target) { <idp-chip [obj]="e.target" [showPath]="false" /> } @else { <span class="none" [title]="'audit.no_target' | t">—</span> }@if (subj(e); as x) { <span class="subj">{{ x }}</span> }</span>
+            <span class="target"><span class="arrow" aria-hidden="true">→</span>@if (e.target) { <idp-chip [obj]="e.target" [showPath]="false" /> } @else { <span class="none" [title]="'admin.audit.no_target' | t">—</span> }@if (subj(e); as x) { <span class="subj">{{ x }}</span> }</span>
           } @else if (subj(e); as x) {
             <span class="target"><span class="subj">{{ x }}</span></span>
           }
@@ -274,26 +274,26 @@ export function range(preset: string, from: string, to: string, now: Date): { si
                   }
                 </dd>
               } @empty {
-                <dd class="muted">{{ 'audit.no_details' | t }}</dd>
+                <dd class="muted">{{ 'admin.audit.no_details' | t }}</dd>
               }
             </dl>
           }
         </div>
       } @empty {
-        @if (!paging.loading()) { <div class="empty small"><p>{{ (paging.hasPrev() || paging.hasNext() ? 'audit.none_on_page' : ranged() ? 'audit.none_in_time' : 'audit.none_yet') | t }}</p></div> }
+        @if (!paging.loading()) { <div class="kit-empty small"><p>{{ (paging.hasPrev() || paging.hasNext() ? 'admin.audit.none_on_page' : ranged() ? 'admin.audit.none_in_time' : 'admin.audit.none_yet') | t }}</p></div> }
       }
     </div>
   `,
   styles: `
-    .toolbar { padding-top: var(--space-3); padding-bottom: var(--space-3); margin-bottom: var(--space-3); }
+    .kit-toolbar { padding-top: var(--space-3); padding-bottom: var(--space-3); margin-bottom: var(--space-3); }
     .range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     .range input { width: 9.5rem; font-size: var(--font-size-s); }
     .range select { width: 8.5rem; font-size: var(--font-size-s); }
-    .ev-list { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1.3fr); }
-    .ev-list.no-target { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1fr); }
+    .idp-ev-list { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1.3fr); }
+    .idp-ev-list.no-target { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1fr); }
     /* The summary line is the first grid row with its own minimum height: opening the detail (a second
        row) must not shrink it, as a min-height on the whole row did, which made the line jump. */
-    .ev {
+    .idp-ev {
       display: grid; grid-template-columns: var(--cols); grid-template-rows: minmax(2.5rem, auto); align-items: center; column-gap: var(--space-4);
       padding: var(--space-1) var(--space-5); border-top: 1px solid var(--color-border);
     }
@@ -303,15 +303,15 @@ export function range(preset: string, from: string, to: string, now: Date): { si
     .tag { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-s); font-weight: 500; }
     .dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--color-text-muted); flex: none; }
     .tp .dot { background: var(--tone-ok); } .tm .dot { background: var(--tone-bad); }
-    .ev:hover:not(.ev-head) { background: var(--color-surface-hover); }
-    .ev.open { background: var(--color-surface-sunken); }
+    .idp-ev:hover:not(.ev-head) { background: var(--color-surface-hover); }
+    .idp-ev.open { background: var(--color-surface-sunken); }
     .ev-head { border-top: 0; padding-top: 0; padding-bottom: var(--space-2); font-size: var(--font-size-xs); font-weight: 600;
       letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
     .time { white-space: nowrap; font-size: var(--font-size-s); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
     .actor, .target { min-width: 0; }
     .sys { align-items: center; }
-    .sys .chip-ico { color: var(--color-text-muted); background: var(--color-surface-hover); }
-    .sys .chip-name { color: var(--color-text-muted); }
+    .sys .kit-chip-ico { color: var(--color-text-muted); background: var(--color-surface-hover); }
+    .sys .kit-chip-name { color: var(--color-text-muted); }
     .anon, .none { color: var(--color-text-muted); font-size: var(--font-size-s); }
     .tog { display: flex; margin-left: calc(-1 * var(--space-2)); }
     .tog idp-icon { transition: transform var(--transition-fast); }
@@ -326,7 +326,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
     .arr { color: var(--color-text-muted); }
     @media (max-width: 48rem) {
       .ev-head { display: none; }
-      .ev, .ev-list.no-target .ev { grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'tog action time' '. actor actor' '. target target'; column-gap: var(--space-3); row-gap: var(--space-1); padding: var(--space-2) var(--space-4); }
+      .idp-ev, .idp-ev-list.no-target .idp-ev { grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'tog action time' '. actor actor' '. target target'; column-gap: var(--space-3); row-gap: var(--space-1); padding: var(--space-2) var(--space-4); }
       .time { grid-area: time; text-align: right; } .tog { grid-area: tog; } .action { grid-area: action; } .actor { grid-area: actor; } .target { grid-area: target; }
       .arrow { display: inline; }
     }

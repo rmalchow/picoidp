@@ -13,13 +13,13 @@ import { MeApi } from './me-api';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">{{ 'nav.apps' | t }}</h1>
+    <h1 class="kit-page-title">{{ 'profile.nav.apps' | t }}</h1>
     <idp-app-tiles [apps]="apps()" [shortcut]="true">
-      @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+      @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
     </idp-app-tiles>
   `,
   styles: `
-    .kit-msg { margin: 0 var(--space-5) var(--space-5); }
+    .kit-notice { margin: 0 var(--space-5) var(--space-5); }
   `,
 })
 export class Apps {

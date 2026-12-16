@@ -13,8 +13,8 @@ import { can } from './rules';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <section class="kit-section">
-      <idp-attr-form [title]="'kind.group' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
+    <section class="kit-card">
+      <idp-attr-form [title]="'admin.kind.group' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
     </section>
     <idp-relations mode="members" [obj]="obj()" />
   `,

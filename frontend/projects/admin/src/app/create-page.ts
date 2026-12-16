@@ -28,21 +28,21 @@ export interface CreateField {
  */
 export const CREATE_FIELDS: Record<Kind, readonly CreateField[]> = {
   user: [
-    { key: 'email', label: 'field.email', type: 'email', required: true },
-    { key: 'username', label: 'field.username', required: true },
-    { key: 'display_name', label: 'field.display_name' },
-    { key: 'given_name', label: 'field.given_name' },
-    { key: 'family_name', label: 'field.family_name' },
+    { key: 'email', label: 'admin.field.email', type: 'email', required: true },
+    { key: 'username', label: 'admin.field.username', required: true },
+    { key: 'display_name', label: 'admin.field.display_name' },
+    { key: 'given_name', label: 'admin.field.given_name' },
+    { key: 'family_name', label: 'admin.field.family_name' },
   ],
   group: [
-    { key: 'name', label: 'common.name', required: true },
-    { key: 'description', label: 'common.description' },
+    { key: 'name', label: 'admin.common.name', required: true },
+    { key: 'description', label: 'admin.common.description' },
   ],
-  folder: [{ key: 'name', label: 'common.name', required: true }],
+  folder: [{ key: 'name', label: 'admin.common.name', required: true }],
   client: [
-    { key: 'client_id', label: 'field.client_id', required: true },
-    { key: 'display_name', label: 'field.display_name' },
-    { key: 'confidential', label: 'field.confidential', type: 'toggle', hint: 'create.confidential_hint' },
+    { key: 'client_id', label: 'admin.field.client_id', required: true },
+    { key: 'display_name', label: 'admin.field.display_name' },
+    { key: 'confidential', label: 'admin.field.confidential', type: 'toggle', hint: 'admin.create.confidential_hint' },
   ],
 };
 
@@ -89,34 +89,34 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <nav class="adm-crumbs" [attr.aria-label]="'create.location' | t">
-        <span>{{ 'common.directory' | t }}</span><idp-icon class="sep" name="chevron-right" />
+      <nav class="adm-crumbs" [attr.aria-label]="'admin.create.location' | t">
+        <span>{{ 'admin.common.directory' | t }}</span><idp-icon class="sep" name="chevron-right" />
         <a [routerLink]="['/', plural()]">{{ title() }}</a><idp-icon class="sep" name="chevron-right" />
-        <span aria-current="page">{{ 'create.new' | t }}</span>
+        <span aria-current="page">{{ 'admin.create.new' | t }}</span>
       </nav>
-      <div class="page-title"><span class="big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>{{ heading() | t }}</h1></div>
+      <div class="page-title"><span class="idp-big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>{{ heading() | t }}</h1></div>
     </idp-page-head>
     <div class="kit-stack">
       @if (secret(); as s) {
-        <section class="kit-section">
-          <h2>{{ 'create.client_created' | t: { name: s.obj.name } }}</h2>
-          <idp-secret-box [secret]="s.secret" [doneLabel]="'create.continue' | t" (done)="open(s.obj)" />
+        <section class="kit-card">
+          <h2>{{ 'admin.create.client_created' | t: { name: s.obj.name } }}</h2>
+          <idp-secret-box [secret]="s.secret" [doneLabel]="'admin.create.continue' | t" (done)="open(s.obj)" />
         </section>
       } @else {
-        <section class="card flush" [class.off]="!folder()">
+        <section class="kit-card flush" [class.is-inactive]="!folder()">
           <div class="folder">
-            <span class="col-label" id="create-folder">{{ 'kind.folder' | t }}<span class="req" aria-hidden="true">*</span></span>
+            <span class="col-label" id="create-folder">{{ 'admin.kind.folder' | t }}<span class="idp-req" aria-hidden="true">*</span></span>
             <div class="folder-pick" aria-labelledby="create-folder">
               @if (folder(); as f) {
                 <div class="picked">
                   <idp-chip [obj]="f" size="inline" [link]="false" />
-                  <button type="button" class="icon-btn" [attr.aria-label]="'create.select_other' | t" [title]="'create.select_other' | t" (click)="folder.set(null)"><idp-icon name="x" /></button>
+                  <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.create.select_other' | t" [title]="'admin.create.select_other' | t" (click)="folder.set(null)"><idp-icon name="x" /></button>
                 </div>
               } @else {
-                <idp-picker [label]="'create.select_folder' | t" [placeholder]="'create.select_folder_ph' | t" [kinds]="['folder']" need="create"
-                  [refusal]="'create.refusal' | t" [emptyText]="'create.no_folder' | t" (picked)="folder.set($event)" />
+                <idp-picker [label]="'admin.create.select_folder' | t" [placeholder]="'admin.create.select_folder_ph' | t" [kinds]="['folder']" need="create"
+                  [refusal]="'admin.create.refusal' | t" [emptyText]="'admin.create.no_folder' | t" (picked)="folder.set($event)" />
               }
-              @if (folderError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+              @if (folderError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
             </div>
           </div>
           <form class="fields" (submit)="$event.preventDefault(); create()">
@@ -126,23 +126,23 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
                   <span class="col-label" [id]="'new-' + f.key">{{ f.label | t }}</span>
                   <div class="toggle-line"><idp-toggle [checked]="!!v()[f.key]" [disabled]="!folder()" [label]="f.label | t" (changed)="set(f.key, $event)">{{ f.hint ? (f.hint | t) : '' }}</idp-toggle></div>
                 } @else {
-                  <label class="col-label" [for]="'new-' + f.key">{{ f.label | t }}@if (f.required) {<span class="req" aria-hidden="true">*</span>}</label>
+                  <label class="col-label" [for]="'new-' + f.key">{{ f.label | t }}@if (f.required) {<span class="idp-req" aria-hidden="true">*</span>}</label>
                   <input [id]="'new-' + f.key" [type]="f.type === 'email' ? 'email' : 'text'" [disabled]="!folder()" [value]="v()[f.key] ?? ''"
                     [attr.aria-invalid]="field() === f.key ? true : null" (input)="set(f.key, value($event))" />
                 }
               </div>
             }
-            <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">{{ 'common.create' | t }}</button>
+            <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">{{ 'admin.common.create' | t }}</button>
           </form>
           <div class="foot">
             @if (kind() === 'user') {
-              <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">{{ 'create.send_link' | t }}</idp-toggle>
+              <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">{{ 'admin.create.send_link' | t }}</idp-toggle>
             }
             <span class="grow"></span>
             <div class="form-foot">
               @if (error(); as e) { <p class="kit-field-error" role="alert">{{ e }}</p> }
-              <button type="button" class="ghost" (click)="leave()">{{ 'common.cancel' | t }}</button>
-              <button type="button" class="primary" [disabled]="busy() || !ready()" (click)="create()"><idp-icon name="plus" /> {{ 'common.create' | t }}</button>
+              <button type="button" class="kit-btn ghost" (click)="leave()">{{ 'admin.common.cancel' | t }}</button>
+              <button type="button" class="kit-btn primary" [disabled]="busy() || !ready()" (click)="create()"><idp-icon name="plus" /> {{ 'admin.common.create' | t }}</button>
             </div>
           </div>
         </section>
@@ -150,10 +150,10 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
     </div>
   `,
   styles: `
-    .off .fields .col-label { opacity: 0.55; }
+    .is-inactive .fields .col-label { opacity: 0.55; }
     .folder { padding: var(--space-5); border-bottom: 1px solid var(--color-border); }
     .folder-pick { display: flex; flex-direction: column; gap: var(--space-2); min-height: var(--control-height); }
-    .folder-pick .kit-msg { margin: 0; }
+    .folder-pick .kit-notice { margin: 0; }
     .folder idp-picker { max-width: 28rem; }
     .picked { display: flex; align-items: center; gap: var(--space-2); height: var(--control-height); }
     .col-label { display: block; padding-bottom: var(--space-1); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
@@ -189,7 +189,7 @@ export class CreatePage {
   protected readonly fields = computed(() => CREATE_FIELDS[this.kind()]);
   protected readonly plural = computed(() => PLURAL[this.kind()]);
   protected readonly title = computed(() => TITLE[this.kind()]);
-  protected readonly heading = computed(() => `create.title_${this.kind()}` as Key);
+  protected readonly heading = computed(() => `admin.create.title_${this.kind()}` as Key);
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);
   /** Fields typed into: an email no longer overwrites them with its guess. */
   private readonly touched = new Set<string>();
@@ -211,7 +211,7 @@ export class CreatePage {
         this.api.object(id).then(
           (f) => {
             if (f.kind === 'folder' && can(f, 'create')) this.folder.set(f);
-            else this.folderError.set(t('create.not_in', { name: displayName(f) }));
+            else this.folderError.set(t('admin.create.not_in', { name: displayName(f) }));
           },
           (err) => this.folderError.set(apiError(err).message),
         );
@@ -244,7 +244,7 @@ export class CreatePage {
     if (!f || this.busy() || !this.ready()) return;
     const b = bodyOf(this.kind(), this.v());
     if ('missing' in b) {
-      this.error.set(t('attr.required', { label: t(b.missing.label) }));
+      this.error.set(t('admin.attr.required', { label: t(b.missing.label) }));
       this.field.set(b.missing.key);
       return;
     }
@@ -274,7 +274,7 @@ export class CreatePage {
     if (can(obj, 'read')) {
       void this.router.navigate(['/objects', obj.id, 'attributes']);
     } else {
-      this.notices.carry(t('create.created_unseen', { name: obj.name, folder: displayName(this.folder()!) }));
+      this.notices.carry(t('admin.create.created_unseen', { name: obj.name, folder: displayName(this.folder()!) }));
       void this.router.navigate(['/', this.plural()]);
     }
   }
@@ -282,12 +282,12 @@ export class CreatePage {
   /** The sign-in mail for a new user ("Send sign-in"), when the caller may send it; what to tell about it. */
   private async link(c: Created): Promise<string> {
     if (c.kind !== 'user') return '';
-    if (!can(c, 'credentials')) return t('create.ask_credentials', { name: c.name });
+    if (!can(c, 'credentials')) return t('admin.create.ask_credentials', { name: c.name });
     try {
       await this.api.sendSignIn(c.id);
       return '';
     } catch (err) {
-      return t('create.mail_failed', { email: c.email, error: apiError(err).message });
+      return t('admin.create.mail_failed', { email: c.email, error: apiError(err).message });
     }
   }
 

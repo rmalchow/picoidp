@@ -162,7 +162,7 @@ func (q ObjectQuery) where(now time.Time, filter bool) (sqlParts, error) {
 		return p, errNoAccess
 	}
 	if len(q.IDs) > idChunk {
-		return p, &InvalidError{Field: "id", Reason: "too many"}
+		return p, &InvalidError{Field: "id", Code: "too_many", Reason: "too many"}
 	}
 	p.add("o.id <> ?", AdminClientID)
 	if len(q.Kinds) > 0 && len(q.Kinds) < len(objectKinds) {

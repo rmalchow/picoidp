@@ -26,12 +26,12 @@ func (h *handler) sendSignIn(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	if !u.Active(time.Now()) {
-		apiError(w, http.StatusConflict, "inactive", "the user is disabled, expired or awaiting approval", "")
+		apiError(w, http.StatusConflict, "inactive", "", "")
 		return
 	}
 	if err := h.auth.SendSignIn(r.Context(), a.actor(), u.ID); errors.Is(err, auth.ErrSignInMailTooSoon) {
 		w.Header().Set("Retry-After", "60")
-		apiError(w, http.StatusTooManyRequests, "too_soon", err.Error(), "")
+		apiError(w, http.StatusTooManyRequests, "too_soon", "", "")
 		return
 	} else if err != nil {
 		h.adminFail(w, r, err)
@@ -68,9 +68,9 @@ func (h *handler) deletePassword(w http.ResponseWriter, r *http.Request, a adm) 
 	err := h.auth.DeletePassword(r.Context(), a.actor(), obj.ID)
 	switch {
 	case errors.Is(err, auth.ErrOwnPassword):
-		apiError(w, http.StatusConflict, "own_password", "you cannot delete your own password", "")
+		apiError(w, http.StatusConflict, "own_password", "", "")
 	case errors.Is(err, auth.ErrNoPassword):
-		apiError(w, http.StatusConflict, "no_password", "the user has no password", "")
+		apiError(w, http.StatusConflict, "no_password", "", "")
 	case err != nil:
 		h.adminFail(w, r, err)
 	default:
@@ -124,7 +124,7 @@ func (h *handler) rotateSecret(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	if !c.Confidential {
-		apiError(w, http.StatusConflict, "public_client", "a public client has no secret", "")
+		apiError(w, http.StatusConflict, "public_client", "", "")
 		return
 	}
 	secret, err := h.dir.RotateClientSecret(r.Context(), a.actor(), c.ID)

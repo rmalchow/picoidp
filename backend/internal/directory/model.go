@@ -229,8 +229,10 @@ func (e *ConflictError) Error() string {
 func (e *ConflictError) Is(target error) bool { return target == ErrConflict }
 
 // InvalidError is a value refused by validation, naming the field.
+// Code is the machine reason the API sends and the catalogue names (field.<code>): stable, never shown as it is.
 type InvalidError struct {
 	Field  string
+	Code   string
 	Reason string
 }
 

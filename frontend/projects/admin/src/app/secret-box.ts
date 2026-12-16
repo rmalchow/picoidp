@@ -8,17 +8,17 @@ import { T } from './i18n';
   imports: [Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="kit-msg info" role="status">
-      <p><strong>{{ 'secret.copy_now' | t }}</strong></p>
-      <div class="row">
+    <div class="kit-notice info" role="status">
+      <p><strong>{{ 'admin.secret.copy_now' | t }}</strong></p>
+      <div class="kit-row">
         <code>{{ secret() }}</code>
-        <button type="button" (click)="copy()"><idp-icon [name]="copied() ? 'check' : 'copy'" /> {{ (copied() ? 'secret.copied' : 'secret.copy') | t }}</button>
-        <button type="button" class="primary" (click)="done.emit()">{{ doneLabel() ?? ('secret.done' | t) }}</button>
+        <button type="button" (click)="copy()"><idp-icon [name]="copied() ? 'check' : 'copy'" /> {{ (copied() ? 'admin.secret.copied' : 'admin.secret.copy') | t }}</button>
+        <button type="button" class="kit-btn primary" (click)="done.emit()">{{ doneLabel() ?? ('admin.secret.done' | t) }}</button>
       </div>
     </div>
   `,
   styles: `
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    .kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     code { font-size: var(--font-size-m); overflow-wrap: anywhere; user-select: all; }
   `,
 })

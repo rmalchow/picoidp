@@ -15,10 +15,10 @@ interface Figure {
 
 /** The card's four figures (sign-in-statistics design Decision 10). */
 export const FIGURES: readonly Figure[] = [
-  { key: 'ok', label: 'stats.f_ok', color: 'var(--tone-ok)', of: (m, a) => m === 'signin' && a === 'success' },
-  { key: 'failed', label: 'stats.f_failed', color: 'var(--tone-bad)', of: (m, a) => (m === 'password' || m === 'passkey') && a === 'failure' },
-  { key: 'mfa', label: 'stats.f_mfa', color: 'var(--tone-warn)', of: (m, a) => m === 'second_factor' && a === 'failure' },
-  { key: 'refused', label: 'stats.o_throttled', color: 'var(--tone-info)', of: (_m, a) => a === 'throttled' },
+  { key: 'ok', label: 'admin.stats.f_ok', color: 'var(--tone-ok)', of: (m, a) => m === 'signin' && a === 'success' },
+  { key: 'failed', label: 'admin.stats.f_failed', color: 'var(--tone-bad)', of: (m, a) => (m === 'password' || m === 'passkey') && a === 'failure' },
+  { key: 'mfa', label: 'admin.stats.f_mfa', color: 'var(--tone-warn)', of: (m, a) => m === 'second_factor' && a === 'failure' },
+  { key: 'refused', label: 'admin.stats.o_throttled', color: 'var(--tone-info)', of: (_m, a) => a === 'throttled' },
 ];
 
 /** Each figure's values per bucket: the sum of the series it covers; the labels in the current language. */
@@ -44,10 +44,10 @@ export const total = (values: readonly number[]): number => values.reduce((a, b)
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (stats(); as s) {
-      <section class="card stats">
-        <div class="kit-section-head">
-          <h2>{{ 'stats.card_title' | t }}</h2>
-          <a routerLink="/statistics" class="button ghost">{{ 'stats.details' | t }} <idp-icon name="arrow-right" /></a>
+      <section class="kit-card stats">
+        <div class="kit-card-head">
+          <h2>{{ 'admin.stats.card_title' | t }}</h2>
+          <a routerLink="/statistics" class="kit-btn ghost">{{ 'admin.stats.details' | t }} <idp-icon name="arrow-right" /></a>
         </div>
         <div class="figures">
           @for (l of lines(); track l.label) {

@@ -15,11 +15,11 @@ export const GROUPS_PAGE = 10;
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">{{ 'nav.groups' | t }}</h1>
-    <section class="card flush">
-      <nav class="kit-tabs sub" [attr.aria-label]="'nav.groups' | t">
-        <a routerLink="mine" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'groups.mine' | t }}</a>
-        <a routerLink="available" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'groups.available' | t }}</a>
+    <h1 class="kit-page-title">{{ 'profile.nav.groups' | t }}</h1>
+    <section class="kit-card flush">
+      <nav class="kit-tabs sub" [attr.aria-label]="'profile.nav.groups' | t">
+        <a routerLink="mine" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'profile.groups.mine' | t }}</a>
+        <a routerLink="available" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'profile.groups.available' | t }}</a>
       </nav>
       <router-outlet />
     </section>
@@ -45,95 +45,95 @@ type Entry = MyGroup | AvailableGroup;
   imports: [DatePipe, Icon, Pager, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="toolbar">
-      <div class="kit-search search-field">
+    <div class="kit-toolbar">
+      <div class="kit-search kit-search-field">
         <idp-icon name="search" />
-        <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'groups.search' | t" [placeholder]="'groups.search_placeholder' | t" [value]="text()" (input)="type($event)" />
+        <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'profile.groups.search' | t" [placeholder]="'profile.groups.search_placeholder' | t" [value]="text()" (input)="type($event)" />
       </div>
       <idp-pager [paging]="paging" />
     </div>
-    @if (paging.error(); as e) { <p class="kit-msg bad msg" role="alert">{{ e }}</p> }
-    <ul class="rows" [class]="'rows ' + which()">
+    @if (paging.error(); as e) { <p class="kit-notice bad msg" role="alert">{{ e }}</p> }
+    <ul class="kit-rows" [class]="'rows ' + which()">
       @for (g of paging.items(); track g.id) {
-        <li class="row">
-          <span class="chip chip-list k-group">
-            <span class="chip-ico" aria-hidden="true"><idp-icon name="users" /></span>
-            <span class="chip-body">
-              <span class="chip-l1">
-                <span class="chip-name">{{ g.name }}</span>
-                @if (expires(g); as x) { <span class="pill warn"><idp-icon name="clock" /> {{ 'groups.expires' | t: { date: (x | date: 'yyyy-MM-dd') ?? '' } }}</span> }
-                @if (g.request; as r) { <span class="pill info">{{ (r.kind === 'extend' ? 'groups.extension_requested' : 'groups.requested') | t }}</span> }
+        <li class="kit-row">
+          <span class="kit-chip kit-chip-list idp-k-group">
+            <span class="kit-chip-ico" aria-hidden="true"><idp-icon name="users" /></span>
+            <span class="kit-chip-body">
+              <span class="kit-chip-l1">
+                <span class="kit-chip-name">{{ g.name }}</span>
+                @if (expires(g); as x) { <span class="kit-pill warn"><idp-icon name="clock" /> {{ 'profile.groups.expires' | t: { date: (x | date: 'yyyy-MM-dd') ?? '' } }}</span> }
+                @if (g.request; as r) { <span class="kit-pill info">{{ (r.kind === 'extend' ? 'profile.groups.extension_requested' : 'profile.groups.requested') | t }}</span> }
               </span>
               @if (g.path.length) {
-                <span class="chip-path">
+                <span class="kit-chip-path">
                   @for (f of g.path; track f.id; let last = $last) {
                     <span>{{ folderName(f.name) }}</span>@if (!last) { <span class="sep" aria-hidden="true"> › </span> }
                   }
                 </span>
               }
-              @if (g.description) { <span class="chip-l3">{{ g.description }}</span> } @else { <span class="chip-l3 none">{{ 'groups.no_description' | t }}</span> }
+              @if (g.description) { <span class="kit-chip-l3">{{ g.description }}</span> } @else { <span class="kit-chip-l3 none">{{ 'profile.groups.no_description' | t }}</span> }
             </span>
           </span>
-          <span class="row-actions acts">
+          <span class="kit-row-actions acts">
             @if (g.request) {
-              <button type="button" class="icon-btn danger" [attr.aria-label]="(g.request.kind === 'extend' ? 'groups.withdraw_extension' : 'groups.withdraw') | t" [title]="(g.request.kind === 'extend' ? 'groups.withdraw_extension' : 'groups.withdraw') | t" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
+              <button type="button" class="kit-btn icon danger" [attr.aria-label]="(g.request.kind === 'extend' ? 'profile.groups.withdraw_extension' : 'profile.groups.withdraw') | t" [title]="(g.request.kind === 'extend' ? 'profile.groups.withdraw_extension' : 'profile.groups.withdraw') | t" [disabled]="busy()" (click)="withdraw(g)"><idp-icon name="x" /></button>
             } @else if (which() === 'available' || expires(g)) {
               @if (which() === 'available') {
-                <button type="button" class="icon-btn go" [attr.aria-label]="'groups.apply' | t" [title]="'groups.apply' | t" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="plus" /></button>
+                <button type="button" class="kit-btn icon go" [attr.aria-label]="'profile.groups.apply' | t" [title]="'profile.groups.apply' | t" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="plus" /></button>
               } @else {
-                <button type="button" class="icon-btn go" [attr.aria-label]="'groups.request_extension' | t" [title]="'groups.request_extension' | t" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="refresh" /></button>
+                <button type="button" class="kit-btn icon go" [attr.aria-label]="'profile.groups.request_extension' | t" [title]="'profile.groups.request_extension' | t" [attr.data-ask]="g.id" [attr.aria-expanded]="asking() === g.id" [disabled]="busy()" (click)="open(g)"><idp-icon name="refresh" /></button>
               }
             }
           </span>
         </li>
         @if (asking() === g.id) {
-          <li class="ask">
-            <form (submit)="send($event)" (keydown.escape)="cancel()" [attr.aria-label]="(which() === 'available' ? 'groups.apply_to' : 'groups.extend_of') | t: { name: g.name }">
+          <li class="idp-ask">
+            <form (submit)="send($event)" (keydown.escape)="cancel()" [attr.aria-label]="(which() === 'available' ? 'profile.groups.apply_to' : 'profile.groups.extend_of') | t: { name: g.name }">
               <div class="reason">
-                <label [for]="'reason-' + g.id">{{ 'groups.reason' | t }}</label>
+                <label [for]="'reason-' + g.id">{{ 'profile.groups.reason' | t }}</label>
                 <input class="reason-input" [id]="'reason-' + g.id" maxlength="200" autocomplete="off" [value]="reason()" (input)="reason.set($any($event.target).value)" />
               </div>
               <div class="kit-form-actions">
-                <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'common.send' | t }}</button>
-                <button type="button" class="ghost" (click)="cancel()">{{ 'common.cancel' | t }}</button>
+                <button type="submit" class="kit-btn primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'profile.common.send' | t }}</button>
+                <button type="button" class="kit-btn ghost" (click)="cancel()">{{ 'profile.common.cancel' | t }}</button>
               </div>
               @if (rowError()?.id === g.id) { <p class="kit-field-error" role="alert">{{ rowError()!.message }}</p> }
             </form>
           </li>
         } @else if (rowError()?.id === g.id) {
-          <li class="row-error"><p class="kit-field-error" role="alert">{{ rowError()!.message }}</p></li>
+          <li class="kit-row-error"><p class="kit-field-error" role="alert">{{ rowError()!.message }}</p></li>
         }
       }
     </ul>
-    @if (!paging.items().length && paging.loading()) { <p class="loading">{{ 'common.loading' | t }}</p> }
+    @if (!paging.items().length && paging.loading()) { <p class="loading">{{ 'profile.common.loading' | t }}</p> }
     @if (!paging.items().length && !paging.loading() && !paging.error()) {
-      <div class="empty">
-        <span class="big-ico k-group"><idp-icon name="users" /></span>
+      <div class="kit-empty">
+        <span class="idp-big-ico idp-k-group"><idp-icon name="users" /></span>
         @if (q()) {
-          <p>{{ 'groups.no_match' | t: { q: q() ?? '' } }}</p>
-          <button type="button" (click)="clear()">{{ 'groups.clear' | t }}</button>
+          <p>{{ 'profile.groups.no_match' | t: { q: q() ?? '' } }}</p>
+          <button type="button" (click)="clear()">{{ 'profile.groups.clear' | t }}</button>
         } @else {
-          <p>{{ (which() === 'mine' ? 'groups.none_mine' : 'groups.none_available') | t }}</p>
+          <p>{{ (which() === 'mine' ? 'profile.groups.none_mine' : 'profile.groups.none_available') | t }}</p>
         }
       </div>
     }
     @if (paging.items().length) {
-      <div class="list-foot"><span>{{ 'list.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
+      <div class="kit-list-foot"><span>{{ 'profile.list.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
     }
   `,
   styles: `
     .loading { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); color: var(--color-text-muted); }
     :host { display: block; }
-    .toolbar .search-field { flex-basis: 20rem; }
+    .kit-toolbar .kit-search-field { flex-basis: 20rem; }
     .msg { margin: var(--space-4) var(--space-5) 0; }
-    .row > .chip { flex: 1 1 0; }
+    .kit-row > .kit-chip { flex: 1 1 0; }
     .acts { margin-inline-start: auto; }
-    .row:has(+ .ask) .acts { visibility: hidden; }
-    .ask { padding: 0 var(--space-5) var(--space-4) calc(var(--space-5) + 2rem + var(--space-3)); }
-    .ask form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+    .kit-row:has(+ .idp-ask) .acts { visibility: hidden; }
+    .idp-ask { padding: 0 var(--space-5) var(--space-4) calc(var(--space-5) + 2rem + var(--space-3)); }
+    .idp-ask form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
     .reason { flex: 1 1 16rem; min-width: 0; }
-    .ask .kit-field-error, .row-error .kit-field-error { flex: 1 1 100%; margin: 0; }
-    @media (max-width: 48rem) { .ask { padding-left: var(--space-4); padding-right: var(--space-4); } }
+    .idp-ask .kit-field-error, .kit-row-error .kit-field-error { flex: 1 1 100%; margin: 0; }
+    @media (max-width: 48rem) { .idp-ask { padding-left: var(--space-4); padding-right: var(--space-4); } }
   `,
 })
 export class GroupList {
@@ -174,7 +174,7 @@ export class GroupList {
 
   /** The root folder's name is "/": the lists call it Directory, as the admin app does. */
   protected folderName(name: string): string {
-    return name === '/' ? t('groups.directory') : name;
+    return name === '/' ? t('profile.groups.directory') : name;
   }
 
   protected type(e: Event): void {

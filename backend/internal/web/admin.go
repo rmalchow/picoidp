@@ -64,7 +64,7 @@ func (h *handler) caller(w http.ResponseWriter, r *http.Request) (*adm, error) {
 func (h *handler) adminAPI(fn func(http.ResponseWriter, *http.Request, adm)) http.Handler {
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		apiError(w, http.StatusForbidden, "forbidden", "cross-origin request refused", "")
+		apiError(w, http.StatusForbidden, "forbidden", "cross_origin", "")
 	}))
 	return cop.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -75,7 +75,7 @@ func (h *handler) adminAPI(fn func(http.ResponseWriter, *http.Request, adm)) htt
 			return
 		}
 		if a == nil {
-			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
+			apiError(w, http.StatusUnauthorized, "unauthenticated", "", "")
 			return
 		}
 		fn(w, r, *a)
@@ -151,23 +151,23 @@ func (h *handler) adminFail(w http.ResponseWriter, r *http.Request, err error) {
 	)
 	switch {
 	case errors.As(err, &configured):
-		apiError(w, http.StatusConflict, "configured", "set by configuration", configured.Field)
+		apiError(w, http.StatusConflict, "configured", "", configured.Field)
 	case errors.As(err, &locked):
-		apiError(w, http.StatusConflict, "locked", "locked by the default", locked.Field)
+		apiError(w, http.StatusConflict, "locked", "", locked.Field)
 	case errors.Is(err, directory.ErrNotFound):
-		apiError(w, http.StatusNotFound, "not_found", "no such object", "")
+		apiError(w, http.StatusNotFound, "not_found", "", "")
 	case errors.Is(err, access.ErrForbidden):
-		apiError(w, http.StatusForbidden, "forbidden", "you may not do this", "")
+		apiError(w, http.StatusForbidden, "forbidden", "", "")
 	case errors.Is(err, directory.ErrNotEmpty):
-		apiError(w, http.StatusConflict, "not_empty", err.Error(), "")
+		apiError(w, http.StatusConflict, "not_empty", "", "")
 	case errors.Is(err, directory.ErrRoot):
-		apiError(w, http.StatusConflict, "root", err.Error(), "")
+		apiError(w, http.StatusConflict, "root", "", "")
 	case errors.Is(err, directory.ErrCycle): // a folder moved below itself
-		apiError(w, http.StatusConflict, "cycle", err.Error(), "")
+		apiError(w, http.StatusConflict, "cycle", "", "")
 	case errors.Is(err, directory.ErrNotAwaiting):
-		apiError(w, http.StatusConflict, "not_awaiting", err.Error(), "")
+		apiError(w, http.StatusConflict, "not_awaiting", "", "")
 	case errors.Is(err, directory.ErrTooDeep):
-		apiError(w, http.StatusUnprocessableEntity, "too_deep", err.Error(), "")
+		apiError(w, http.StatusUnprocessableEntity, "too_deep", "", "")
 	case errors.Is(err, directory.ErrUnknownCursor): // a listing's after names no row it lists
 		badParam(w, "after")
 	default:
@@ -176,15 +176,15 @@ func (h *handler) adminFail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func forbidden(w http.ResponseWriter) {
-	apiError(w, http.StatusForbidden, "forbidden", "you may not do this", "")
+	apiError(w, http.StatusForbidden, "forbidden", "", "")
 }
 
 func notFound(w http.ResponseWriter) {
-	apiError(w, http.StatusNotFound, "not_found", "no such object", "")
+	apiError(w, http.StatusNotFound, "not_found", "", "")
 }
 
 func badParam(w http.ResponseWriter, field string) {
-	apiError(w, http.StatusBadRequest, "bad_request", "malformed or out of range", field)
+	apiError(w, http.StatusBadRequest, "bad_request", "", field)
 }
 
 // target finds the object named by the path parameter name, of one of kinds (any when none),

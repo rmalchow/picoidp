@@ -63,7 +63,7 @@ func (p Permission) Valid() bool { _, ok := bits[p]; return ok }
 func Parse(s string) (Permission, error) {
 	p := Permission(s)
 	if !p.Valid() {
-		return "", &directory.InvalidError{Field: "permission", Reason: "unknown permission"}
+		return "", &directory.InvalidError{Field: "permission", Code: "unknown_permission", Reason: "unknown permission"}
 	}
 	return p, nil
 }

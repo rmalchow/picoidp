@@ -66,7 +66,7 @@ describe('AuditList', () => {
     fixture.detectChanges();
     const row = (fixture.nativeElement as HTMLElement).querySelector('[role=listitem]')!;
     expect(row.querySelector('.actor')!.textContent!.trim()).toBe('anonymous');
-    expect(row.querySelector('.actor idp-chip, .actor .chip')).toBeNull();
+    expect(row.querySelector('.actor idp-chip, .actor .kit-chip')).toBeNull();
     expect(row.querySelector('.action')!.textContent).toContain('Sign-in failed');
     expect(row.querySelector('.target')!.textContent).toContain('—');
     expect(row.querySelector('.target idp-chip')).toBeNull();

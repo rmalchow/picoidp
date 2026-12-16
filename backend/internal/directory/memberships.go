@@ -24,7 +24,7 @@ func CurrentMembership(m string, now time.Time) (string, []any) {
 func loadMember(tx *gorm.DB, id uuid.UUID) (Object, error) {
 	o, err := Locate(tx, id)
 	if err == nil && o.Kind != KindUser {
-		err = &InvalidError{Field: "member_id", Reason: "must be a user"}
+		err = &InvalidError{Field: "member_id", Code: "must_be_user", Reason: "must be a user"}
 	}
 	return o, err
 }

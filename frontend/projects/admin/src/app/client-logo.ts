@@ -19,45 +19,45 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   imports: [AppLogo, Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="card flush">
-      <div class="kit-section-head">
-        <h2>{{ 'logo.title' | t }}</h2>
+    <section class="kit-card flush">
+      <div class="kit-card-head">
+        <h2>{{ 'admin.logo.title' | t }}</h2>
         @if (can(obj(), 'write')) {
-          <button type="button" class="ghost" [attr.aria-expanded]="open()" (click)="toggle()">
-            @if (open()) { <idp-icon name="x" /> {{ 'common.close' | t }} } @else { <idp-icon name="edit" /> {{ 'logo.change' | t }} }
+          <button type="button" class="kit-btn ghost" [attr.aria-expanded]="open()" (click)="toggle()">
+            @if (open()) { <idp-icon name="x" /> {{ 'admin.common.close' | t }} } @else { <idp-icon name="edit" /> {{ 'admin.logo.change' | t }} }
           </button>
         }
       </div>
-      <div class="card-pad current">
+      <div class="kit-card-pad current">
         <div class="icon">
           <idp-app-logo [src]="obj().logo_url" />
-          @if (!obj().logo) { <span>{{ 'logo.no_logo' | t }}</span> }
+          @if (!obj().logo) { <span>{{ 'admin.logo.no_logo' | t }}</span> }
         </div>
         @if (open()) {
           <!-- The edit state (client-logo-labels): beside the icon an upload box that also takes a dropped
                image, the catalogue below; a pick, upload or drop applies at once and closes it. -->
-          <div class="drop" [class.over]="over()" [class.off]="busy()"
+          <div class="drop" [class.over]="over()" [class.is-inactive]="busy()"
             (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="drop($event)">
-            <span>{{ 'logo.drop' | t }}</span>
-            <label class="upload">
-              <idp-icon name="upload" /> {{ (busy() ? 'logo.working' : 'logo.upload') | t }}
-              <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'logo.upload_label' | t"
+            <span>{{ 'admin.logo.drop' | t }}</span>
+            <label class="kit-btn">
+              <idp-icon name="upload" /> {{ (busy() ? 'admin.logo.working' : 'admin.logo.upload') | t }}
+              <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'admin.logo.upload_label' | t"
                 [disabled]="busy()" (change)="upload($event)" />
             </label>
-            <span class="muted small">{{ 'logo.formats' | t }}</span>
+            <span class="muted small">{{ 'admin.logo.formats' | t }}</span>
           </div>
         }
-        <span class="muted small where">{{ 'logo.where' | t }}</span>
+        <span class="muted small where">{{ 'admin.logo.where' | t }}</span>
       </div>
-      @if (error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
+      @if (error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
       @if (open()) {
-        <div class="card-pad picker">
+        <div class="kit-card-pad picker">
           <div class="bar">
-            <input type="search" [placeholder]="'logo.search' | t" [attr.aria-label]="'logo.search_label' | t" [value]="query()" (input)="query.set($any($event.target).value)" />
+            <input type="search" [placeholder]="'admin.logo.search' | t" [attr.aria-label]="'admin.logo.search_label' | t" [value]="query()" (input)="query.set($any($event.target).value)" />
           </div>
-          <div class="grid" role="group" [attr.aria-label]="'logo.logos' | t">
+          <div class="grid" role="group" [attr.aria-label]="'admin.logo.logos' | t">
             <button type="button" class="cell" [attr.aria-pressed]="obj().logo === ''" [disabled]="busy()" (click)="pick()">
-              <idp-app-logo [src]="null" /><span>{{ 'logo.none' | t }}</span>
+              <idp-app-logo [src]="null" /><span>{{ 'admin.logo.none' | t }}</span>
             </button>
             @if (catalogue()) {
               @for (l of shown(); track l.name) {
@@ -65,29 +65,29 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
                   <idp-app-logo [src]="l.src" /><span>{{ l.title }}</span>
                 </button>
               } @empty {
-                <p class="muted">{{ 'logo.no_match' | t }}</p>
+                <p class="muted">{{ 'admin.logo.no_match' | t }}</p>
               }
             } @else {
-              <p class="muted">{{ 'logo.loading' | t }}</p>
+              <p class="muted">{{ 'admin.logo.loading' | t }}</p>
             }
           </div>
-          <p class="muted small"><a href="app-logo-credits.html" target="_blank" rel="noopener">{{ 'logo.credits' | t }}</a></p>
+          <p class="muted small"><a href="app-logo-credits.html" target="_blank" rel="noopener">{{ 'admin.logo.credits' | t }}</a></p>
         </div>
       }
     </section>
   `,
   styles: `
-    .card-pad.current { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); }
+    .kit-card-pad.current { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); }
     .icon { display: flex; align-items: center; gap: var(--space-3); }
     .where { flex-basis: 100%; margin: 0; }
-    .card-pad.picker { border-top: 1px solid var(--color-border); padding-bottom: var(--space-4); }
+    .kit-card-pad.picker { border-top: 1px solid var(--color-border); padding-bottom: var(--space-4); }
     .drop {
       flex: 1; min-width: 16rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center;
       padding: var(--space-3);
       border: 2px dashed var(--color-border); border-radius: var(--radius-m);
     }
     .drop.over { border-color: var(--color-primary); background: var(--color-primary-subtle); }
-    .drop.off { opacity: 0.6; pointer-events: none; }
+    .drop.is-inactive { opacity: 0.6; pointer-events: none; }
     .drop .small { margin: 0; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
     .bar input[type='search'] { flex: 1; min-width: 12rem; max-width: 24rem; }
@@ -138,8 +138,8 @@ export class ClientLogo {
   /** "None": removes the logo. */
   protected pick(l?: CatalogueLogo): Promise<void> {
     const c = this.obj();
-    if (!l) return this.apply(() => this.api.setClientLogo(c.id, ''), t('logo.removed', { client: c.name }));
-    return this.apply(async () => this.api.uploadClientLogo(c.id, await pngOf(l.svg)), t('logo.picked', { client: c.name, title: l.title }));
+    if (!l) return this.apply(() => this.api.setClientLogo(c.id, ''), t('admin.logo.removed', { client: c.name }));
+    return this.apply(async () => this.api.uploadClientLogo(c.id, await pngOf(l.svg)), t('admin.logo.picked', { client: c.name, title: l.title }));
   }
 
   protected upload(e: Event): void {
@@ -159,11 +159,11 @@ export class ClientLogo {
 
   private send(file: File): void {
     if (!IMAGE_TYPES.includes(file.type)) {
-      this.error.set(t('logo.choose_type'));
+      this.error.set(t('admin.logo.choose_type'));
       return;
     }
     const c = this.obj();
-    void this.apply(() => this.api.uploadClientLogo(c.id, file), t('logo.uploaded_for', { client: c.name }));
+    void this.apply(() => this.api.uploadClientLogo(c.id, file), t('admin.logo.uploaded_for', { client: c.name }));
   }
 
   /** One logo write; the client it answers with replaces the editor's, and the choice closes. */

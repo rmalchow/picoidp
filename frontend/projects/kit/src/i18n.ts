@@ -71,6 +71,30 @@ export function formatNumber(n: number): string {
   return f.format(n);
 }
 
+const lists = new Map<string, Intl.ListFormat>();
+
+/**
+ * Items joined the current language's way: with its "and" ("a, b and c", "a, b und c") or "or" by default, and
+ * 'unit' for a list of values that is not a sentence ("a, b, c"). Intl.ListFormat, never a ", " in code
+ * (i18n/README.md, "Lists").
+ */
+export function listOf(items: readonly string[], type: 'and' | 'or' | 'unit' = 'and'): string {
+  const key = `${language()}:${type}`;
+  let f = lists.get(key);
+  const kind = type === 'or' ? 'disjunction' : type === 'unit' ? 'unit' : 'conjunction';
+  if (!f) lists.set(key, (f = new Intl.ListFormat(language(), { style: 'long', type: kind })));
+  return f.format(items);
+}
+
+/**
+ * A text with one {link} placeholder, cut in two around it: the text before and after the link, which the
+ * template puts around its <a> (i18n/README.md, "Links"). A translation may place the link anywhere.
+ */
+export function aroundLink(text: string): { before: string; after: string } {
+  const [before = '', after = ''] = text.split('{link}');
+  return { before, after };
+}
+
 /** How a date is written: the date ("12 Dec 2026", "12.12.2026"), or the date and time. */
 export type DateStyle = 'date' | 'datetime';
 

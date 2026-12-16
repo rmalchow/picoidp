@@ -1,0 +1,101 @@
+Using Vitest configuration file: /tmp/claude-1000/-home-rm-Git-git-rand0m-me-share/773f4ec1-f61f-4842-ad5d-1a2b3b667cea/scratchpad/wt-picoidp/frontend/vitest-base.config.mts
+❯ Building...
+✔ Building...
+Application bundle generation complete. [3.066 seconds] - 2026-12-16T07:24:47.459Z
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/tmp/claude-1000/-home-rm-Git-git-rand0m-me-share/773f4ec1-f61f-4842-ad5d-1a2b3b667cea/scratchpad/wt-picoidp/frontend[39m
+
+ [31m❯[39m [30m[45m admin [49m[39m projects/admin/src/app/attr-form.spec.ts [2m([22m[2m18 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[33m 936[2mms[22m[39m
+   [31m❯[39m AttrForm [2m(18)[22m
+[31m     [31m×[31m shows editable booleans as toggles, read-only when not editing; states as pills in both modes[39m[32m 163[2mms[22m[39m
+[31m     [31m×[31m marks an unverified email beside its label in both modes, with nothing to change it[39m[32m 37[2mms[22m[39m
+[31m     [31m×[31m shows an active user and a client's type as pills[39m[32m 29[2mms[22m[39m
+     [31m❯[39m client sign-in requirement [2m(7)[22m
+[31m       [31m×[31m warns of a stored method the server no longer offers[39m[32m 8[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m [30m[45m admin [49m[39m projects/admin/src/app/attr-form.spec.ts[2m > [22mAttrForm[2m > [22mshows editable booleans as toggles, read-only when not editing; states as pills in both modes
+[31m[1mAssertionError[22m: expected [] to deeply equal [ Array(1) ][39m
+
+- Expected
++ Received
+
+- [
+-   [
+-     "Inactive",
+-     "bad kit-pill",
+-     "Disabled",
+-   ],
+- ]
++ []
+
+[36m [2m❯[22m projects/admin/src/app/attr-form.spec.ts:[2m35:21[22m[39m
+    [90m 33|[39m     const pills = () => [...el.querySelectorAll<HTMLElement>('.adm-fie…
+    [90m 34|[39m     [34mexpect[39m([34mswitches[39m())[33m.[39m[34mtoEqual[39m([[[32m'Enabled'[39m[33m,[39m [35mfalse[39m[33m,[39m [35mtrue[39m]])[33m;[39m
+    [90m 35|[39m     expect(pills()).toEqual([['Inactive', 'bad kit-pill', 'Disabled']]…
+    [90m   |[39m                     [31m^[39m
+    [90m 36|[39m     [34mexpect[39m(el[33m.[39mtextContent)[33m.[39mnot[33m.[39m[34mtoContain[39m([32m'Second factor'[39m)[33m;[39m
+    [90m 37|[39m     [34medit[39m()[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m [30m[45m admin [49m[39m projects/admin/src/app/attr-form.spec.ts[2m > [22mAttrForm[2m > [22mmarks an unverified email beside its label in both modes, with nothing to change it
+[31m[1mAssertionError[22m: expected undefined to be 'Unverified' // Object.is equality[39m
+
+- Expected:
+"Unverified"
+
++ Received:
+undefined
+
+[36m [2m❯[22m projects/admin/src/app/attr-form.spec.ts:[2m46:41[22m[39m
+    [90m 44|[39m     const emailCell = () => [...el.querySelectorAll('.adm-fields > div…
+    [90m 45|[39m     const mark = () => emailCell().querySelector<HTMLElement>('.adm-la…
+    [90m 46|[39m     [34mexpect[39m([34mmark[39m()[33m?.[39mtextContent[33m![39m[33m.[39m[34mtrim[39m())[33m.[39m[34mtoBe[39m([32m'Unverified'[39m)[33m;[39m
+    [90m   |[39m                                         [31m^[39m
+    [90m 47|[39m     expect(mark()?.title).toBe('The address has not been confirmed sin…
+    [90m 48|[39m     [34medit[39m()[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m [30m[45m admin [49m[39m projects/admin/src/app/attr-form.spec.ts[2m > [22mAttrForm[2m > [22mshows an active user and a client's type as pills
+[31m[1mAssertionError[22m: expected [] to deeply equal [ [ 'Active', 'kit-pill ok', null ] ][39m
+
+- Expected
++ Received
+
+- [
+-   [
+-     "Active",
+-     "kit-pill ok",
+-     null,
+-   ],
+- ]
++ []
+
+[36m [2m❯[22m projects/admin/src/app/attr-form.spec.ts:[2m58:159[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m [30m[45m admin [49m[39m projects/admin/src/app/attr-form.spec.ts[2m > [22mAttrForm[2m > [22mclient sign-in requirement[2m > [22mwarns of a stored method the server no longer offers
+[31m[1mTypeError[22m: Cannot read properties of null (reading 'textContent')[39m
+[36m [2m❯[22m projects/admin/src/app/attr-form.spec.ts:[2m395:19[22m[39m
+    [90m393|[39m       const { el } = render(CLIENT_FIELDS, gitlab({ second_factor_meth…
+    [90m394|[39m       const mark = el.querySelector<HTMLElement>('.adm-label .kit-pill…
+    [90m395|[39m       [34mexpect[39m(mark[33m.[39mtextContent[33m![39m[33m.[39m[34mtrim[39m())[33m.[39m[34mtoBe[39m([32m'No longer counts'[39m)[33m;[39m
+    [90m   |[39m                   [31m^[39m
+    [90m396|[39m       [34mexpect[39m(mark[33m.[39mtitle)[33m.[39m[34mtoBe[39m([32m'The server no longer offers passkey'[39m)[33m;[39m
+    [90m397|[39m     })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m39 passed[39m[22m[90m (40)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m257 passed[39m[22m[90m (261)[39m
+[2m   Start at [22m 08:24:47
+[2m   Duration [22m 3.32s[2m (environment 48%, tests 24%, import 18%, setup 9%, transform 2%)[22m
+
+EXIT 1

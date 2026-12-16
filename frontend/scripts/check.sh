@@ -7,6 +7,10 @@ cd "$(dirname "$0")/.."
 # and placeholders as English in every language) and every file generated from it must be committed
 # as generated: a hand edit, or an edit of i18n/ without npm run i18n, fails here. Needs no package.
 node scripts/i18n.mjs --check
+# The stylesheets of frontend/projects (picorules ci-ux.md section 7): no literal colour, rgb()/hsl() or px
+# font size outside the token file (kit/src/styles/tokens.css), and every var(--name) is defined somewhere.
+# Needs no package.
+node scripts/check-css.mjs
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
 # The fonts the binary serves (backend/internal/web/static/fonts) are generated from the font
 # packages and committed (theme-fonts design Decision 4): a package bump without npm run fonts, or a

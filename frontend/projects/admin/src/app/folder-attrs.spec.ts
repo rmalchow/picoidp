@@ -20,12 +20,12 @@ describe('FolderAttrs', () => {
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const rows = [...el.querySelectorAll('li.row')].map((r) => r.textContent!.replace(/\s+/g, ' '));
+    const rows = [...el.querySelectorAll('li.kit-row')].map((r) => r.textContent!.replace(/\s+/g, ' '));
     expect(rows.length).toBe(3);
     expect(rows[1]).toContain('user');
     expect(el.querySelector('idp-pager')).not.toBeNull();
     expect(el.querySelectorAll('.add-row a').length).toBe(0); // the menu opens on "New ▾"
-    el.querySelector<HTMLButtonElement>('.add-row .pop > button')!.click();
+    el.querySelector<HTMLButtonElement>('.add-row .idp-pop > button')!.click();
     fixture.detectChanges();
     const links = [...el.querySelectorAll<HTMLAnchorElement>('.add-row a')].map((a) => a.getAttribute('href'));
     expect(links).toContain('/users/new?folder=staff');
@@ -49,14 +49,14 @@ describe('FolderAttrs', () => {
     expect(search).toHaveBeenCalledTimes(1);
     // Every state of user, as the folder page lists them (object-query Decision 18).
     expect(search).toHaveBeenCalledWith('', { parent: 'staff', inactive: true, after: undefined, limit: 25 });
-    expect(el.querySelectorAll('li.row').length).toBe(25);
-    expect(el.querySelector('.list-foot')!.textContent!.trim()).toBe('1–25 of 60');
+    expect(el.querySelectorAll('li.kit-row').length).toBe(25);
+    expect(el.querySelector('.kit-list-foot')!.textContent!.trim()).toBe('1–25 of 60');
 
     // The next page is fetched with the first page's next.
     el.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click();
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
     expect(search).toHaveBeenLastCalledWith('', { parent: 'staff', inactive: true, after: 'u24', limit: 25 });
-    expect(el.querySelector('.list-foot')!.textContent!.trim()).toBe('26–50 of 60');
+    expect(el.querySelector('.kit-list-foot')!.textContent!.trim()).toBe('26–50 of 60');
   });
 });

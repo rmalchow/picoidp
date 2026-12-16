@@ -37,15 +37,15 @@ function setup(obj: DirObject, view: AccessView) {
 describe('GrantRow', () => {
   it('Outgoing: the object stands as principal; nothing to grant before a target is picked', () => {
     const { el, grantBtn } = setup(o('erin', 'user'), 'outgoing');
-    expect(el.querySelector('.acl-who idp-chip')!.textContent).toMatch(/erin\s*this user/);
-    expect(el.querySelector('.acl-on idp-picker')).not.toBeNull();
+    expect(el.querySelector('.idp-acl-who idp-chip')!.textContent).toMatch(/erin\s*this user/);
+    expect(el.querySelector('.idp-acl-on idp-picker')).not.toBeNull();
     expect(el.querySelector<HTMLButtonElement>('.perm-btn')!.disabled).toBe(true);
     expect(grantBtn()).toBeNull();
   });
 
   it('Incoming: permissions before the pick, Grant disabled until a principal is picked', () => {
     const { el, tick, grantBtn } = setup(sales, 'incoming');
-    expect(el.querySelector('.acl-on idp-chip')!.textContent).toContain('sales');
+    expect(el.querySelector('.idp-acl-on idp-chip')!.textContent).toContain('sales');
     tick('read');
     expect(grantBtn()!.disabled).toBe(true);
     expect(el.querySelector('.hint')!.textContent).toContain('Pick whom to grant to.');
@@ -74,7 +74,7 @@ describe('GrantRow', () => {
     pick(sales);
     tick('read');
     expect(grantBtn()!.disabled).toBe(false);
-    el.querySelector<HTMLButtonElement>('.acl-on .icon-btn')!.click();
+    el.querySelector<HTMLButtonElement>('.idp-acl-on .kit-btn.icon')!.click();
     pick(o('wiki', 'client', ['read', 'acl']));
     expect(grantBtn()!.disabled).toBe(true);
     expect(el.querySelector('.perm-btn')!.textContent).toContain('Permissions');

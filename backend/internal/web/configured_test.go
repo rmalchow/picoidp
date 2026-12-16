@@ -80,8 +80,8 @@ func TestConfiguredAdmin(t *testing.T) {
 		})
 		conflict := func(name string, resp *http.Response, field string) {
 			t.Helper()
-			if code, fd, msg := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || fd != field || msg != "set by configuration" {
-				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, msg)
+			if code, fd, reason := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || fd != field || reason != "" {
+				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, reason)
 			}
 		}
 		configured := func(name string, m map[string]any, want map[string]string) {
@@ -304,8 +304,8 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 
 		// Configured overrides refused: another list is 409 naming overridable; nothing recorded.
 		resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading", "message"}}, admin)
-		if code, field, msg := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || field != "overridable" || msg != "set by configuration" {
-			t.Errorf("other overridable: %d %s %s %s", resp.StatusCode, code, field, msg)
+		if code, field, reason := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || field != "overridable" || reason != "" {
+			t.Errorf("other overridable: %d %s %s %s", resp.StatusCode, code, field, reason)
 		}
 		var n int64
 		gdb.Table("audit_events").Where("action = ?", "theme.update").Count(&n)

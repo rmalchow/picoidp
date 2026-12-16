@@ -10,10 +10,10 @@ import { figureLines, total } from './stats-card';
 
 /** The periods of the view (sign-in-statistics design Decision 11): hourly up to a week, daily (UTC days) beyond. */
 export const PERIODS = [
-  { key: '24h', label: 'stats.p_24h', bucket: 'hour' },
-  { key: '7d', label: 'stats.p_7d', bucket: 'hour' },
-  { key: '30d', label: 'stats.p_30d', bucket: 'day' },
-  { key: '13m', label: 'stats.p_13m', bucket: 'day' },
+  { key: '24h', label: 'admin.stats.p_24h', bucket: 'hour' },
+  { key: '7d', label: 'admin.stats.p_7d', bucket: 'hour' },
+  { key: '30d', label: 'admin.stats.p_30d', bucket: 'day' },
+  { key: '13m', label: 'admin.stats.p_13m', bucket: 'day' },
 ] as const satisfies readonly { key: string; label: Key; bucket: 'hour' | 'day' }[];
 
 /** The request of a period ending now: `from` reaches back 24 hours, 7 days, 29 days (30 UTC days with today's) or 13 months. */
@@ -28,11 +28,11 @@ export function periodQuery(key: string, now: Date): { bucket: 'hour' | 'day'; f
 }
 
 export const OUTCOMES = [
-  { key: 'success', label: 'stats.o_success' },
-  { key: 'failure', label: 'stats.o_failure' },
-  { key: 'throttled', label: 'stats.o_throttled' },
-  { key: 'requested', label: 'stats.o_requested' },
-  { key: 'mismatch', label: 'stats.o_mismatch' },
+  { key: 'success', label: 'admin.stats.o_success' },
+  { key: 'failure', label: 'admin.stats.o_failure' },
+  { key: 'throttled', label: 'admin.stats.o_throttled' },
+  { key: 'requested', label: 'admin.stats.o_requested' },
+  { key: 'mismatch', label: 'admin.stats.o_mismatch' },
 ] as const satisfies readonly { key: string; label: Key }[];
 
 /** One row per step in the response's order, the period's total per outcome; null where the step has no such outcome. */
@@ -52,31 +52,31 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <idp-page-head>
-      <nav class="adm-crumbs" [attr.aria-label]="'stats.location' | t"><a routerLink="/">{{ 'stats.overview' | t }}</a><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ 'stats.title' | t }}</span></nav>
-      <div class="page-title"><span class="big-ico plain" aria-hidden="true"><idp-icon name="shield" /></span><h1>{{ 'stats.title' | t }}</h1></div>
-      <p class="page-sub">{{ 'stats.sub' | t }}</p>
-      <nav class="kit-tabs" [attr.aria-label]="'stats.period' | t">
+      <nav class="adm-crumbs" [attr.aria-label]="'admin.stats.location' | t"><a routerLink="/">{{ 'admin.stats.overview' | t }}</a><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ 'admin.stats.title' | t }}</span></nav>
+      <div class="page-title"><span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="shield" /></span><h1>{{ 'admin.stats.title' | t }}</h1></div>
+      <p class="page-sub">{{ 'admin.stats.sub' | t }}</p>
+      <nav class="kit-tabs" [attr.aria-label]="'admin.stats.period' | t">
         @for (p of periods; track p.key) {
-          <a [routerLink]="[]" [queryParams]="{ period: p.key }" [class.active]="p.key === current()" [attr.aria-current]="p.key === current() ? 'page' : null">{{ p.label | t }}</a>
+          <a [routerLink]="[]" [queryParams]="{ period: p.key }" [class.is-active]="p.key === current()" [attr.aria-current]="p.key === current() ? 'page' : null">{{ p.label | t }}</a>
         }
       </nav>
     </idp-page-head>
-    @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+    @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
     @if (stats(); as s) {
       <div class="kit-stack">
-        <section class="card">
+        <section class="kit-card">
           <div class="legend">
             @for (l of lines(); track l.label) {
               <span><span class="swatch" [style.background]="l.color" aria-hidden="true"></span>{{ l.label }} <strong>{{ sum(l.values) }}</strong></span>
             }
           </div>
           <idp-line-chart [lines]="lines()" [from]="s.from" [bucket]="s.bucket" [height]="220" />
-          @if (s.bucket === 'day') { <p class="note">{{ 'stats.utc_days' | t }}</p> }
+          @if (s.bucket === 'day') { <p class="idp-note">{{ 'admin.stats.utc_days' | t }}</p> }
         </section>
-        <section class="card flush">
-          <div class="kit-section-head"><h2>{{ 'stats.totals' | t }}</h2></div>
+        <section class="kit-card flush">
+          <div class="kit-card-head"><h2>{{ 'admin.stats.totals' | t }}</h2></div>
           <table class="totals">
-            <thead><tr><th scope="col">{{ 'stats.step' | t }}</th>@for (o of outcomes; track o.key) { <th scope="col">{{ o.label | t }}</th> }</tr></thead>
+            <thead><tr><th scope="col">{{ 'admin.stats.step' | t }}</th>@for (o of outcomes; track o.key) { <th scope="col">{{ o.label | t }}</th> }</tr></thead>
             <tbody>
               @for (r of rows(); track r.step) {
                 <tr><th scope="row">{{ r.label }}</th>@for (c of r.cells; track $index) { <td>{{ c ?? '–' }}</td> }</tr>
@@ -91,7 +91,7 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
     .legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-4); font-size: var(--font-size-s); color: var(--color-text-muted); }
     .legend strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
     .swatch { display: inline-block; width: 0.75rem; height: 0.2rem; border-radius: 1px; margin-right: var(--space-2); vertical-align: middle; }
-    .note { margin: var(--space-3) 0 0; font-size: var(--font-size-s); color: var(--color-text-muted); }
+    .idp-note { margin: var(--space-3) 0 0; font-size: var(--font-size-s); color: var(--color-text-muted); }
     .totals { width: 100%; border-collapse: collapse; font-size: var(--font-size-s); }
     .totals th, .totals td { padding: var(--space-2) var(--space-5); border-top: 1px solid var(--color-border); text-align: right; font-variant-numeric: tabular-nums; }
     .totals th[scope='row'], .totals thead th:first-child { text-align: left; font-weight: 500; }
@@ -131,7 +131,7 @@ export class StatsPage {
             this.stats.set(s);
           },
           () => {
-            if (n === this.seq) this.error.set(t('stats.load_failed'));
+            if (n === this.seq) this.error.set(t('admin.stats.load_failed'));
           },
         );
       });

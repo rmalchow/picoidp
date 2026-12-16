@@ -10,7 +10,7 @@ import { t } from './i18n';
 export const BUILT_IN: Readonly<Record<ThemeText, string>> = {
   wordmark: 'PicoIDP',
   get heading() {
-    return t('theme.builtin_heading');
+    return t('admin.theme.builtin_heading');
   },
   message: '',
   accent: '#0b5cad',

@@ -23,7 +23,11 @@ const (
 	MaxLogin = MaxEmail
 )
 
-func invalid(field, reason string) error { return &InvalidError{Field: field, Reason: reason} }
+// invalid refuses a field with a machine code (what the API sends and the catalogue names) and the English reason
+// (what an operator reads in a log or a configuration error).
+func invalid(field, code, reason string) error {
+	return &InvalidError{Field: field, Code: code, Reason: reason}
+}
 
 // unstorable reports a value no stored name can equal: invalid UTF-8 or a NUL byte. PostgreSQL
 // refuses such a parameter outright (SQLSTATE 22021), so a lookup checks it first and answers
@@ -38,29 +42,29 @@ func checkLen(field, v string, min, max int) error {
 	n := utf8.RuneCountInString(v)
 	if n < min {
 		if min == 1 {
-			return invalid(field, "required")
+			return invalid(field, "required", "required")
 		}
-		return invalid(field, "too short")
+		return invalid(field, "too_short", "too short")
 	}
 	if n > max || utf8.RuneCountInString(db.Key(v)) > max {
-		return invalid(field, "too long")
+		return invalid(field, "too_long", "too long")
 	}
 	return nil
 }
 
 func checkNoCcCf(field, v string) error {
 	if !utf8.ValidString(v) {
-		return invalid(field, "not valid UTF-8")
+		return invalid(field, "not_utf8", "not valid UTF-8")
 	}
 	if strings.IndexFunc(v, isCcCf) >= 0 {
-		return invalid(field, "contains control or invisible characters")
+		return invalid(field, "control", "contains control or invisible characters")
 	}
 	return nil
 }
 
 func checkNFKC(field, v string) error {
 	if norm.NFKC.String(v) != v {
-		return invalid(field, "contains compatibility characters (e.g. fullwidth letters)")
+		return invalid(field, "compat", "contains compatibility characters (e.g. fullwidth letters)")
 	}
 	return nil
 }
@@ -79,10 +83,10 @@ func validateName(v string, folder bool) error {
 		return err
 	}
 	if strings.TrimSpace(v) != v {
-		return invalid(field, "has leading or trailing white space")
+		return invalid(field, "trim", "has leading or trailing white space")
 	}
 	if folder && strings.Contains(v, "/") {
-		return invalid(field, `contains "/"`)
+		return invalid(field, "slash", `contains "/"`)
 	}
 	return nil
 }
@@ -98,10 +102,10 @@ func ValidateUsername(v string) error {
 		return err
 	}
 	if strings.IndexFunc(v, unicode.IsSpace) >= 0 {
-		return invalid(f, "contains white space")
+		return invalid(f, "white_space", "contains white space")
 	}
 	if strings.Contains(v, "@") {
-		return invalid(f, `contains "@"`)
+		return invalid(f, "at", `contains "@"`)
 	}
 	return checkNFKC(f, v)
 }
@@ -117,7 +121,7 @@ func ValidateEmail(v string) error {
 		return err
 	}
 	if a, err := mail.ParseAddress(v); err != nil || a.Address != v || a.Name != "" {
-		return invalid(f, "must be a bare address such as alice@example.org")
+		return invalid(f, "email_bare", "must be a bare address such as alice@example.org")
 	}
 	return checkNFKC(f, v)
 }
@@ -137,10 +141,10 @@ func validateLong(field, v string) error {
 		return err
 	}
 	if !utf8.ValidString(v) {
-		return invalid(field, "not valid UTF-8")
+		return invalid(field, "not_utf8", "not valid UTF-8")
 	}
 	if strings.IndexFunc(v, func(r rune) bool { return r != '\n' && r != '\r' && r != '\t' && isCcCf(r) }) >= 0 {
-		return invalid(field, "contains control or invisible characters")
+		return invalid(field, "control", "contains control or invisible characters")
 	}
 	return nil
 }

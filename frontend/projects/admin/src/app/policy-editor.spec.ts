@@ -195,13 +195,13 @@ describe('PolicyEditor', () => {
     const { fixture, el, api } = await setup();
     api.patchPolicy.mockRejectedValueOnce(
       new HttpErrorResponse({
-        status: 403, error: { error: 'forbidden', message: 'sign in with what that setting accepts first', field: 'second_factor_methods' },
+        status: 403, error: { error: 'forbidden', reason: 'setting_unacceptable', field: 'second_factor_methods' },
       }),
     );
     edit(fixture, el);
     click(fixture, toggle(el, 'Authenticator app'));
     await save(fixture, el);
-    expect(text(row(el, 'second_factor_methods').querySelector('.kit-field-error'))).toBe('sign in with what that setting accepts first');
+    expect(text(row(el, 'second_factor_methods').querySelector('.kit-field-error'))).toBe('Sign in with what that setting accepts first.');
     expect(button(section(el, 'sign-in'), 'Save')).toBeTruthy();
     expect(toggle(el, 'Authenticator app').checked).toBe(false);
   });
@@ -212,8 +212,8 @@ describe('PolicyEditor', () => {
     edit(fixture, el, 'sign-up');
     click(fixture, toggle(el, 'Sign-up open'));
     await save(fixture, el, 'sign-up');
-    expect(text(section(el, 'sign-up').querySelector('.kit-msg.bad'))).toBe('Something went wrong. Please try again.') // by its code (kit apiText);
-    expect(section(el, 'sign-in').querySelector('.kit-msg.bad')).toBeNull();
+    expect(text(section(el, 'sign-up').querySelector('.kit-notice.bad'))).toBe('Something went wrong. Please try again.') // by its code (kit apiText);
+    expect(section(el, 'sign-in').querySelector('.kit-notice.bad')).toBeNull();
   });
 
   it('is read-only without write: no Edit, every control disabled', async () => {
@@ -269,7 +269,7 @@ describe('PolicyEditor', () => {
       };
       const { fixture, el, api } = await setup(policy);
       expect(text(row(el, 'second_factor_methods'))).toContain('Set by configuration');
-      expect(row(el, 'second_factor_methods').querySelectorAll('.pill').length).toBe(1);
+      expect(row(el, 'second_factor_methods').querySelectorAll('.kit-pill').length).toBe(1);
       expect(toggle(el, 'Passkey').checked).toBe(true); // what applies, not the stored value
       expect(toggle(el, 'Authenticator app').checked).toBe(false);
       edit(fixture, el);
@@ -312,10 +312,10 @@ describe('PolicyEditor', () => {
       expect(text(row(el, 'signup_folder_id').querySelector('idp-folder-field'))).toContain('signups');
       expect(toggle(el, 'Sign-up open').checked).toBe(true);
       expect(toggle(el, 'Needs approval').checked).toBe(false);
-      expect(el.querySelector('.kit-msg.warn')).toBeNull();
+      expect(el.querySelector('.kit-notice.warn')).toBeNull();
       TestBed.resetTestingModule();
       const gone = await setup({ ...OPEN, refs: {}, signup_clients: [] });
-      expect(text(section(gone.el, 'sign-up').querySelector('.kit-msg.warn'))).toBe('Sign-up is on, but there is no sign-up folder: nobody can sign up.');
+      expect(text(section(gone.el, 'sign-up').querySelector('.kit-notice.warn'))).toBe('Sign-up is on, but there is no sign-up folder: nobody can sign up.');
       expect(text(row(gone.el, 'signup_folder_id').querySelector('idp-folder-field'))).toBe('Folder deleted');
     });
 

@@ -39,13 +39,13 @@ export interface TopBarUser {
       <idp-icon class="caret" name="chevron-down" />
     </button>
     @if (open()) {
-      <div #menu class="menu" role="menu" [attr.aria-label]="user().display_name" (keydown)="menuKey($event)">
+      <div #menu class="kit-menu" role="menu" [attr.aria-label]="user().display_name" (keydown)="menuKey($event)">
         @if (adminHref()) { <a role="menuitem" [href]="theme.link(adminHref())"><idp-icon name="cog" /> {{ 'menu.admin' | t }}</a> }
         @if (profileHref()) { <a role="menuitem" [href]="theme.link(profileHref())"><idp-icon name="user" /> {{ 'menu.profile' | t }}</a> }
         <button type="button" role="menuitem" (click)="switchTheme()">
           @if (theme.mode() === 'dark') { <idp-icon name="sun" /> {{ 'menu.light' | t }} } @else { <idp-icon name="moon" /> {{ 'menu.dark' | t }} }
         </button>
-        <div class="sep" role="separator"></div>
+        <hr role="separator" />
         @if (signOutAction()) {
           <form method="post" [action]="signOutAction()"><button type="submit" role="menuitem"><idp-icon name="logout" /> {{ 'menu.sign_out' | t }}</button></form>
         } @else {
@@ -63,23 +63,6 @@ export interface TopBarUser {
     .who:hover, .who[aria-expanded='true'] { background: var(--color-surface-hover); }
     .who idp-avatar { width: 1.75rem; height: 1.75rem; }
     .caret { color: var(--color-text-muted); width: 0.9em; height: 0.9em; }
-    .menu {
-      position: absolute; top: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: 40;
-      min-width: 13rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-1);
-      background: var(--color-surface-raised); border: 1px solid var(--color-border);
-      border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
-    }
-    .menu a, .menu button {
-      display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); width: 100%;
-      min-height: 2.25rem; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-m);
-      background: transparent; color: var(--color-text); font: inherit; font-weight: 400; text-decoration: none; cursor: pointer;
-    }
-    .menu a:hover, .menu button:hover, .menu a:focus-visible, .menu button:focus-visible {
-      background: var(--color-surface-hover); outline: none; box-shadow: none;
-    }
-    .menu idp-icon { color: var(--color-text-muted); }
-    .menu form { margin: 0; }
-    .sep { height: 1px; margin: var(--space-1) var(--space-2); background: var(--color-border); }
     @media (max-width: 48rem) { .name, .caret { display: none; } .who { padding: 0; } }
   `,
 })

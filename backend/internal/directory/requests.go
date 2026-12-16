@@ -80,7 +80,7 @@ func currentMembership(tx *gorm.DB, groupID, userID uuid.UUID, now time.Time) (*
 func (s *Service) RequestMembership(ctx context.Context, actor Actor, groupID, userID uuid.UUID, kind, reason string) (MembershipRequest, error) {
 	var r MembershipRequest
 	if kind != RequestJoin && kind != RequestExtend {
-		return r, &InvalidError{Field: "kind", Reason: "must be join or extend"}
+		return r, &InvalidError{Field: "kind", Code: "request_kind", Reason: "must be join or extend"}
 	}
 	if err := validateReason(reason); err != nil {
 		return r, err

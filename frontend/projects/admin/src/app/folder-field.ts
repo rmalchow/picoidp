@@ -19,19 +19,19 @@ import { Picker } from './picker';
   hostDirectives: [Dismiss],
   template: `
     @if (readonly()) {
-      <div class="box ro" role="group" [attr.aria-label]="'ffield.value' | t: { label: shownLabel(), value: value()?.name ?? shownPlaceholder() }">
+      <div class="box ro" role="group" [attr.aria-label]="'admin.ffield.value' | t: { label: shownLabel(), value: value()?.name ?? shownPlaceholder() }">
         @if (value(); as v) { <idp-chip [obj]="v" size="inline" kindHint="folder" [link]="false" /> }
-        @else { <span class="empty">{{ shownPlaceholder() }}</span> }
+        @else { <span class="kit-empty">{{ shownPlaceholder() }}</span> }
       </div>
     } @else if (value(); as v) {
       @if (!searching()) {
-        <div class="box" role="button" tabindex="0" [attr.aria-label]="'ffield.change' | t: { label: shownLabel(), value: v.name ?? '' }" (click)="searching.set(true)" (keydown.enter)="searching.set(true)">
+        <div class="box" role="button" tabindex="0" [attr.aria-label]="'admin.ffield.change' | t: { label: shownLabel(), value: v.name ?? '' }" (click)="searching.set(true)" (keydown.enter)="searching.set(true)">
           <idp-chip [obj]="v" size="inline" kindHint="folder" [link]="false" />
           <span class="grow"></span>
-          <button type="button" class="icon-btn" [attr.aria-label]="'ffield.clear' | t: { label: shownLabel() }" [title]="'ffield.clear_title' | t" (click)="$event.stopPropagation(); cleared.emit()"><idp-icon name="x" /></button>
+          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.ffield.clear' | t: { label: shownLabel() }" [title]="'admin.ffield.clear_title' | t" (click)="$event.stopPropagation(); cleared.emit()"><idp-icon name="x" /></button>
         </div>
       } @else {
-        <idp-picker [label]="shownLabel()" [placeholder]="'ffield.search' | t" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" [autofocus]="true" (picked)="pick($event)" />
+        <idp-picker [label]="shownLabel()" [placeholder]="'admin.ffield.search' | t" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" [autofocus]="true" (picked)="pick($event)" />
       }
     } @else {
       <idp-picker [label]="shownLabel()" [placeholder]="shownPlaceholder()" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" (picked)="pick($event)" />
@@ -45,10 +45,10 @@ import { Picker } from './picker';
       background: var(--color-surface-sunken); cursor: text;
     }
     .box.ro { cursor: default; padding-right: var(--space-3); }
-    .empty { color: var(--color-text-muted); font-size: var(--font-size-s); }
+    .kit-empty { color: var(--color-text-muted); font-size: var(--font-size-s); }
     .box:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
     .grow { flex: 1; }
-    .icon-btn { width: 1.5rem; height: 1.5rem; min-height: 0; }
+    .kit-btn.icon { width: 1.5rem; height: 1.5rem; min-height: 0; }
   `,
 })
 export class FolderField {
@@ -71,11 +71,11 @@ export class FolderField {
   }
 
   protected shownLabel(): string {
-    return this.label() || t('kind.folder');
+    return this.label() || t('admin.kind.folder');
   }
 
   protected shownPlaceholder(): string {
-    return this.placeholder() || t('ffield.none');
+    return this.placeholder() || t('admin.ffield.none');
   }
 
   protected pick(o: ListObj): void {

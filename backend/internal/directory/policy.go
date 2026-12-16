@@ -549,7 +549,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, p PolicyPatch, 
 		if v := p.list(name); v.Set && v.Value != nil {
 			ms, ok := ParseMethods(*v.Value)
 			if !ok {
-				return Settings{}, invalid(name, "must name totp or passkey, each once")
+				return Settings{}, invalid(name, "second_factor_methods", "must name totp or passkey, each once")
 			}
 			v.Value = &ms
 		}
@@ -603,7 +603,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, actor Actor, p PolicyPatch, 
 				if found, err := exists(tx, &objectRow{}, "id = ? AND kind = ?", *f.Value, KindFolderN); err != nil {
 					return err
 				} else if !found {
-					return invalid("signup_folder_id", "not a folder")
+					return invalid("signup_folder_id", "not_folder", "not a folder")
 				}
 			}
 			changes["signup_folder_id"] = [2]any{uuidVal(own.Policy.SignupFolderID), uuidVal(f.Value)}

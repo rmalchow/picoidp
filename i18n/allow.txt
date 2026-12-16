@@ -1,0 +1,18 @@
+# Literal text the templates may hold (i18n/README.md, "C12, literal text"). Each line is a word a person reads
+# or types that no translation changes: a brand, a product name, or an example code shown in a field.
+# Reviewed in the diff; never generated.
+PicoIDP
+GitHub
+YubiKey 5
+# The product name as the default page title (layout.html, before a page sets its own): the short brand of the binary.
+idp
+# The example codes the fields show as a placeholder (ab2c, d3ef, BCDF, GHJK): the alphabet of the code boxes.
+ab2c
+d3ef
+BCDF
+GHJK
+
+# Files exempt from the literal-text scan. Each names the reason; see i18n/README.md, "D11, the licence page".
+# The licence page is English only (D11, provisional): the licence and copyright notices are the text the
+# licences themselves carry, and they are not translated.
+file backend/internal/web/templates/attributions.html
