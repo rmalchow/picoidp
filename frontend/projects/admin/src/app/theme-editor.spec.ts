@@ -504,7 +504,7 @@ describe('ThemeEditor', () => {
   describe('client band in the preview', () => {
     it("shows a client's logo and name above the heading", async () => {
       const { el } = await setup(client('crm', 'crm', ['read', 'write'], { display_name: 'Sales CRM', logo_url: '/logos/odoo.svg' }));
-      const band = el.querySelector('idp-theme-preview .kit-card > .band')!;
+      const band = el.querySelector('idp-theme-preview .card > .band')!;
       expect(band.querySelector('img')!.getAttribute('src')).toBe('/logos/odoo.svg');
       expect(band.querySelector('.name')!.textContent).toBe('Sales CRM');
       expect(band.nextElementSibling!.classList).toContain('heading');
