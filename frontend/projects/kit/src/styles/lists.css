@@ -1,0 +1,397 @@
+/*
+ * Lists of directory objects, shared by both apps: the list's rows and row actions, the entity chip, pills,
+ * the toolbar and its search field, the empty state. Kind accents and app-only layout are in the apps'
+ * own stylesheets (idp-*). Kit components live in the kit layer (2.3).
+ */
+@layer kit {
+  /* ---- pills (kit-pill, with tones) ---------------------------------------------------------- */
+  .kit-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: none;
+    padding: 0.05rem var(--space-2);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    background: var(--color-surface-hover);
+    idp-icon {
+      width: 0.9em;
+      height: 0.9em;
+    }
+  }
+  .kit-pill.bad {
+    color: var(--tone-bad);
+    background: var(--tone-bad-bg);
+  }
+  .kit-pill.warn {
+    color: var(--tone-warn);
+    background: var(--tone-warn-bg);
+  }
+  .kit-pill.ok {
+    color: var(--tone-ok);
+    background: var(--tone-ok-bg);
+  }
+  .kit-pill.info {
+    color: var(--tone-info);
+    background: var(--tone-info-bg);
+  }
+
+  /* ---- the entity chip (chip.ts) -------------------------------------------------------------- */
+  .kit-chip {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  /* A list chip with one line (a folder) centres it on its icon, like the two-line rows beside it. */
+  .kit-chip.kit-chip-list {
+    align-items: center;
+  }
+  .kit-chip-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    overflow: hidden;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    color: var(--k);
+    background: var(--k-bg);
+    idp-icon {
+      width: 1.125rem;
+      height: 1.125rem;
+    }
+    idp-avatar {
+      width: 100%;
+      height: 100%;
+      color: var(--k);
+      background: var(--k-bg);
+    }
+    idp-app-logo {
+      --app-logo-size: 100%;
+    }
+  }
+  .kit-chip-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.35;
+  }
+  .kit-chip-l1 {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    min-width: 0;
+    min-height: 1.35em;
+  }
+  .kit-chip-name {
+    font-weight: 500;
+    color: var(--color-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  a.kit-chip-name:hover {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+  .kit-chip-email {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    overflow-wrap: anywhere;
+  }
+  .kit-chip-l1 .kit-pill {
+    align-self: center;
+  }
+  .kit-chip-path {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.3rem;
+    font-size: var(--font-size-s);
+    color: var(--color-text-muted);
+  }
+  .kit-chip-path a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .kit-chip-path a:hover {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+  .kit-chip-path .sep {
+    opacity: 0.55;
+  }
+  .kit-chip-l3 {
+    font-size: var(--font-size-s);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+  /* A gone or disabled object: its name and icon read as inactive, the state is also in its text (case 3). */
+  .kit-chip.is-inactive .kit-chip-name {
+    color: var(--color-text-muted);
+  }
+  .kit-chip.is-inactive .kit-chip-ico {
+    opacity: 0.6;
+  }
+  /* Compact: the icon centred against the text; name, kind and email share one baseline. */
+  .kit-chip.kit-chip-compact {
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .kit-chip-compact .kit-chip-ico {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .kit-chip-compact .kit-chip-ico idp-icon {
+    width: 1rem;
+    height: 1rem;
+  }
+  .kit-chip-compact .kit-chip-ico idp-avatar {
+    font-size: 0.7rem;
+  }
+  .kit-chip.kit-chip-inline {
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .kit-chip-inline .kit-chip-ico {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .kit-chip-inline .kit-chip-ico idp-icon {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+
+  /* ---- rows ------------------------------------------------------------------------------------ */
+  .kit-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .kit-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 3rem;
+    padding: var(--space-2) var(--space-5);
+  }
+  .kit-row:hover {
+    background: var(--color-surface-hover);
+  }
+  .kit-row > idp-chip {
+    flex: 1;
+  }
+  /* Separators span the row inside its padding. `~`, not `+`: a row after an inserted item keeps its separator. */
+  .kit-row ~ .kit-row::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: var(--space-5);
+    left: var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+  .kit-row-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-1) var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    text-align: right;
+  }
+  /* Row actions are visible at rest in muted text (6.1.5, F5); the hover only adds the colour. */
+  .kit-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: none;
+    color: var(--color-text-muted);
+  }
+  /* While a row asks, its other actions step aside. */
+  .kit-row-actions:has(.asking) > :not(.asking) {
+    display: none;
+  }
+  /* A row's yes/no actions (approve, apply; reject, withdraw): round, tinted on hover or focus. */
+  .kit-btn.icon.ok {
+    border-radius: 50%;
+  }
+  .kit-btn.icon.danger {
+    border-radius: 50%;
+  }
+  .kit-row:is(:hover, :focus-within) .kit-btn.icon.ok,
+  .kit-btn.icon.ok:hover {
+    color: var(--tone-ok);
+    background: var(--tone-ok-bg);
+  }
+  .kit-row:is(:hover, :focus-within) .kit-btn.icon.danger {
+    color: var(--color-danger);
+    background: var(--color-danger-subtle);
+  }
+  .kit-btn.icon.ok:hover:not(:disabled) {
+    color: var(--color-text-inverse);
+    background: var(--tone-ok);
+  }
+  .kit-btn.icon.danger:hover:not(:disabled) {
+    color: var(--color-text-inverse);
+    background: var(--color-danger);
+  }
+  @media (hover: none) {
+    .kit-btn.icon.ok {
+      color: var(--tone-ok);
+      background: var(--tone-ok-bg);
+    }
+    .kit-btn.icon.danger {
+      color: var(--color-danger);
+      background: var(--color-danger-subtle);
+    }
+  }
+  .kit-list-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+  }
+  .kit-row-error {
+    padding: 0 var(--space-5) var(--space-3);
+  }
+
+  /* ---- toolbar: search field and pager ---------------------------------------------------------- */
+  .kit-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--color-border);
+  }
+  /* One height for every control in a toolbar: inputs (dates included), selects, buttons, the pager's. */
+  .kit-toolbar :is(input, select, button) {
+    box-sizing: border-box;
+    height: var(--control-height);
+    min-height: var(--control-height);
+  }
+  .kit-search-field {
+    flex: 1 1 16rem;
+    min-width: 0;
+    max-width: var(--card-narrow);
+  }
+
+  /* ---- empty states --------------------------------------------------------------------------- */
+  .kit-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: center;
+    padding: var(--space-7) var(--space-5);
+    color: var(--color-text-muted);
+  }
+  .kit-empty p {
+    margin: 0;
+    max-width: 32rem;
+  }
+  .kit-empty .idp-big-ico {
+    width: 3rem;
+    height: 3rem;
+  }
+  .kit-empty .idp-big-ico idp-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .kit-empty.sm {
+    padding: var(--space-5);
+    gap: var(--space-2);
+  }
+
+  /* ---- narrow: the page padding ---------------------------------------------------------------- */
+  @media (max-width: 48rem) {
+    .kit-row,
+    .kit-toolbar,
+    .kit-list-foot {
+      padding-left: var(--space-4);
+      padding-right: var(--space-4);
+    }
+    .kit-row ~ .kit-row::before {
+      left: var(--space-4);
+      right: var(--space-4);
+    }
+    .kit-card.flush > .kit-card-head,
+    .kit-card.flush > .kit-card-pad {
+      padding: var(--space-4) var(--space-4) 0;
+    }
+    .kit-row {
+      flex-wrap: wrap;
+    }
+    .kit-row > idp-chip {
+      flex: 1 1 0;
+    }
+    .kit-row-meta {
+      order: 3;
+      flex-basis: 100%;
+      justify-content: flex-start;
+      text-align: left;
+      padding-left: 2.5rem;
+    }
+  }
+}
+
+/* Kind accents: the colour of a directory object's kind (the icon and its tint). Shared by both apps. */
+@layer kit {
+  .idp-k-folder {
+    --k: var(--kind-folder);
+    --k-bg: var(--kind-folder-bg);
+  }
+  .idp-k-user {
+    --k: var(--kind-user);
+    --k-bg: var(--kind-user-bg);
+  }
+  .idp-k-group {
+    --k: var(--kind-group);
+    --k-bg: var(--kind-group-bg);
+  }
+  .idp-k-client {
+    --k: var(--kind-client);
+    --k-bg: var(--kind-client-bg);
+  }
+  /* A page that is no kind of object (Audit log, Search): the same circle, neutral. */
+  .idp-big-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    color: var(--k);
+    background: var(--k-bg);
+  }
+  .idp-big-ico idp-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .idp-big-ico idp-avatar {
+    width: 100%;
+    height: 100%;
+    font-size: var(--font-size-m);
+    color: var(--k);
+    background: var(--k-bg);
+  }
+  .idp-big-ico.plain {
+    --k: var(--color-text-muted);
+    --k-bg: var(--color-surface-hover);
+  }
+}

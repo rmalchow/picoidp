@@ -89,15 +89,15 @@ func (h *handler) groupPaths(ctx context.Context, items []directory.Item) (map[u
 func (h *handler) requestFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, directory.ErrMember):
-		apiError(w, http.StatusConflict, "member", err.Error(), "")
+		apiError(w, http.StatusConflict, "member", "", "")
 	case errors.Is(err, directory.ErrNotMember):
-		apiError(w, http.StatusConflict, "not_member", err.Error(), "")
+		apiError(w, http.StatusConflict, "not_member", "", "")
 	case errors.Is(err, directory.ErrNoExpiry):
-		apiError(w, http.StatusConflict, "no_expiry", err.Error(), "")
+		apiError(w, http.StatusConflict, "no_expiry", "", "")
 	case errors.Is(err, directory.ErrRequested):
-		apiError(w, http.StatusConflict, "requested", err.Error(), "")
+		apiError(w, http.StatusConflict, "requested", "", "")
 	case errors.Is(err, directory.ErrNotFound):
-		apiError(w, http.StatusNotFound, "not_found", "no such group", "")
+		apiError(w, http.StatusNotFound, "not_found", "", "")
 	default:
 		h.adminFail(w, r, err)
 	}
@@ -231,7 +231,7 @@ func (h *handler) withdrawRequest(w http.ResponseWriter, r *http.Request, m me) 
 	}
 	if err != nil {
 		if errors.Is(err, directory.ErrNotFound) {
-			apiError(w, http.StatusNotFound, "not_found", "no such request", "")
+			apiError(w, http.StatusNotFound, "not_found", "", "")
 			return
 		}
 		h.apiFail(w, r, err)

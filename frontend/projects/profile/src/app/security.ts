@@ -7,10 +7,10 @@ import { describeUserAgent } from './user-agent';
 
 /** The consent page's rows, in its order: one icon per scope except openid, named as the row. */
 const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
-  { scope: 'profile', icon: 'user', label: 'scope.profile' },
-  { scope: 'email', icon: 'mail', label: 'scope.email' },
-  { scope: 'groups', icon: 'users', label: 'scope.groups' },
-  { scope: 'offline_access', icon: 'rotate-cw', label: 'scope.offline' },
+  { scope: 'profile', icon: 'user', label: 'profile.scope.profile' },
+  { scope: 'email', icon: 'mail', label: 'profile.scope.email' },
+  { scope: 'groups', icon: 'users', label: 'profile.scope.groups' },
+  { scope: 'offline_access', icon: 'rotate-cw', label: 'profile.scope.offline' },
 ];
 
 /**
@@ -24,41 +24,41 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">{{ 'nav.security' | t }}</h1>
+    <h1 class="kit-page-title">{{ 'profile.nav.security' | t }}</h1>
     <idp-mfa (changed)="loadSessions()" />
 
-    <section class="kit-section">
-      <h2>{{ 'security.sign_ins' | t }}</h2>
-      @if (sessionsError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+    <section class="kit-card">
+      <h2>{{ 'profile.security.sign_ins' | t }}</h2>
+      @if (sessionsError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       <ul class="sessions">
         @for (r of remembered(); track r.id) {
           <li class="remembered">
             <div>
-              <strong>{{ 'security.remembered' | t }}</strong>
-              @if (r.this_browser) { <span class="tag">{{ 'security.this_browser' | t }}</span> }
+              <strong>{{ 'profile.security.remembered' | t }}</strong>
+              @if (r.this_browser) { <span class="tag">{{ 'profile.security.this_browser' | t }}</span> }
               <div>{{ describe(r.user_agent) }}</div>
-              <div class="muted small">{{ r.ip }} · {{ 'security.until' | t: { date: (r.expires_at | when) } }}</div>
+              <div class="muted small">{{ r.ip }} · {{ 'profile.security.until' | t: { date: (r.expires_at | when) } }}</div>
             </div>
-            <button type="button" (click)="forget(r)" [disabled]="busy()"><idp-icon name="x" /> {{ (r.this_browser ? 'security.forget_this' : 'security.forget') | t }}</button>
+            <button type="button" (click)="forget(r)" [disabled]="busy()"><idp-icon name="x" /> {{ (r.this_browser ? 'profile.security.forget_this' : 'profile.security.forget') | t }}</button>
           </li>
         }
         @for (s of sessions(); track s.id) {
           <li>
             <div>
               <strong>{{ s.app_name || s.app }}</strong>
-              @if (s.this_browser) { <span class="tag">{{ 'security.this_browser' | t }}</span> }
+              @if (s.this_browser) { <span class="tag">{{ 'profile.security.this_browser' | t }}</span> }
               <div>{{ describe(s.user_agent) }}</div>
-              <div class="muted small">{{ s.ip }} · {{ 'security.signed_in' | t: { date: (s.auth_time | when: 'datetime') } }} · {{ 'security.last_seen' | t: { date: (s.last_seen_at | when: 'datetime') } }}</div>
+              <div class="muted small">{{ s.ip }} · {{ 'profile.security.signed_in' | t: { date: (s.auth_time | when: 'datetime') } }} · {{ 'profile.security.last_seen' | t: { date: (s.last_seen_at | when: 'datetime') } }}</div>
             </div>
-            <button type="button" (click)="end(s)" [disabled]="busy()"><idp-icon name="x" /> {{ 'security.end' | t }}</button>
+            <button type="button" (click)="end(s)" [disabled]="busy()"><idp-icon name="x" /> {{ 'profile.security.end' | t }}</button>
           </li>
         }
       </ul>
     </section>
 
-    <section class="kit-section">
-      <h2>{{ 'security.allowed_apps' | t }}</h2>
-      @if (consentsError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+    <section class="kit-card">
+      <h2>{{ 'profile.security.allowed_apps' | t }}</h2>
+      @if (consentsError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       @if (consents(); as list) {
         @if (list.length) {
           <ul class="sessions consents">
@@ -69,23 +69,23 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
                 <span class="scopes">
                   @for (s of scopeIcons(c.scopes); track s.scope) { <idp-icon [name]="s.icon" [label]="s.label | t" /> }
                 </span>
-                <span class="muted small">{{ 'security.since' | t: { date: (c.granted_at | when) } }}</span>
+                <span class="muted small">{{ 'profile.security.since' | t: { date: (c.granted_at | when) } }}</span>
                 @if (revoking() === c.id) {
-                  <div class="confirm" role="group" [attr.aria-label]="'security.revoke_q' | t: { name: c.name }">
-                    <span>{{ 'security.revoke_q' | t: { name: c.name } }}</span>
+                  <div class="confirm" role="group" [attr.aria-label]="'profile.security.revoke_q' | t: { name: c.name }">
+                    <span>{{ 'profile.security.revoke_q' | t: { name: c.name } }}</span>
                     <div class="kit-form-actions">
-                      <button type="button" class="danger" (click)="revoke(c)" [disabled]="busy()"><idp-icon name="x" /> {{ 'security.revoke' | t }}</button>
-                      <button type="button" (click)="revoking.set(null)">{{ 'common.cancel' | t }}</button>
+                      <button type="button" class="kit-btn danger" (click)="revoke(c)" [disabled]="busy()"><idp-icon name="x" /> {{ 'profile.security.revoke' | t }}</button>
+                      <button type="button" (click)="revoking.set(null)">{{ 'profile.common.cancel' | t }}</button>
                     </div>
                   </div>
                 } @else {
-                  <button type="button" (click)="revoking.set(c.id)" [disabled]="busy()"><idp-icon name="x" /> {{ 'security.revoke' | t }}</button>
+                  <button type="button" (click)="revoking.set(c.id)" [disabled]="busy()"><idp-icon name="x" /> {{ 'profile.security.revoke' | t }}</button>
                 }
               </li>
             }
           </ul>
         } @else {
-          <p class="muted">{{ 'common.none' | t }}</p>
+          <p class="muted">{{ 'profile.common.none' | t }}</p>
         }
       }
     </section>

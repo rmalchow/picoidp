@@ -60,15 +60,15 @@ func TestPolicyAdmin(t *testing.T) {
 		unmeetable := func(name string, body any, field string) {
 			t.Helper()
 			resp := f.req("PATCH", h, "/api/policy", body, admin)
-			if code, fd, msg := errOf(t, resp); resp.StatusCode != 403 || code != "forbidden" || fd != field || msg != "nobody could sign in to the admin app with that setting" {
-				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, msg)
+			if code, fd, reason := errOf(t, resp); resp.StatusCode != 403 || code != "forbidden" || fd != field || reason != "setting_unmeetable" {
+				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, reason)
 			}
 		}
 		forbidden := func(name string, body any, field string) {
 			t.Helper()
 			resp := f.req("PATCH", h, "/api/policy", body, admin)
-			if code, fd, msg := errOf(t, resp); resp.StatusCode != 403 || code != "forbidden" || fd != field || msg != "sign in with what that setting accepts first" {
-				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, msg)
+			if code, fd, reason := errOf(t, resp); resp.StatusCode != 403 || code != "forbidden" || fd != field || reason != "setting_unacceptable" {
+				t.Errorf("%s: %d %s %s %s", name, resp.StatusCode, code, fd, reason)
 			}
 		}
 		events := func() []directory.AuditEvent {
@@ -105,8 +105,8 @@ func TestPolicyAdmin(t *testing.T) {
 
 		// The break-glass field: configuration alone sets it.
 		resp := f.req("PATCH", h, "/api/policy", map[string]any{"admin_require_second_factor": true}, admin)
-		if code, fd, msg := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || fd != "admin_require_second_factor" || msg != "set only by configuration" {
-			t.Errorf("break-glass written: %d %s %s %s", resp.StatusCode, code, fd, msg)
+		if code, fd, reason := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || fd != "admin_require_second_factor" || reason != "" {
+			t.Errorf("break-glass written: %d %s %s %s", resp.StatusCode, code, fd, reason)
 		}
 
 		// A setting the caller's own admin session would not meet: refused, nothing changed.

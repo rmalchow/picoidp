@@ -30,10 +30,10 @@ describe('Confirm', () => {
 
   it('closes on Escape and gives the focus back to its button', async () => {
     const { fixture, el } = await open();
-    el.querySelector('.ask')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    el.querySelector('.idp-ask')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(el.querySelector('.ask')).toBeNull();
+    expect(el.querySelector('.idp-ask')).toBeNull();
     expect(document.activeElement).toBe(el.querySelector('button[aria-label="Decline"]'));
     expect(fixture.componentInstance.done).toBe(false);
   });

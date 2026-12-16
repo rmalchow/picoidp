@@ -14,13 +14,13 @@ import { T } from './i18n';
   host: { '[class.asking]': 'asking()' },
   template: `
     @if (asking()) {
-      <span class="ask" role="group" [attr.aria-label]="question()" (keydown.escape)="cancel()">
+      <span class="idp-ask" role="group" [attr.aria-label]="question()" (keydown.escape)="cancel()">
         <span class="q">{{ question() }}</span>
-        <button type="button" class="danger" [disabled]="busy()" (click)="asking.set(false); confirmed.emit()">{{ confirmLabel() || ('confirm.confirm' | t) }}</button>
-        <button type="button" class="ghost cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | t }}</button>
+        <button type="button" class="kit-btn danger" [disabled]="busy()" (click)="asking.set(false); confirmed.emit()">{{ confirmLabel() || ('admin.confirm.confirm' | t) }}</button>
+        <button type="button" class="kit-btn ghost cancel" [disabled]="busy()" (click)="cancel()">{{ 'admin.common.cancel' | t }}</button>
       </span>
     } @else if (iconOnly()) {
-      <button type="button" class="icon-btn" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="label()" [title]="label()" (click)="ask()">
+      <button type="button" class="kit-btn icon" [class.danger]="danger()" [disabled]="busy()" [attr.aria-label]="label()" [title]="label()" (click)="ask()">
         <idp-icon [name]="icon() ?? 'x'" />
       </button>
     } @else {
@@ -32,7 +32,7 @@ import { T } from './i18n';
   `,
   styles: `
     :host { display: inline-flex; min-width: 0; }
-    .ask { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+    .idp-ask { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
     .q { font-size: var(--font-size-s); }
   `,
 })

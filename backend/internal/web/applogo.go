@@ -54,7 +54,7 @@ func (h *handler) putClientLogo(w http.ResponseWriter, r *http.Request, a adm) {
 		return
 	}
 	if len(data) > directory.MaxThemeImageBytes {
-		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "the image must be at most 2 MiB", "logo")
+		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "image_2m", "logo")
 		return
 	}
 	img, err := directory.NormalizeClientLogo(r.Context(), data)

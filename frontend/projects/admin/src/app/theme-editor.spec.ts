@@ -15,7 +15,7 @@ const CRM: LoginTheme = { ...empty, heading: 'Sign in to Sales CRM', logo: crmLo
 const client = (id: string, client_id = id, permissions = ['read', 'write'], more: Partial<ClientObj> = {}) =>
   ({ id, kind: 'client', name: client_id, client_id, permissions, ...more }) as unknown as ClientObj;
 /** A refusal as the admin API answers it. */
-const refusal = (status: number, error: string, message: string, field?: string) => new HttpErrorResponse({ status, error: { error, message, field } });
+const refusal = (status: number, error: string, reason: string, field?: string) => new HttpErrorResponse({ status, error: { error, reason, field } });
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -61,13 +61,13 @@ async function settle(fixture: ComponentFixture<unknown>) {
 const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === text);
 /** Each field row: its label and what its right column holds (reset, lock or the override toggle). */
 const rows = (el: HTMLElement) =>
-  [...el.querySelectorAll('.row:not(.colhead):not(.pv)')].map((r) => {
+  [...el.querySelectorAll('.kit-row:not(.colhead):not(.pv)')].map((r) => {
     const side = r.querySelector('.side')!;
     const what = side.querySelector('button[title="Use the default"]') ? 'reset' : side.querySelector('idp-icon.lock') ? 'lock' : side.querySelector('idp-toggle') ? 'toggle' : '';
     return [r.querySelector('.lbl .adm-label')!.textContent!.trim(), what];
   });
 const rowOf = (el: HTMLElement, label: string) =>
-  [...el.querySelectorAll<HTMLElement>('.row:not(.colhead):not(.pv)')].find((r) => r.querySelector('.lbl .adm-label')!.textContent!.trim() === label)!;
+  [...el.querySelectorAll<HTMLElement>('.kit-row:not(.colhead):not(.pv)')].find((r) => r.querySelector('.lbl .adm-label')!.textContent!.trim() === label)!;
 const field = (el: HTMLElement, k: string) => el.querySelector<HTMLInputElement>(`input[id$="-${k}"], textarea[id$="-${k}"]`)!;
 const switchOf = (el: HTMLElement, name: string) => el.querySelector<HTMLInputElement>(`input[role=switch][aria-label="${name}"]`)!;
 function type(el: HTMLElement, sel: string, v: string) {
@@ -449,13 +449,13 @@ describe('ThemeEditor', () => {
     const { fixture, el, api } = await setup(null);
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    api.putThemeImage.mockRejectedValueOnce(refusal(422, 'invalid_image', 'The image may be at most 4096×4096 pixels.'));
+    api.putThemeImage.mockRejectedValueOnce(refusal(422, 'invalid', 'pixels', 'background'));
     await pick(fixture, el, 'Upload background', new File(['x'], 'huge.png', { type: 'image/png' }));
     type(el, 'input[id$=heading]', 'Welcome');
     await save(fixture, el);
     expect(api.putThemeImage).toHaveBeenCalledTimes(1);
     expect(api.patchTheme).not.toHaveBeenCalled();
-    expect(rowOf(el, 'Background').querySelector('.kit-field-error')!.textContent).toBe('The image may be at most 4096×4096 pixels.');
+    expect(rowOf(el, 'Background').querySelector('.kit-field-error')!.textContent).toBe('The image has too many pixels in all.');
     expect(button(el, 'Save')).toBeTruthy();
     expect(field(el, 'heading').value).toBe('Welcome');
     expect(field(el, 'heading').readOnly).toBe(false);
@@ -466,7 +466,7 @@ describe('ThemeEditor', () => {
     const newLogo = { url: '/theme/crm/logo?v=3', content_type: 'image/png' };
     api.putThemeImage
       .mockResolvedValueOnce({ ...answer({ def: DEF, crm: CRM }, 'crm'), logo: newLogo })
-      .mockRejectedValueOnce(refusal(422, 'invalid_image', 'Not an image.'));
+      .mockRejectedValueOnce(refusal(422, 'invalid', 'not_an_image', 'background'));
     button(el, 'Edit')!.click();
     fixture.detectChanges();
     await pick(fixture, el, 'Upload organisation logo', new File(['x'], 'logo.png', { type: 'image/png' }));
@@ -474,7 +474,7 @@ describe('ThemeEditor', () => {
     await save(fixture, el);
     expect(api.putThemeImage).toHaveBeenCalledTimes(2);
     expect(TestBed.inject(Notices).message()).toBe("Saved crm's organisation logo; the background was refused.");
-    expect(rowOf(el, 'Background').querySelector('.kit-field-error')!.textContent).toBe('Not an image.');
+    expect(rowOf(el, 'Background').querySelector('.kit-field-error')!.textContent).toBe('This file is not an image.');
     button(el, 'Cancel')!.click();
     fixture.detectChanges();
     expect(el.querySelector('img.thumb.logo')!.getAttribute('src')).toBe(newLogo.url);
@@ -504,7 +504,7 @@ describe('ThemeEditor', () => {
   describe('client band in the preview', () => {
     it("shows a client's logo and name above the heading", async () => {
       const { el } = await setup(client('crm', 'crm', ['read', 'write'], { display_name: 'Sales CRM', logo_url: '/logos/odoo.svg' }));
-      const band = el.querySelector('idp-theme-preview .card > .band')!;
+      const band = el.querySelector('idp-theme-preview .kit-card > .band')!;
       expect(band.querySelector('img')!.getAttribute('src')).toBe('/logos/odoo.svg');
       expect(band.querySelector('.name')!.textContent).toBe('Sales CRM');
       expect(band.nextElementSibling!.classList).toContain('heading');
@@ -527,12 +527,12 @@ describe('ThemeEditor', () => {
 
   describe('configured fields', () => {
     const CONF: LoginTheme = { ...DEF, configured: { accent: 'IDP_SETTING_ACCENT', logo: 'IDP_SETTINGS_FILE' } };
-    const pillOf = (el: HTMLElement, i: number) => el.querySelectorAll('.row:not(.colhead)')[i].querySelector('.lbl .pill')?.textContent?.trim() ?? '';
+    const pillOf = (el: HTMLElement, i: number) => el.querySelectorAll('.kit-row:not(.colhead)')[i].querySelector('.lbl .kit-pill')?.textContent?.trim() ?? '';
 
     it('shows a configured accent locked with its variable, never sends it, and keeps it locked after a save', async () => {
       const { fixture, el, api } = await setup(null, { def: CONF });
       expect(pillOf(el, 3)).toBe('Set by configuration');
-      expect(el.querySelectorAll('.row:not(.colhead)')[3].querySelector('.lbl idp-icon.lock')).toBeTruthy();
+      expect(el.querySelectorAll('.kit-row:not(.colhead)')[3].querySelector('.lbl idp-icon.lock')).toBeTruthy();
       button(el, 'Edit')!.click();
       fixture.detectChanges();
       expect(el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!.disabled).toBe(true);

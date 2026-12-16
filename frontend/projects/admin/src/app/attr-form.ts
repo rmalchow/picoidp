@@ -73,7 +73,7 @@ export interface Field {
   inherited?: (values: Record<string, unknown>) => boolean | string[];
 }
 
-/** A status pill's text and tone (the pill tones of styles.scss; '' is the neutral one). */
+/** A status pill's text and tone (the kit-pill tones of styles.css; '' is the neutral one). */
 export interface StateLook {
   text: string;
   tone: 'ok' | 'bad' | 'warn' | 'info' | '';
@@ -121,22 +121,22 @@ function toApi(f: Field, v: FormValue): unknown {
   imports: [Icon, T, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="kit-section-head">
+    <div class="kit-card-head">
       <h2>{{ title() }}</h2>
       @if (editable()) {
         <div class="kit-form-actions">
           @if (editing()) {
-            <button type="submit" [attr.form]="formId" class="primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'common.save' | t }}</button>
-            <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">{{ 'common.cancel' | t }}</button>
+            <button type="submit" [attr.form]="formId" class="kit-btn primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'admin.common.save' | t }}</button>
+            <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'admin.common.cancel' | t }}</button>
           } @else {
             <!-- The owner's extra header actions (a user's Approve…), left of Edit and hidden while editing. -->
             <ng-content />
-            <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'common.edit' | t }}</button>
+            <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
           }
         </div>
       }
     </div>
-    @if (generalError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+    @if (generalError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
     <!-- One layout in both modes: every field keeps its cell, its label and a box of the same height;
          editing swaps the box's content for a control, nothing moves. -->
     <!-- An owner's lead column beside the fields (a user's picture), as My profile lays it out. -->
@@ -150,7 +150,7 @@ function toApi(f: Field, v: FormValue): unknown {
               @let edit = editing() && !f.readonly;
               @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair || !!f.beside;
               <div [class.split]="split" [class.wide]="!!f.wide">
-                <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label | t }}@if (f.required && editing()) {<span class="req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
+                <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label | t }}@if (f.required && editing()) {<span class="idp-req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'kit-pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
                 <div class="adm-ctl">
                   @if (edit) {
                     @switch (f.type) {
@@ -159,7 +159,7 @@ function toApi(f: Field, v: FormValue): unknown {
                           @if (f.forced?.(ctx()); as w) {
                             <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else if (following(f)) {
-                            <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('admin.field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else {
                             <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="(f.toggleLabel ?? f.label) | t" (changed)="setFlag(f.key, $event)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           }
@@ -174,13 +174,13 @@ function toApi(f: Field, v: FormValue): unknown {
                         @for (l of asList(form()[f.key]); track $index; let i = $index) {
                           <div class="adm-line">
                             <input type="text" [value]="l" [attr.aria-label]="(f.label | t) + ' ' + (i + 1)" (input)="setLine(f.key, i, $event)" />
-                            <button type="button" class="icon-btn" [attr.aria-label]="'attr.remove_line' | t: { line: l }" [title]="'common.remove' | t" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
+                            <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.attr.remove_line' | t: { line: l }" [title]="'admin.common.remove' | t" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
                           </div>
                         }
                         <div class="adm-line">
-                          <input type="text" [id]="formId + f.key" [placeholder]="'attr.add_placeholder' | t" [attr.aria-label]="'attr.add_to' | t: { label: (f.label | t) }" [value]="pending()[f.key] ?? ''"
+                          <input type="text" [id]="formId + f.key" [placeholder]="'admin.attr.add_placeholder' | t" [attr.aria-label]="'admin.attr.add_to' | t: { label: (f.label | t) }" [value]="pending()[f.key] ?? ''"
                             [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setPending(f.key, $event)" (keydown.enter)="$event.preventDefault(); addLine(f.key)" />
-                          <button type="button" class="icon-btn" [attr.aria-label]="'attr.add_to' | t: { label: (f.label | t) }" [title]="'common.add' | t" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
+                          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.attr.add_to' | t: { label: (f.label | t) }" [title]="'admin.common.add' | t" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
                         </div>
                       }
                       @case ('select') {
@@ -194,7 +194,7 @@ function toApi(f: Field, v: FormValue): unknown {
                             @if (o.off?.(ctx()); as why) {
                               <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
                             } @else if (following(f)) {
-                              <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
+                              <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('admin.field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
                             } @else {
                               <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label | t }}</idp-toggle></div>
                             }
@@ -220,7 +220,7 @@ function toApi(f: Field, v: FormValue): unknown {
                           @if (f.forced?.(ctx()); as w) {
                             <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else if (following(f)) {
-                            <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('admin.field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           } @else {
                             <div class="adm-box"><idp-toggle [checked]="!!(f.local ? form()[f.key] : value(f))" [readonly]="true" [label]="(f.toggleLabel ?? f.label) | t">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
                           }
@@ -231,7 +231,7 @@ function toApi(f: Field, v: FormValue): unknown {
                       }
                       @case ('state') {
                         @let s = state(f);
-                        <div class="adm-box"><span [class]="'pill ' + s.tone" [attr.title]="s.why">{{ s.text }}</span></div>
+                        <div class="adm-box"><span [class]="'kit-pill ' + s.tone" [attr.title]="s.why">{{ s.text }}</span></div>
                       }
                       @case ('lines') {
                         @for (l of asList(value(f)); track $index) {
@@ -246,7 +246,7 @@ function toApi(f: Field, v: FormValue): unknown {
                             @if (o.off?.(ctx()); as why) {
                               <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
                             } @else if (following(f)) {
-                              <div class="adm-box dim" [title]="'field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
+                              <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('admin.field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
                             } @else {
                               <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label | t }}</idp-toggle></div>
                             }
@@ -296,7 +296,7 @@ function toApi(f: Field, v: FormValue): unknown {
     .adm-group { margin-bottom: calc(-1 * var(--space-2)); }
     .adm-group:not(:first-child) { margin-top: calc(var(--space-2) + var(--space-3)); padding-top: var(--space-3); border-top: 1px solid var(--color-border);
       /* The rule runs edge to edge across the section: out by the section padding, text back in by it. */
-      margin-inline: calc(-1 * var(--section-pad, 0px)); padding-inline: var(--section-pad, 0px); }
+      margin-inline: calc(-1 * var(--section-padding, 0px)); padding-inline: var(--section-padding, 0px); }
     .adm-line { display: flex; align-items: center; gap: var(--space-1); }
     .adm-line + .adm-line { margin-top: var(--space-1); }
     .adm-line > :first-child { flex: 1; min-width: 0; }
@@ -304,7 +304,7 @@ function toApi(f: Field, v: FormValue): unknown {
        view or edit, so the boxes line up with single-value fields. */
     .adm-line { position: relative; }
     .adm-line > input { padding-right: calc(var(--control-height) + var(--space-1)); }
-    .adm-line > .icon-btn { position: absolute; top: 0; bottom: 0; right: 1px; min-height: 0; height: auto; width: calc(var(--control-height) - 2px); margin: 1px 0; }
+    .adm-line > .kit-btn.icon { position: absolute; top: 0; bottom: 0; right: 1px; min-height: 0; height: auto; width: calc(var(--control-height) - 2px); margin: 1px 0; }
     /* Grant types: one row of toggles in the control column, the same in both modes; wraps on a narrow
        screen rather than scroll. The row is inset as one box's content is, so its first switch lines up with
        a toggle's switch in the rows below (Groups claim); the toggles themselves carry no inset. */
@@ -510,7 +510,7 @@ export class AttrForm {
     for (const key of Object.keys(this.pending())) this.addLine(key);
     const missing = this.fields().find((f) => f.required && !f.readonly && !String(this.form()[f.key] ?? '').trim());
     if (missing) {
-      this.error.set({ status: 0, error: 'required', message: t('attr.required', { label: t(missing.label) }), field: missing.key });
+      this.error.set({ status: 0, error: 'required', message: t('admin.attr.required', { label: t(missing.label) }), field: missing.key });
       document.getElementById(this.formId + missing.key)?.focus();
       return;
     }
@@ -524,7 +524,7 @@ export class AttrForm {
       const o = await this.api.patch(this.values()['id'] as string, patch);
       this.draft.set(null);
       this.editing.set(false);
-      this.notices.say(t('attr.saved', { what: this.title().toLowerCase(), title: this.title() }));
+      this.notices.say(t('admin.attr.saved', { what: this.title().toLowerCase(), title: this.title() }));
       this.changed.emit(o);
     } catch (err) {
       this.error.set(apiError(err));

@@ -43,14 +43,14 @@ func pngOf(t *testing.T, w, h int) []byte {
 	return b.Bytes()
 }
 
-// errOf is an error answer's code and field.
-func errOf(t *testing.T, resp *http.Response) (code, field, msg string) {
+// errOf is an error answer's code, field and reason (the machine token that refines the code; the API sends no text).
+func errOf(t *testing.T, resp *http.Response) (code, field, reason string) {
 	t.Helper()
 	m := jsonOf(t, resp)
 	code, _ = m["error"].(string)
 	field, _ = m["field"].(string)
-	msg, _ = m["message"].(string)
-	return code, field, msg
+	reason, _ = m["reason"].(string)
+	return code, field, reason
 }
 
 func TestThemeAdmin(t *testing.T) {

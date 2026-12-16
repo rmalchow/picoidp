@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { language } from '@idp/kit';
+import { language, listOf } from '@idp/kit';
 
 /** One line of the chart: its values, one per bucket, and its colour (a CSS colour or variable). */
 export interface ChartLine {
@@ -90,6 +90,6 @@ export class LineChart {
   protected readonly pts = (l: ChartLine) => points(l.values, this.max(), this.height());
   protected readonly tickList = computed(() => ticks(this.from(), this.lines()[0]?.values.length ?? 0, this.bucket()));
   protected readonly summary = computed(() =>
-    this.lines().map((l) => `${l.label}: ${l.values.reduce((a, b) => a + b, 0)}`).join(', '),
+    listOf(this.lines().map((l) => `${l.label}: ${l.values.reduce((a, b) => a + b, 0)}`), 'unit'),
   );
 }

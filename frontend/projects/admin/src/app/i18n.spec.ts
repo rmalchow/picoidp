@@ -18,7 +18,7 @@ describe('The admin app in German', () => {
     expect(STEPS['password']).toBe('Passwort');
     expect(TITLE.group).toBe('Gruppen');
     expect(PERMISSIONS.find((p) => p.p === 'delete')!.includes).toBe('umfasst write und read');
-    expect(t('common.range', { from: 1, to: 50, total: 1200 })).toBe('1–50 von 1.200');
+    expect(t('admin.common.range', { from: 1, to: 50, total: 1200 })).toBe('1–50 von 1.200');
   });
 
   it('composes the scope sentence in German word order', () => {

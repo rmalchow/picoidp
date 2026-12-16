@@ -16,7 +16,7 @@ import { ThemeEditor } from './theme-editor';
 import { TreeStore } from './tree-store';
 import { UserAttrs } from './user-attrs';
 
-const LABEL: Record<Tab, Key> = { attributes: 'pane.attributes', access: 'pane.access', theming: 'pane.theming', audit: 'pane.audit' };
+const LABEL: Record<Tab, Key> = { attributes: 'admin.pane.attributes', access: 'admin.pane.access', theming: 'admin.pane.theming', audit: 'admin.pane.audit' };
 
 /**
  * objects/:id/:tab (design Decision 8): breadcrumb, header (kind circle, avatar or app logo, name, status marks,
@@ -30,7 +30,7 @@ const LABEL: Record<Tab, Key> = { attributes: 'pane.attributes', access: 'pane.a
     <div class="content">
       <idp-page-head>
         @if (shown(); as o) {
-          <nav class="adm-crumbs" [attr.aria-label]="'list.location' | t">
+          <nav class="adm-crumbs" [attr.aria-label]="'admin.list.location' | t">
             @for (p of o.path ?? []; track p.id) {
               <a [routerLink]="['/objects', p.id, 'attributes']">{{ name(p) }}</a>
               <idp-icon class="sep" name="chevron-right" />
@@ -43,7 +43,7 @@ const LABEL: Record<Tab, Key> = { attributes: 'pane.attributes', access: 'pane.a
             @if (o.kind === 'client') {
               <idp-app-logo [src]="o.logo_url ?? null" />
             } @else {
-              <span class="big-ico" [class]="'big-ico k-' + o.kind" aria-hidden="true">
+              <span class="idp-big-ico" [class]="'big-ico k-' + o.kind" aria-hidden="true">
                 @if (o.kind === 'user') {
                   <idp-avatar [name]="o.display_name || o.name" [src]="o.avatar_url" />
                 } @else {
@@ -54,35 +54,35 @@ const LABEL: Record<Tab, Key> = { attributes: 'pane.attributes', access: 'pane.a
             <h1>{{ name(o) }}</h1>
             @if (o.kind === 'client' && o.display_name) { <span class="muted sub">{{ o.display_name }}</span> }
             @for (m of marks(); track m.text) {
-              <span class="pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span>
+              <span class="kit-pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span>
             }
             @if (o.kind === 'user') {
               @if (o.second_factor) {
-                <span class="pill ok" [title]="'pane.2fa_why' | t"><idp-icon name="shield" /> 2FA</span>
-                @for (p of factorPills(o); track p) { <span class="pill ok">{{ p }}</span> }
+                <span class="kit-pill ok" [title]="'admin.pane.2fa_why' | t"><idp-icon name="shield" /> {{ 'admin.pane.2fa' | t }}</span>
+                @for (p of factorPills(o); track p) { <span class="kit-pill ok">{{ p }}</span> }
               }
-              @else { <span class="pill" [title]="'pane.no_2fa_why' | t">{{ 'pane.no_2fa' | t }}</span> }
-              @if (unverified(o)) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
+              @else { <span class="kit-pill" [title]="'admin.pane.no_2fa_why' | t">{{ 'admin.pane.no_2fa' | t }}</span> }
+              @if (unverified(o)) { <span class="kit-pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             }
             @if (o.kind === 'user' && !o.enabled && canWrite()) {
-              <button type="button" class="link-btn" (click)="actions()?.open('enable')">{{ 'pane.enable' | t }}</button>
+              <button type="button" class="kit-btn link" (click)="actions()?.open('enable')">{{ 'admin.pane.enable' | t }}</button>
             }
             <span class="grow"></span>
             <idp-object-actions [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
           </div>
         }
         @if (shown(); as o) {
-          <nav class="kit-tabs" [attr.aria-label]="'shell.sections' | t">
+          <nav class="kit-tabs" [attr.aria-label]="'admin.shell.sections' | t">
             @for (t of tabs(); track t) {
-              <a [routerLink]="['/objects', o.id, t]" [class.active]="t === current()" [attr.aria-current]="t === current() ? 'page' : null">{{ label[t] | t }}</a>
+              <a [routerLink]="['/objects', o.id, t]" [class.is-active]="t === current()" [attr.aria-current]="t === current() ? 'page' : null">{{ label[t] | t }}</a>
             }
           </nav>
         }
       </idp-page-head>
       @if (missing()) {
-        <div class="card empty"><p>{{ 'pane.missing' | t }}</p></div>
+        <div class="kit-card kit-empty"><p>{{ 'admin.pane.missing' | t }}</p></div>
       } @else if (loadError(); as e) {
-        <p class="kit-msg bad" role="alert">{{ e }}</p>
+        <p class="kit-notice bad" role="alert">{{ e }}</p>
       } @else if (obj(); as o) {
         @switch (current()) {
           @case ('attributes') {
@@ -96,10 +96,10 @@ const LABEL: Record<Tab, Key> = { attributes: 'pane.attributes', access: 'pane.a
           @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" /> } }
           @case ('theming') {
             @if (o.kind === 'client') {
-              <section class="kit-section"><idp-theme-editor [client]="$any(o)" [editable]="canWrite()" /></section>
+              <section class="kit-card"><idp-theme-editor [client]="$any(o)" [editable]="canWrite()" /></section>
             }
           }
-          @case ('audit') { <section class="card flush"><idp-audit-list [object]="o.id" /></section> }
+          @case ('audit') { <section class="kit-card flush"><idp-audit-list [object]="o.id" /></section> }
         }
       }
     </div>

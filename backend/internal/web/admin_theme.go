@@ -212,7 +212,7 @@ func (h *handler) imageConfigured(w http.ResponseWriter, id uuid.UUID, which str
 	if conf[which] == "" && (which != "background" || conf["background_preset"] == "") {
 		return false
 	}
-	apiError(w, http.StatusConflict, "configured", "set by configuration", which)
+	apiError(w, http.StatusConflict, "configured", "", which)
 	return true
 }
 
@@ -244,7 +244,7 @@ func (h *handler) putThemeImage(which string) func(http.ResponseWriter, *http.Re
 			return
 		}
 		if len(data) > directory.MaxThemeImageBytes {
-			apiError(w, http.StatusRequestEntityTooLarge, "too_large", "the image must be at most 2 MiB", which)
+			apiError(w, http.StatusRequestEntityTooLarge, "too_large", "image_2m", which)
 			return
 		}
 		img, err := normalizers[which](r.Context(), data)

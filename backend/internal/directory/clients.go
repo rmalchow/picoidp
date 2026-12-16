@@ -186,15 +186,15 @@ func canonicalGrantTypes(gts []string) string {
 func ValidateSlug(v string) error {
 	const f = "client_id"
 	if v == "" {
-		return invalid(f, "required")
+		return invalid(f, "required", "required")
 	}
 	if len(v) > MaxSlug {
-		return invalid(f, "too long")
+		return invalid(f, "too_long", "too long")
 	}
 	for i, r := range v {
 		ok := r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || i > 0 && (r == '.' || r == '_' || r == '-')
 		if !ok {
-			return invalid(f, "only a-z, 0-9, '.', '_' and '-', starting with a letter or digit")
+			return invalid(f, "client_id_chars", "only a-z, 0-9, '.', '_' and '-', starting with a letter or digit")
 		}
 	}
 	return nil
@@ -223,11 +223,11 @@ func ValidClientURL(v string) bool {
 
 func validateURIs(field string, vs []string) error {
 	if len(vs) > maxURIs {
-		return invalid(field, "too many entries")
+		return invalid(field, "too_many", "too many entries")
 	}
 	for _, v := range vs {
 		if !ValidClientURL(v) {
-			return invalid(field, "each must be an absolute https URL without fragment (http only for localhost)")
+			return invalid(field, "url", "each must be an absolute https URL without fragment (http only for localhost)")
 		}
 	}
 	return nil
@@ -248,24 +248,24 @@ func validateClient(c *Client) error {
 		return err
 	}
 	if c.LaunchURL != "" && !ValidClientURL(c.LaunchURL) {
-		return invalid("launch_url", "must be an absolute https URL without fragment (http only for localhost)")
+		return invalid("launch_url", "url", "must be an absolute https URL without fragment (http only for localhost)")
 	}
 	gts := strings.Fields(c.GrantTypes)
 	switch {
 	case len(gts) == 0:
-		return invalid("grant_types", "required")
+		return invalid("grant_types", "required", "required")
 	case slices.ContainsFunc(gts, func(g string) bool { return !slices.Contains(grantTypes, g) }):
-		return invalid("grant_types", "unknown grant type")
+		return invalid("grant_types", "unknown_grant", "unknown grant type")
 	case c.Allows(GrantRefreshToken) && !c.Allows(GrantAuthorizationCode) && !c.Allows(GrantDeviceCode):
-		return invalid("grant_types", "refresh_token needs authorization_code or the device grant")
+		return invalid("grant_types", "refresh_token_grant", "refresh_token needs authorization_code or the device grant")
 	case c.Allows(GrantClientCredentials) && !c.Confidential:
-		return invalid("grant_types", "client_credentials needs a confidential client")
+		return invalid("grant_types", "client_credentials_grant", "client_credentials needs a confidential client")
 	}
 	if !c.RequirePKCE && !c.Confidential {
-		return invalid("require_pkce", "a public client always requires PKCE")
+		return invalid("require_pkce", "pkce_public", "a public client always requires PKCE")
 	}
 	if c.GroupsFormat != "name" && c.GroupsFormat != "path" {
-		return invalid("groups_format", `must be "name" or "path"`)
+		return invalid("groups_format", "groups_format", `must be "name" or "path"`)
 	}
 	return nil
 }
@@ -284,7 +284,7 @@ var clientSettingsCols = []string{
 func (s *Service) clientMethods(tx *gorm.DB, ms []string) ([]string, error) {
 	out, ok := ParseMethods(ms)
 	if !ok {
-		return nil, invalid("second_factor_methods", "must name totp or passkey, each once")
+		return nil, invalid("second_factor_methods", "second_factor_methods", "must name totp or passkey, each once")
 	}
 	if len(out) == 0 {
 		return nil, nil
@@ -295,7 +295,7 @@ func (s *Service) clientMethods(tx *gorm.DB, ms []string) ([]string, error) {
 	}
 	for _, m := range out {
 		if !pol.Allows(m) {
-			return nil, invalid("second_factor_methods", "the server does not offer "+m)
+			return nil, invalid("second_factor_methods", "method_off", "the server does not offer "+m)
 		}
 	}
 	return out, nil
@@ -351,7 +351,7 @@ func newClient(id, folderID uuid.UUID, in ClientInput) (Client, string, error) {
 		return Client{}, "", err
 	}
 	if c.Logo != "" {
-		return Client{}, "", invalid("logo", "upload an image with PUT /api/clients/{id}/logo")
+		return Client{}, "", invalid("logo", "logo_upload", "upload an image with PUT /api/clients/{id}/logo")
 	}
 	var secret string
 	if c.Confidential {
@@ -409,10 +409,10 @@ func (s *Service) UpdateClient(ctx context.Context, actor Actor, id uuid.UUID, p
 			return err
 		}
 		if p.Slug != nil && *p.Slug != c.Slug {
-			return invalid("client_id", "cannot be changed")
+			return invalid("client_id", "immutable", "cannot be changed")
 		}
 		if p.Confidential != nil && *p.Confidential != c.Confidential {
-			return invalid("confidential", "cannot be changed")
+			return invalid("confidential", "immutable", "cannot be changed")
 		}
 		changes := map[string][2]any{}
 		setList := func(name string, dst *[]string, v *[]string) {
@@ -492,11 +492,11 @@ func (s *Service) changeLogo(tx *gorm.DB, c *Client, v string, changes map[strin
 	switch {
 	case v == LogoUploadMarker:
 		if c.LogoDigest() == "" {
-			return invalid("logo", "the client has no uploaded logo; upload an image with PUT /api/clients/{id}/logo")
+			return invalid("logo", "no_logo", "the client has no uploaded logo; upload an image with PUT /api/clients/{id}/logo")
 		}
 		return nil
 	case v != "":
-		return invalid("logo", "is empty or upload; upload an image with PUT /api/clients/{id}/logo")
+		return invalid("logo", "no_logo", "is empty or upload; upload an image with PUT /api/clients/{id}/logo")
 	case v == c.Logo:
 		return nil
 	}
@@ -632,7 +632,7 @@ func (s *Service) RotateClientSecret(ctx context.Context, actor Actor, id uuid.U
 			return err
 		}
 		if !c.Confidential {
-			return invalid("confidential", "a public client has no secret")
+			return invalid("confidential", "public_client", "a public client has no secret")
 		}
 		if err := tx.Model(&clientRow{}).Where("id = ?", id).Update("secret_hash", h).Error; err != nil {
 			return err
@@ -670,14 +670,14 @@ func (s *Service) AddClientPrincipal(ctx context.Context, actor Actor, clientID,
 			return err
 		}
 		if principalID == AdminClientID {
-			return invalid("principal_id", "must be a user, a group or a folder")
+			return invalid("principal_id", "principal_kind", "must be a user, a group or a folder")
 		}
 		o, err := Locate(tx, principalID)
 		if err != nil {
 			return err
 		}
 		if o.Kind == KindClient {
-			return invalid("principal_id", "must be a user, a group or a folder")
+			return invalid("principal_id", "principal_kind", "must be a user, a group or a folder")
 		}
 		if found, err := exists(tx, &ClientPrincipal{}, "client_id = ? AND principal_id = ?", clientID, principalID); err != nil || found {
 			return err

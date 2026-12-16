@@ -91,7 +91,7 @@ export interface PreviewBand {
   imports: [AppLogo, BrandLockup, BrandMark, T],
   template: `
     <figure>
-      <div [class]="'frame corners-' + theme().corners + ' shadow-' + theme().shadow" [class.dark]="dark()" role="img" [attr.aria-label]="'preview.aria' | t" [style.font-family]="font()" [style.--accent]="theme().accent"
+      <div [class]="'frame corners-' + theme().corners + ' shadow-' + theme().shadow" [class.dark]="dark()" role="img" [attr.aria-label]="'admin.preview.aria' | t" [style.font-family]="font()" [style.--accent]="theme().accent"
         [style.--accent-on]="shades()?.on" [style.--accent-text]="shades()?.text" [style.--accent-text-dark]="shades()?.textDark">
         <div class="tab"><span class="dot" aria-hidden="true"></span><span class="title">{{ title() }}</span></div>
         <div [class]="pageClass()" [style.background-image]="bg()">
@@ -105,21 +105,21 @@ export interface PreviewBand {
             }
             @if (theme().wordmarkText; as w) { <span class="wordmark">{{ w }}</span> }
           </div>
-          <div class="card">
+          <div class="kit-card">
             @if (band(); as b) {
               <p class="band"><idp-app-logo [src]="b.logo" /><span class="name">{{ b.name }}</span></p>
             }
             <p class="heading">{{ theme().heading }}</p>
             @if (theme().message) { <p class="message">{{ theme().message }}</p> }
             <span class="field" aria-hidden="true"></span>
-            <span class="button">{{ 'preview.sign_in' | t }}</span>
+            <span class="button">{{ 'admin.preview.sign_in' | t }}</span>
           </div>
         </div>
       </div>
       <figcaption>
-        <span class="seg" role="group" [attr.aria-label]="'preview.scheme' | t">
-          <button type="button" [class.on]="!dark()" [attr.aria-pressed]="!dark()" (click)="dark.set(false)">{{ 'preview.light' | t }}</button>
-          <button type="button" [class.on]="dark()" [attr.aria-pressed]="dark()" (click)="dark.set(true)">{{ 'preview.dark' | t }}</button>
+        <span class="kit-seg" role="group" [attr.aria-label]="'admin.preview.scheme' | t">
+          <button type="button" [class.is-current]="!dark()" [attr.aria-pressed]="!dark()" (click)="dark.set(false)">{{ 'admin.preview.light' | t }}</button>
+          <button type="button" [class.is-current]="dark()" [attr.aria-pressed]="dark()" (click)="dark.set(true)">{{ 'admin.preview.dark' | t }}</button>
         </span>
       </figcaption>
     </figure>
@@ -128,16 +128,15 @@ export interface PreviewBand {
     :host { display: block; }
     figure { margin: 0; }
     figcaption { margin-top: var(--space-2); }
-    /* idp.css's tokens, light and (.dark) dark: page, card, border, text, muted, the tab strip, the field's
-       border, a hovered row; the accent's text shade for each. */
+    /* The kit's own tokens (one palette, ci-ux 3.1): the frame takes its colour scheme from .dark, and every
+       light-dark() token inside it resolves to that scheme, so the preview draws both themes with no copy. */
     .frame {
-      --p-bg: #f6f7f9; --p-surface: #ffffff; --p-border: #dde1e7; --p-text: #161a20; --p-muted: #525b68;
-      --p-tab: #e9ecf0; --p-strong: #868f9c; --p-hover: #eceef2; --p-link: var(--accent-text, var(--accent));
+      color-scheme: light;
+      --p-bg: var(--color-bg); --p-surface: var(--color-surface); --p-border: var(--color-border);
+      --p-text: var(--color-text); --p-muted: var(--color-text-muted); --p-tab: var(--color-surface-sunken);
+      --p-strong: var(--color-border-strong); --p-hover: var(--color-surface-hover); --p-link: var(--color-primary);
     }
-    .frame.dark {
-      --p-bg: #0e1116; --p-surface: #161a20; --p-border: #2c333d; --p-text: #e6e9ee; --p-muted: #9aa3b0;
-      --p-tab: #1b2027; --p-strong: #626c79; --p-hover: #232932; --p-link: var(--accent-text-dark, var(--accent));
-    }
+    .frame.dark { color-scheme: dark; }
     .frame { border: 1px solid var(--p-border); border-radius: 10px; overflow: hidden; color: var(--p-text); background: var(--p-bg); user-select: none; }
     .tab { display: flex; align-items: center; gap: 0.4rem; height: 1.75rem; padding: 0 0.75rem; background: var(--p-tab); border-bottom: 1px solid var(--p-border); font-size: 0.75rem; }
     .dot { width: 0.6rem; height: 0.6rem; border-radius: 2px; background: var(--p-strong); flex: none; }
@@ -160,11 +159,10 @@ export interface PreviewBand {
       position: relative; z-index: 1; box-shadow: 0 1px 2px rgb(22 26 32 / 0.05), 0 2px 10px rgb(22 26 32 / 0.06); }
     .frame.dark .top { box-shadow: none; }
     /* The top bar's style and logo plate (topbar-style design.md Decisions 2, 3), as idp.css draws them. */
-    .top.bar-dark { background: #161a20; border-bottom-color: #161a20; box-shadow: none; --p-text: #e6e9ee; --p-link: #7ab4ff; }
-    .top.bar-accent { background: var(--accent, #0b5cad); border-bottom-color: var(--accent, #0b5cad); box-shadow: none; --p-text: var(--accent-on, #fff); --p-link: #161a20; }
-    .top.bar-follow.dark { --p-link: #7ab4ff; }
-    .top[data-plate='light'].bar-dark .logo, .top[data-plate='light'].bar-accent .logo,
-    .frame.dark .top[data-plate='light'].bar-follow .logo { padding: 0.1rem 0.3rem; border-radius: 4px; background: #f6f7f9; }
+    .top.bar-dark { background: var(--bar-dark-surface); border-bottom-color: var(--bar-dark-surface); box-shadow: none; --p-text: var(--bar-dark-text); --p-link: var(--color-primary); }
+    .top.bar-accent { background: var(--accent, var(--color-primary)); border-bottom-color: var(--accent, var(--color-primary)); box-shadow: none; --p-text: var(--accent-on, var(--color-text-inverse)); --p-link: var(--bar-accent-ink); }
+        .top[data-plate='light'].bar-dark .logo, .top[data-plate='light'].bar-accent .logo,
+    .frame.dark .top[data-plate='light'].bar-follow .logo { padding: 0.1rem 0.3rem; border-radius: 4px; background: var(--logo-plate); }
     .logo { display: block; max-height: 1.7rem; max-width: 8.5rem; }
     /* The name's baseline as on the sign-in page (builtin-lockup): the logo centred on the capitals. */
     .logo-box { display: block; flex: none; height: 0.65rem; }
@@ -209,7 +207,7 @@ export class ThemePreview {
   /** The page's font stack, the theme's font at its head, as /static/fonts/fonts.css gives the sign-in page (theme-fonts). */
   protected readonly font = computed(() => fontStack(this.theme().font));
   /** The tab title /login has: "Sign in · <wordmark>", in the current language. */
-  protected readonly title = computed(() => t('preview.title', { wordmark: this.theme().wordmark }));
+  protected readonly title = computed(() => t('admin.preview.title', { wordmark: this.theme().wordmark }));
   /** The page: a background image, else the preset's class. */
   protected readonly pageClass = computed(() => {
     const t = this.theme();

@@ -1,13 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { Footer, Icon, Theme, TopBar } from '@idp/kit';
+import { Footer, Icon, Theme, TopBar, aroundLink } from '@idp/kit';
 import { filter } from 'rxjs';
 import { AdminApi } from './admin-api';
 import { LiveSearch } from './live-search';
 import { Notices } from './notices';
 import { Reentry } from './reentry';
-import { T } from './i18n';
+import { T, t } from './i18n';
 import { holdsWholeDirectory, writesRootFolder } from './rules';
 import { Sidebar } from './sidebar';
 
@@ -19,8 +19,8 @@ import { Sidebar } from './sidebar';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (ready() || reentry.failed()) {
-    <idp-top-bar href="/admin/" [sub]="'shell.administration' | t" [brand]="api.session()?.brand ?? null" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout" languageSave="/api/session">
-      <button leading type="button" class="icon-btn menu-btn" [attr.aria-label]="'shell.sections' | t" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
+    <idp-top-bar href="/admin/" [sub]="'admin.shell.administration' | t" [brand]="api.session()?.brand ?? null" [user]="api.session()?.user ?? null" [profileHref]="api.session()?.profile_url ?? ''" signOutAction="/admin/logout" languageSave="/api/session">
+      <button leading type="button" class="kit-btn icon menu-btn" [attr.aria-label]="'admin.shell.sections' | t" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
         <idp-icon name="menu" />
       </button>
       <idp-live-search role="search" />
@@ -28,14 +28,12 @@ import { Sidebar } from './sidebar';
     @if (reentry.failed()) {
       <p class="reentry" role="alert">
         <idp-icon name="lock" />
-        <span>{{ 'shell.reentry_failed' | t }}
-          <a [href]="reentry.href">{{ 'common.try_again' | t }}</a>{{ 'shell.reentry_failed_after' | t }}</span>
+        <span>{{ failed().before }}<a [href]="reentry.href">{{ 'admin.common.try_again' | t }}</a>{{ failed().after }}</span>
       </p>
     } @else if (reentry.needed()) {
       <p class="reentry" role="alert">
         <idp-icon name="lock" />
-        <span>{{ 'shell.reentry_needed' | t }}
-          <a [href]="reentry.href" target="_blank" rel="noopener">{{ 'shell.reentry_link' | t }}</a>{{ 'shell.reentry_needed_after' | t }}</span>
+        <span>{{ needed().before }}<a [href]="reentry.href" target="_blank" rel="noopener">{{ 'admin.shell.reentry_link' | t }}</a>{{ needed().after }}</span>
       </p>
     }
     <div class="shell" [class.drawer-open]="drawer()">
@@ -51,7 +49,7 @@ import { Sidebar } from './sidebar';
         <div class="toast">
           <idp-icon name="check" />
           <span>{{ n }}</span>
-          <button type="button" class="icon-btn" [attr.aria-label]="'common.dismiss' | t" [title]="'common.dismiss' | t" (click)="notices.clear()"><idp-icon name="x" /></button>
+          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.common.dismiss' | t" [title]="'admin.common.dismiss' | t" (click)="notices.clear()"><idp-icon name="x" /></button>
         </div>
       }
     </div>
@@ -101,6 +99,9 @@ export class App {
   protected readonly api = inject(AdminApi);
   protected readonly notices = inject(Notices);
   protected readonly reentry = inject(Reentry);
+  /** The two re-entry messages, cut around their {link} (the link text is its own key). */
+  protected readonly failed = computed(() => aroundLink(t('admin.shell.reentry_failed')));
+  protected readonly needed = computed(() => aroundLink(t('admin.shell.reentry_needed')));
   /** Whether the shell may show: the session is known, or loading it failed for a reason other than a
    * 401 (on a 401 the browser goes to the entry; if the entry failed, the shell shows its message). */
   protected readonly ready = signal(false);

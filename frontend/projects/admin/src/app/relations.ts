@@ -37,68 +37,68 @@ interface Form {
   host: { '(keydown.escape)': 'closeAdd()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="card flush">
-      <div class="kit-section-head">
-        <h2>{{ (members() ? 'rel.members' : 'rel.memberships') | t }}</h2>
+    <section class="kit-card flush">
+      <div class="kit-card-head">
+        <h2>{{ (members() ? 'admin.rel.members' : 'admin.rel.memberships') | t }}</h2>
       </div>
       <ng-template #meta let-f="f">
         <div class="form-row">
-          <div class="grow"><label [for]="id + '-exp'">{{ 'rel.expires_optional' | t }}</label><input [id]="id + '-exp'" type="date" [value]="f.expires" (input)="patch({ expires: value($event) })" /></div>
-          <div class="grow2"><label [for]="id + '-note'">{{ 'rel.note_optional' | t }}</label><input [id]="id + '-note'" [value]="f.note" (input)="patch({ note: value($event) })" /></div>
+          <div class="grow"><label [for]="id + '-exp'">{{ 'admin.rel.expires_optional' | t }}</label><input [id]="id + '-exp'" type="date" [value]="f.expires" (input)="patch({ expires: value($event) })" /></div>
+          <div class="grow2"><label [for]="id + '-note'">{{ 'admin.rel.note_optional' | t }}</label><input [id]="id + '-note'" [value]="f.note" (input)="patch({ note: value($event) })" /></div>
         </div>
         <div class="form-foot">
           @for (e of formErrors(); track e) { <p class="kit-field-error">{{ e }}</p> }
-          <button type="button" class="ghost" (click)="cancel()">{{ 'common.cancel' | t }}</button>
-          <button type="button" class="primary" [disabled]="busy() || !f.others.length" (click)="save()">
-            <idp-icon name="check" /> {{ f.renew ? ('rel.renew' | t) : f.others.length > 1 ? ('rel.add_n' | t: { n: f.others.length }) : ('common.add' | t) }}
+          <button type="button" class="kit-btn ghost" (click)="cancel()">{{ 'admin.common.cancel' | t }}</button>
+          <button type="button" class="kit-btn primary" [disabled]="busy() || !f.others.length" (click)="save()">
+            <idp-icon name="check" /> {{ f.renew ? ('admin.rel.renew' | t) : f.others.length > 1 ? ('admin.rel.add_n' | t: { n: f.others.length }) : ('admin.common.add' | t) }}
           </button>
         </div>
       </ng-template>
-      <div class="toolbar">
-        <div class="kit-search search-field">
+      <div class="kit-toolbar">
+        <div class="kit-search kit-search-field">
           <idp-icon name="search" />
-          <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="(members() ? 'rel.filter_members' : 'rel.filter_groups') | t" [placeholder]="(members() ? 'rel.filter_members_ph' : 'rel.filter_groups_ph') | t" [value]="q()" (input)="type($event)" />
+          <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="(members() ? 'admin.rel.filter_members' : 'admin.rel.filter_groups') | t" [placeholder]="(members() ? 'admin.rel.filter_members_ph' : 'admin.rel.filter_groups_ph') | t" [value]="q()" (input)="type($event)" />
         </div>
-        <button type="button" class="toggle-chip" [attr.aria-pressed]="expiring()" (click)="expiring.set(!expiring()); reload()"><idp-icon name="clock" /> {{ 'rel.expiring_only' | t }}</button>
+        <button type="button" class="idp-toggle-chip" [attr.aria-pressed]="expiring()" (click)="expiring.set(!expiring()); reload()"><idp-icon name="clock" /> {{ 'admin.rel.expiring_only' | t }}</button>
         <idp-pager [paging]="paging" />
       </div>
-      @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
-      <ul class="rows">
+      @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
+      <ul class="kit-rows">
         @for (r of paging.items(); track other(r).id) {
-          <li class="row">
+          <li class="kit-row">
             <idp-chip [obj]="other(r)">
-              @for (p of factorPills(other(r)); track p) { <span class="pill">{{ p }}</span> }
-              @if (unverified(other(r))) { <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
+              @for (p of factorPills(other(r)); track p) { <span class="kit-pill">{{ p }}</span> }
+              @if (unverified(other(r))) { <span class="kit-pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             </idp-chip>
-            <span class="row-meta entry">
-              @if (r.row.expires_at) { <span class="pill warn"><idp-icon name="clock" /> {{ 'rel.until' | t: { date: day(r.row.expires_at) } }}</span> }
-              @if (r.row.note) { <span class="note">{{ r.row.note }}</span> }
+            <span class="kit-row-meta entry">
+              @if (r.row.expires_at) { <span class="kit-pill warn"><idp-icon name="clock" /> {{ 'admin.rel.until' | t: { date: day(r.row.expires_at) } }}</span> }
+              @if (r.row.note) { <span class="idp-note">{{ r.row.note }}</span> }
             </span>
             @if (mayChange(r)) {
-              <span class="row-actions">
+              <span class="kit-row-actions">
                 @if (can(other(r), 'read')) {
-                  <button type="button" class="icon-btn" [disabled]="busy()" [title]="'rel.renew' | t" [attr.aria-label]="'rel.renew_of' | t: { name: label(r) }" [attr.aria-expanded]="renewing() === other(r).id" [attr.data-renew]="other(r).id" (click)="open(r)"><idp-icon name="refresh" /></button>
+                  <button type="button" class="kit-btn icon" [disabled]="busy()" [title]="'admin.rel.renew' | t" [attr.aria-label]="'admin.rel.renew_of' | t: { name: label(r) }" [attr.aria-expanded]="renewing() === other(r).id" [attr.data-renew]="other(r).id" (click)="open(r)"><idp-icon name="refresh" /></button>
                 }
-                <idp-confirm [iconOnly]="true" icon="x" [label]="'common.remove' | t" [confirmLabel]="'common.remove' | t" [busy]="busy()" [question]="question(r)" (confirmed)="remove(r)" />
+                <idp-confirm [iconOnly]="true" icon="x" [label]="'admin.common.remove' | t" [confirmLabel]="'admin.common.remove' | t" [busy]="busy()" [question]="question(r)" (confirmed)="remove(r)" />
               </span>
             }
           </li>
           @if (renewing() === other(r).id) {
             <li class="renew-edit" (keydown.escape)="cancel()">
-              <div class="inline-form" role="group" [attr.aria-label]="'rel.renew_of' | t: { name: label(r) }">
+              <div class="inline-form" role="group" [attr.aria-label]="'admin.rel.renew_of' | t: { name: label(r) }">
                 @if (rowError()?.id === other(r).id) { <p class="kit-field-error">{{ rowError()!.message }}</p> }
                 <ng-container *ngTemplateOutlet="meta; context: { f: form() }" />
               </div>
             </li>
-          } @else if (rowError()?.id === other(r).id) { <li class="row-error kit-field-error">{{ rowError()!.message }}</li> }
+          } @else if (rowError()?.id === other(r).id) { <li class="kit-row-error kit-field-error">{{ rowError()!.message }}</li> }
         }
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
-        <div class="empty small">
+        <div class="kit-empty small">
           <p>
-            @if (filtered()) { {{ 'rel.nothing_matches' | t }} }
-            @else if (members()) { {{ 'rel.no_members' | t }} }
-            @else { {{ 'rel.no_groups' | t: { name: name() } }} }
+            @if (filtered()) { {{ 'admin.rel.nothing_matches' | t }} }
+            @else if (members()) { {{ 'admin.rel.no_members' | t }} }
+            @else { {{ 'admin.rel.no_groups' | t: { name: name() } }} }
           </p>
         </div>
       }
@@ -108,16 +108,16 @@ interface Form {
             @if (!f.renew) {
               <ul class="chosen">
                 @for (o of f.others; track o.id) {
-                  <li><idp-chip [obj]="o" [link]="false" [showPath]="false" /><button type="button" class="icon-btn" [attr.aria-label]="'rel.leave_out_of' | t: { name: label2(o) }" [title]="'rel.leave_out' | t" (click)="unchoose(o)"><idp-icon name="x" /></button></li>
+                  <li><idp-chip [obj]="o" [link]="false" [showPath]="false" /><button type="button" class="kit-btn icon" [attr.aria-label]="'admin.rel.leave_out_of' | t: { name: label2(o) }" [title]="'admin.rel.leave_out' | t" (click)="unchoose(o)"><idp-icon name="x" /></button></li>
                 }
               </ul>
             }
           }
           @if (members()) {
-            <idp-picker [label]="'rel.add_members' | t" [placeholder]="'rel.add_placeholder' | t" [kinds]="['user']" [exclude]="excluded()" [listedIn]="{ member_of: obj().id }" [multi]="true" (picked)="choose($event)" />
+            <idp-picker [label]="'admin.rel.add_members' | t" [placeholder]="'admin.rel.add_placeholder' | t" [kinds]="['user']" [exclude]="excluded()" [listedIn]="{ member_of: obj().id }" [multi]="true" (picked)="choose($event)" />
           } @else {
-            <idp-picker [label]="'rel.add_to_groups' | t" [placeholder]="'rel.add_placeholder' | t" [kinds]="['group']" need="members" [exclude]="excluded()" [listedIn]="{ member: obj().id }" [multi]="true"
-              [emptyText]="'rel.no_other_group' | t" (picked)="choose($event)" />
+            <idp-picker [label]="'admin.rel.add_to_groups' | t" [placeholder]="'admin.rel.add_placeholder' | t" [kinds]="['group']" need="members" [exclude]="excluded()" [listedIn]="{ member: obj().id }" [multi]="true"
+              [emptyText]="'admin.rel.no_other_group' | t" (picked)="choose($event)" />
           }
           @if (form(); as f) {
             @if (!f.renew) { <ng-container *ngTemplateOutlet="meta; context: { f }" /> }
@@ -125,7 +125,7 @@ interface Form {
         </div>
       }
       @if (paging.items().length) {
-        <div class="list-foot">
+        <div class="kit-list-foot">
           <span>{{ countText() }}</span>
         </div>
       }
@@ -134,16 +134,16 @@ interface Form {
   styles: `
     .picked { align-items: center; }
     .grow { flex: 1 1 10rem; } .grow2 { flex: 2 1 12rem; }
-    .toolbar { border-top: 0; padding-top: 0; }
+    .kit-toolbar { border-top: 0; padding-top: 0; }
     .chosen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
     .chosen li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 0 0 var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-sunken); }
-    .row-meta { flex: 0 1 18rem; }
+    .kit-row-meta { flex: 0 1 18rem; }
     /* The entry's own data: the expiry, then the note on its own line. */
     .entry { flex-direction: column; align-items: flex-end; }
     /* A long note wraps as a left-aligned block within the column, not ragged on the left. */
-    .entry .note { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+    .entry .idp-note { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
     @media (max-width: 48rem) { .entry { align-items: flex-start; } }
-    .row:has(+ .renew-edit) .row-actions { opacity: 1; }
+    .kit-row:has(+ .renew-edit) .kit-row-actions { opacity: 1; }
     .renew-edit > .inline-form { margin-top: var(--space-1); }
     .renew-edit > .inline-form > .kit-field-error { margin: 0; }
   `,
@@ -182,8 +182,8 @@ export class Relations {
   protected readonly countText = computed(() => {
     const n = this.paging.total() ?? 0;
     const key = this.members()
-      ? this.filtered() ? 'rel.count_members_match' : 'rel.count_members'
-      : this.filtered() ? 'rel.count_groups_match' : 'rel.count_groups';
+      ? this.filtered() ? 'admin.rel.count_members_match' : 'admin.rel.count_members'
+      : this.filtered() ? 'admin.rel.count_groups_match' : 'admin.rel.count_groups';
     return t(key, { n });
   });
   protected readonly day = day;
@@ -271,7 +271,7 @@ export class Relations {
 
   protected question(r: Row): string {
     const [user, group] = this.members() ? [this.label(r), this.name()] : [this.name(), this.label(r)];
-    return t('rel.remove_q', { user, group });
+    return t('admin.rel.remove_q', { user, group });
   }
 
   protected reload(): void {
@@ -324,7 +324,7 @@ export class Relations {
 
   private focusBack(id: string): void {
     const btn = this.host.querySelector<HTMLElement>(`button[data-renew="${id}"]`);
-    (btn ?? this.host.querySelector<HTMLElement>('.toolbar input[type="search"]'))?.focus();
+    (btn ?? this.host.querySelector<HTMLElement>('.kit-toolbar input[type="search"]'))?.focus();
   }
 
   /** The group and the member of a form or row, by mode. */
@@ -353,7 +353,7 @@ export class Relations {
     if (done.length) {
       const names = words(done.map((o) => displayName(o)));
       this.notices.say(
-        t(f.renew ? 'rel.renewed' : 'rel.added', this.members() ? { member: names, group: this.name() } : { member: this.name(), group: names }),
+        t(f.renew ? 'admin.rel.renewed' : 'admin.rel.added', this.members() ? { member: names, group: this.name() } : { member: this.name(), group: names }),
       );
       const reloaded = this.paging.reload();
       // A renewed row may leave the page (Expiring only): the focus then goes to the filter field.
@@ -385,7 +385,7 @@ export class Relations {
     this.rowError.set(null);
     await this.action.run(async () => {
       await this.api.removeMember(group.id, member.id);
-      this.notices.say(t('rel.removed', { member: displayName(member), group: displayName(group) }));
+      this.notices.say(t('admin.rel.removed', { member: displayName(member), group: displayName(group) }));
       if (this.renewing() === this.other(r).id) this.form.set(null);
       void this.paging.reload();
     }, (message) => this.rowError.set({ id: this.other(r).id, message }));

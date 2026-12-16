@@ -18,32 +18,26 @@ async function setup(next: (c: string | undefined) => string | null) {
 }
 
 describe('Pager', () => {
-  it('on the only page: both steps disabled, both neighbour slots kept but hidden', async () => {
+  it('on the only page: both steps disabled, no page numbers (cursor paging, ci-ux 4.5)', async () => {
     const { el, btn } = await setup(() => null);
     expect(btn('Previous page').disabled).toBe(true);
     expect(btn('Next page').disabled).toBe(true);
-    const slots = [...el.querySelectorAll('.num')];
-    expect(slots.length).toBe(3); // previous, current, next: always present
-    expect(slots[0].classList).toContain('void');
-    expect(slots[2].classList).toContain('void');
-    const cur = el.querySelector('[aria-current=page]')!;
-    expect(cur.tagName).toBe('SPAN');
-    expect(cur.textContent?.trim()).toBe('1');
+    expect(el.querySelectorAll('.num').length).toBe(0);
+    expect(el.querySelector('[aria-current=page]')).toBeNull();
   });
 
-  it('pages forward and back, naming the neighbour pages', async () => {
-    const { el, btn, settle } = await setup((c) => (c ? null : 'p1'));
+  it('pages forward and back with previous and next only', async () => {
+    const { paging, btn, settle } = await setup((c) => (c ? null : 'p1'));
     expect(btn('Previous page').disabled).toBe(true);
-    expect(btn('Page 2').textContent?.trim()).toBe('2');
+    expect(btn('Next page').disabled).toBe(false);
     btn('Next page').click();
     await settle();
-    expect(el.querySelector('[aria-current=page]')!.textContent?.trim()).toBe('2');
+    expect(paging.page()).toBe(2);
     expect(btn('Next page').disabled).toBe(true);
-    expect(btn('Page 3').classList).toContain('void');
-    expect(btn('Page 1').disabled).toBe(false);
-    btn('Page 1').click();
+    expect(btn('Previous page').disabled).toBe(false);
+    btn('Previous page').click();
     await settle();
-    expect(el.querySelector('[aria-current=page]')!.textContent?.trim()).toBe('1');
+    expect(paging.page()).toBe(1);
   });
 
   it('offers page sizes as numbers; a change starts over at page 1', async () => {

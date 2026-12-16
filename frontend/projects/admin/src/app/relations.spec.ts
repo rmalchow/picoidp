@@ -67,7 +67,7 @@ describe('Relations add row', () => {
   it('ends the list with only the search until a pick, then the form with Cancel and Add bottom right', async () => {
     const { fixture, el, buttons } = await setup();
     const row = el.querySelector('.add-row')!;
-    expect(row).toBe(el.querySelector('section')!.querySelector('.rows ~ .add-row'));
+    expect(row).toBe(el.querySelector('section')!.querySelector('.kit-rows ~ .add-row'));
     expect(row.querySelector('input')!.placeholder).toBe('Add…');
     expect(row.querySelector('input[type=date]')).toBeNull();
     expect(buttons()).toEqual([]);
@@ -87,15 +87,15 @@ describe('Relations add row', () => {
   it("shows a member's factor kinds", async () => {
     const walter = { id: 'w', kind: 'user', name: 'walter', permissions: ['read'], factors: { totp: true, passkeys: 2 } };
     const { el } = await setup([{ member: walter, expires_at: null, note: '' }]);
-    expect([...el.querySelectorAll('.rows idp-chip .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Passkey ×2']);
+    expect([...el.querySelectorAll('.kit-rows idp-chip .kit-pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Passkey ×2']);
   });
 
   it("keeps the member's pills on its chip and the entry's expiry and note in the entry column", async () => {
     const erin = { id: 'e', kind: 'user', name: 'erin', permissions: ['read'], factors: { totp: false, passkeys: 1 } };
     const { el } = await setup([{ member: erin, expires_at: '2027-03-31T23:59:59Z', note: 'Temporary' }]);
-    const row = el.querySelector('.rows .row')!;
-    expect([...row.querySelectorAll('idp-chip .pill')].map((p) => p.textContent!.trim())).toEqual(['Passkey']);
-    const entry = row.querySelector('.row-meta.entry')!;
+    const row = el.querySelector('.kit-rows .kit-row')!;
+    expect([...row.querySelectorAll('idp-chip .kit-pill')].map((p) => p.textContent!.trim())).toEqual(['Passkey']);
+    const entry = row.querySelector('.kit-row-meta.entry')!;
     expect([...entry.children].map((c) => c.textContent!.trim())).toEqual([expect.stringMatching(/^until /), 'Temporary']);
     expect(entry.textContent).not.toContain('Passkey');
   });
@@ -103,7 +103,7 @@ describe('Relations add row', () => {
   it('marks a member whose email is not verified', async () => {
     const xena = { id: 'x', kind: 'user', name: 'xena', permissions: ['read'], factors: { totp: true, passkeys: 0 }, email_verified: false };
     const { el } = await setup([{ member: xena, expires_at: null, note: '' }]);
-    expect([...el.querySelectorAll('.rows idp-chip .pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Unverified']);
+    expect([...el.querySelectorAll('.kit-rows idp-chip .kit-pill')].map((p) => p.textContent!.trim())).toEqual(['TOTP', 'Unverified']);
   });
 
   it('fetches members with the page size', async () => {
@@ -117,19 +117,19 @@ describe('Relations add row', () => {
     const { api, el } = await setup([{ member: alice, expires_at: null, note: '' }, { member: bob, expires_at: null, note: '' }]);
     expect(api.search).toHaveBeenCalledTimes(1);
     expect(api.search).toHaveBeenCalledWith('', { ids: ['a', 'b'], inactive: true, limit: 2 });
-    expect([...el.querySelectorAll('.rows .chip-name')].map((n) => n.textContent!.trim())).toEqual(['alice', 'bob']);
+    expect([...el.querySelectorAll('.kit-rows .kit-chip-name')].map((n) => n.textContent!.trim())).toEqual(['alice', 'bob']);
   });
 
   it('shows a member the caller cannot read by kind alone, with its entry and Remove but no Renew (Unreadable member)', async () => {
     const uma = { id: '0193abcd-0000-7000-8000-000000000001' };
     const { el } = await setup([{ member: uma, expires_at: '2027-03-31T23:59:59Z', note: 'Temporary', unreadable: true }]);
-    const row = el.querySelector('.rows .row')!;
+    const row = el.querySelector('.kit-rows .kit-row')!;
     const text = row.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('user');
     expect(text).toContain('0193abcd');
     expect(text).toContain('not readable');
     expect(text).toContain('Temporary');
-    expect(row.querySelector('a.chip-name')).toBeNull();
+    expect(row.querySelector('a.kit-chip-name')).toBeNull();
     expect(row.querySelector('button[title="Renew"]')).toBeNull();
     expect(row.querySelector('idp-confirm')).not.toBeNull();
   });

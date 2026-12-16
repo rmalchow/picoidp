@@ -142,7 +142,7 @@ func (h *handler) decidable(w http.ResponseWriter, r *http.Request, a adm) (dire
 
 func (h *handler) decisionFail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, directory.ErrNotFound) {
-		apiError(w, http.StatusNotFound, "not_found", "no such request: decided meanwhile, or never made", "")
+		apiError(w, http.StatusNotFound, "not_found", "request_decided", "")
 		return
 	}
 	h.adminFail(w, r, err)

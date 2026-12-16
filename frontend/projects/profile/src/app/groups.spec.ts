@@ -36,7 +36,7 @@ async function shown(which: 'mine' | 'available', q?: string) {
   await fixture.whenStable();
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  const rows = () => [...el.querySelectorAll<HTMLElement>('.rows > li.row')];
+  const rows = () => [...el.querySelectorAll<HTMLElement>('.kit-rows > li.kit-row')];
   const button = (row: HTMLElement, text: string) => [...row.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent!).includes(text));
   return { fixture, http, el, rows, button };
 }
@@ -69,16 +69,16 @@ describe('Groups', () => {
   it('lists the memberships as chips with folders, description and expiry, offering an extension only where one expires', async () => {
     const { el, rows, button } = await shown('mine');
     const list = rows();
-    expect(list.map((r) => r.querySelector('.chip-name')!.textContent)).toEqual(['engineering', 'oncall', 'wiki-editors']);
-    expect(list[0].querySelector('.chip-path')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Directory › teams');
-    expect(list[0].querySelector('.chip-l3')!.textContent).toBe('All engineers');
-    expect(list[2].querySelector('.chip-l3.none')!.textContent).toBe('no description');
+    expect(list.map((r) => r.querySelector('.kit-chip-name')!.textContent)).toEqual(['engineering', 'oncall', 'wiki-editors']);
+    expect(list[0].querySelector('.kit-chip-path')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Directory › teams');
+    expect(list[0].querySelector('.kit-chip-l3')!.textContent).toBe('All engineers');
+    expect(list[2].querySelector('.kit-chip-l3.none')!.textContent).toBe('no description');
     expect(list[2].textContent).toContain('Expires 2027-01-31');
     expect(button(list[0], 'Request extension')).toBeUndefined();
     expect(button(list[2], 'Request extension')).toBeDefined();
     expect(list[1].textContent).toContain('Extension requested');
     expect(button(list[1], 'Withdraw')).toBeDefined();
-    expect(el.querySelector('.list-foot')!.textContent).toContain('1–3 of 3');
+    expect(el.querySelector('.kit-list-foot')!.textContent).toContain('1–3 of 3');
   });
 
   it('lists the available groups, an open request as requested with Withdraw', async () => {
@@ -94,18 +94,18 @@ describe('Groups', () => {
     button(rows()[0], 'Apply')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    const input = el.querySelector<HTMLInputElement>('.ask input')!;
+    const input = el.querySelector<HTMLInputElement>('.idp-ask input')!;
     expect(document.activeElement).toBe(input);
     expect(input.maxLength).toBe(200);
     input.value = 'Quarter-end help';
     input.dispatchEvent(new Event('input'));
-    el.querySelector<HTMLButtonElement>('.ask button[type=submit]')!.click();
+    el.querySelector<HTMLButtonElement>('.idp-ask button[type=submit]')!.click();
     const req = http.expectOne({ method: 'POST', url: '/api/me/groups/fin/request' });
     expect(req.request.body).toEqual({ kind: 'join', reason: 'Quarter-end help' });
     req.flush({ kind: 'join', reason: 'Quarter-end help', created_at: '2026-12-12T10:00:00Z' }, { status: 201, statusText: 'Created' });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelector('.ask')).toBeNull();
+    expect(el.querySelector('.idp-ask')).toBeNull();
     expect(rows()[0].textContent).toContain('Requested');
     expect(button(rows()[0], 'Withdraw')).toBeDefined();
   });
@@ -114,13 +114,13 @@ describe('Groups', () => {
     const { fixture, http, el, rows, button } = await shown('mine');
     button(rows()[2], 'Request extension')!.click();
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.ask button[type=submit]')!.click();
+    el.querySelector<HTMLButtonElement>('.idp-ask button[type=submit]')!.click();
     const req = http.expectOne({ method: 'POST', url: '/api/me/groups/wiki/request' });
     expect(req.request.body).toEqual({ kind: 'extend', reason: '' });
     req.flush({ error: 'requested', message: 'A request is already open.' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelector('.ask .kit-field-error')!.textContent).toContain('A request for this group is already open.'); // by its code, in the current language
+    expect(el.querySelector('.idp-ask .kit-field-error')!.textContent).toContain('A request for this group is already open.'); // by its code, in the current language
   });
 
   it('withdraws a request with DELETE and offers Apply again', async () => {
@@ -142,7 +142,7 @@ describe('Groups', () => {
       .flush({ items: [{ id: 'ops', name: 'ops', description: '', path: [], request: null }], next: null, total: 3 });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(rows().map((r) => r.querySelector('.chip-name')!.textContent)).toEqual(['ops']);
+    expect(rows().map((r) => r.querySelector('.kit-chip-name')!.textContent)).toEqual(['ops']);
   });
 
   it('searches by the URL text, an empty result offering to clear it', async () => {
@@ -157,7 +157,7 @@ describe('Groups', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.empty')!.textContent).toContain('No group matches “zz”.');
-    expect([...el.querySelectorAll('.empty button')].map((b) => b.textContent)).toEqual(['Clear search']);
+    expect(el.querySelector('.kit-empty')!.textContent).toContain('No group matches “zz”.');
+    expect([...el.querySelectorAll('.kit-empty button')].map((b) => b.textContent)).toEqual(['Clear search']);
   });
 });

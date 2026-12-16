@@ -56,7 +56,7 @@ describe('CreatePage', () => {
 
   it('keeps a refusal on the form, naming the field', async () => {
     const create = vi.fn(async () => {
-      throw new HttpErrorResponse({ status: 409, error: { error: 'conflict', message: 'The client id is taken.', field: 'client_id' } });
+      throw new HttpErrorResponse({ status: 409, error: { error: 'conflict', reason: 'client_id_taken', field: 'client_id' } });
     });
     const { fixture, navigate, el } = setup({ object: vi.fn(async () => staff), create }, 'staff');
     await settle(fixture);
@@ -67,7 +67,7 @@ describe('CreatePage', () => {
     el.querySelector<HTMLButtonElement>('.form-foot button.primary')!.click();
     await settle(fixture);
     expect(navigate).not.toHaveBeenCalled();
-    expect(el.querySelector('.form-foot')!.textContent).toContain('The client id is taken.');
+    expect(el.querySelector('.form-foot')!.textContent).toContain('This already exists.');
     expect(input.getAttribute('aria-invalid')).toBe('true');
   });
 
@@ -89,7 +89,7 @@ describe('CreatePage', () => {
 
   it('disables the fields until a folder is picked', () => {
     const { el } = setup({ object: vi.fn(), create: vi.fn() });
-    expect(el.querySelector('.card.off')).not.toBeNull();
+    expect(el.querySelector('.kit-card.is-inactive')).not.toBeNull();
     expect([...el.querySelectorAll<HTMLInputElement>('.fields input')].every((i) => i.disabled)).toBe(true);
     expect(el.querySelector<HTMLButtonElement>('.form-foot button.primary')!.disabled).toBe(true);
   });

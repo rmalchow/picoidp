@@ -156,7 +156,7 @@ func (s *Service) waUserOf(tx *gorm.DB, u directory.User) (waUser, error) {
 func CheckPasskeyName(name string) error {
 	if n := utf8.RuneCountInString(name); n < 1 || n > 64 || !utf8.ValidString(name) || strings.TrimSpace(name) == "" ||
 		strings.ContainsFunc(name, unicode.IsControl) {
-		return &directory.InvalidError{Field: "name", Reason: "must be 1 to 64 characters without control characters"}
+		return &directory.InvalidError{Field: "name", Code: "name", Reason: "must be 1 to 64 characters without control characters"}
 	}
 	return nil
 }

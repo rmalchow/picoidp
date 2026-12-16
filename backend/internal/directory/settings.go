@@ -267,7 +267,7 @@ func (s *Service) UpdateTheme(ctx context.Context, actor Actor, id uuid.UUID, p 
 	var locked *string
 	if p.Overridable != nil {
 		if id != DefaultSettingsID {
-			return Settings{}, invalid("overridable", "only the default has overridable fields")
+			return Settings{}, invalid("overridable", "default_only", "only the default has overridable fields")
 		}
 		l, err := ThemeLocked(*p.Overridable)
 		if err != nil {
@@ -396,7 +396,7 @@ func imageRef(img ThemeImage) map[string]any {
 // override is a *LockedError; removing it is not.
 func (s *Service) SetThemeImage(ctx context.Context, actor Actor, id uuid.UUID, which string, img *ThemeImage) (Settings, error) {
 	if which != "logo" && which != "background" {
-		return Settings{}, invalid("image", "must be logo or background")
+		return Settings{}, invalid("image", "image_kind", "must be logo or background")
 	}
 	if sc, ok := s.configuredScope(id); ok && (sc.image(which) != nil || (which == "background" && sc.has("background_preset"))) {
 		return Settings{}, &ConfiguredError{Field: which}

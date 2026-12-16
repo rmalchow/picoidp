@@ -30,19 +30,19 @@ describe('AttrForm', () => {
   it('shows editable booleans as toggles, read-only when not editing; states as pills in both modes', () => {
     const { el, edit } = render(USER_FIELDS, alice);
     const switches = () => [...el.querySelectorAll<HTMLInputElement>('input[role=switch]')].map((s) => [s.getAttribute('aria-label'), s.checked, s.disabled]);
-    const pills = () => [...el.querySelectorAll<HTMLElement>('.adm-fields .pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.title]);
+    const pills = () => [...el.querySelectorAll<HTMLElement>('.adm-fields .kit-pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.title]);
     expect(switches()).toEqual([['Enabled', false, true]]);
-    expect(pills()).toEqual([['Inactive', 'bad pill', 'Disabled']]);
+    expect(pills()).toEqual([['Inactive', 'bad kit-pill', 'Disabled']]);
     expect(el.textContent).not.toContain('Second factor');
     edit();
     expect(switches()).toEqual([['Enabled', false, false]]);
-    expect(pills()).toEqual([['Inactive', 'bad pill', 'Disabled']]);
+    expect(pills()).toEqual([['Inactive', 'bad kit-pill', 'Disabled']]);
   });
 
   it('marks an unverified email beside its label in both modes, with nothing to change it', () => {
     const { el, edit } = render(USER_FIELDS, { ...alice, email_verified: false });
     const emailCell = () => [...el.querySelectorAll('.adm-fields > div')].find((d) => d.querySelector('.adm-label')!.textContent!.startsWith('Email'))!;
-    const mark = () => emailCell().querySelector<HTMLElement>('.adm-label .pill');
+    const mark = () => emailCell().querySelector<HTMLElement>('.adm-label .kit-pill');
     expect(mark()?.textContent!.trim()).toBe('Unverified');
     expect(mark()?.title).toBe('The address has not been confirmed since it was last set');
     edit();
@@ -50,15 +50,15 @@ describe('AttrForm', () => {
     expect(emailCell().querySelectorAll('input').length).toBe(1); // the address itself, no flag control
     TestBed.resetTestingModule();
     const verified = render(USER_FIELDS, { ...alice, email_verified: true });
-    expect(verified.el.querySelector('.adm-label .pill')).toBeNull();
+    expect(verified.el.querySelector('.adm-label .kit-pill')).toBeNull();
   });
 
   it("shows an active user and a client's type as pills", () => {
     const { el } = render(USER_FIELDS, { ...alice, enabled: true, active: true });
-    expect([...el.querySelectorAll('.adm-fields .pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.getAttribute('title')])).toEqual([['Active', 'ok pill', null]]);
+    expect([...el.querySelectorAll('.adm-fields .kit-pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.getAttribute('title')])).toEqual([['Active', 'kit-pill ok', null]]);
     TestBed.resetTestingModule();
     const c = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true });
-    expect([...c.el.querySelectorAll('.adm-fields .pill')].map((p) => p.textContent!.trim())).toEqual(['Confidential']);
+    expect([...c.el.querySelectorAll('.adm-fields .kit-pill')].map((p) => p.textContent!.trim())).toEqual(['Confidential']);
   });
 
   it('keeps the layout on edit: the same groups, cells, labels and order', () => {
@@ -391,7 +391,7 @@ describe('AttrForm', () => {
 
     it('warns of a stored method the server no longer offers', () => {
       const { el } = render(CLIENT_FIELDS, gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] }));
-      const mark = el.querySelector<HTMLElement>('.adm-label .pill.warn')!;
+      const mark = el.querySelector<HTMLElement>('.adm-label .kit-pill.warn')!;
       expect(mark.textContent!.trim()).toBe('No longer counts');
       expect(mark.title).toBe('The server no longer offers passkey');
     });

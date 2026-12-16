@@ -1,6 +1,6 @@
-import type { IconName } from '@idp/kit';
 import type { AclEntry, DirObject, Factors, Kind, Permission, Ref } from './admin-api';
 import { type Key, t } from './i18n';
+import { type IconName, listOf } from '@idp/kit';
 
 /** Whether the server lists permission p on obj. The app never derives a permission itself (design Decision 6). */
 export function can(obj: { permissions?: Permission[] } | null | undefined, p: Permission): boolean {
@@ -14,19 +14,19 @@ export function can(obj: { permissions?: Permission[] } | null | undefined, p: P
 export const PERMISSIONS: readonly { p: Permission; meaning: string; includes: string }[] = (
   [
     ['read', null],
-    ['write', 'perm.includes_read'],
-    ['members', 'perm.includes_read'],
-    ['create', 'perm.includes_read'],
-    ['delete', 'perm.includes_write_read'],
-    ['credentials', 'perm.includes_read'],
-    ['acl', 'perm.includes_read'],
+    ['write', 'admin.perm.includes_read'],
+    ['members', 'admin.perm.includes_read'],
+    ['create', 'admin.perm.includes_read'],
+    ['delete', 'admin.perm.includes_write_read'],
+    ['credentials', 'admin.perm.includes_read'],
+    ['acl', 'admin.perm.includes_read'],
     ['admin', null],
   ] as const
 ).map(([p, includes]) => ({
   p,
   // Getters: read where shown, so in the current language.
   get meaning() {
-    return t(`perm.${p}`);
+    return t(`admin.perm.${p}`);
   },
   get includes() {
     return includes ? t(includes) : '';
@@ -121,7 +121,7 @@ export function tabsOf(obj: DirObject, aclAnywhere: boolean | null = false): Tab
 
 export const KIND_ICON: Record<Kind, IconName> = { folder: 'folder', user: 'user', group: 'users', client: 'app' };
 /** The sign-in steps (the statistics' metrics, the sign-in events' detail `step`) in words. */
-export const STEPS: Record<string, string> = words_of(['signin', 'password', 'passkey', 'second_factor', 'code', 'password_reset', 'signup', 'resume'], 'step');
+export const STEPS: Record<string, string> = words_of(['signin', 'password', 'passkey', 'second_factor', 'code', 'password_reset', 'signup', 'resume'], 'admin.step');
 
 /** An object whose property k reads t(prefix.k) when read: a table of words in the current language. */
 function words_of<K extends string>(keys: readonly K[], prefix: string): Record<K, string> {
@@ -134,13 +134,13 @@ export const KINDS: readonly Kind[] = ['folder', 'user', 'group', 'client'];
 /** Each kind's plural: its list's path and the API's collection. */
 export const PLURAL: Record<Kind, string> = { folder: 'folders', user: 'users', group: 'groups', client: 'clients' };
 /** Each kind's list title. */
-export const TITLE: Record<Kind, string> = words_of(KINDS, 'title');
+export const TITLE: Record<Kind, string> = words_of(KINDS, 'admin.title');
 
 /** An object's name for people: the root folder (the only folder named `/`) is "Directory". */
 export function displayName(o: { id?: string | null; name?: string; kind?: Kind }): string {
   // A reference without a name (a mapping row's unreadable side): its kind and a shortened id.
   if (o.name === undefined && o.id) return `${o.kind ?? 'object'} ${o.id.slice(0, 8)}`;
-  return o.name === '/' && (o.kind === 'folder' || o.kind === undefined) ? t('common.directory') : (o.name ?? '');
+  return o.name === '/' && (o.kind === 'folder' || o.kind === undefined) ? t('admin.common.directory') : (o.name ?? '');
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -173,11 +173,11 @@ export function factorPills(o: object): string[] {
 /** The "Unverified" pill of a user whose email is not verified; none for a verified one or an unreadable reference. */
 export const UNVERIFIED = {
   get text() {
-    return t('rules.unverified');
+    return t('admin.rules.unverified');
   },
   tone: 'warn' as const,
   get why() {
-    return t('rules.unverified_why');
+    return t('admin.rules.unverified_why');
   },
 };
 
@@ -193,10 +193,10 @@ export function unverified(o: object): boolean {
 export function factorWords(o: object): string {
   const f = (o as { factors?: Factors }).factors;
   if (!f) return '';
-  const parts = f.totp ? [f.totp_used_at ? t('rules.totp_used', { date: day(f.totp_used_at) }) : t('rules.totp')] : [];
+  const parts = f.totp ? [f.totp_used_at ? t('admin.rules.totp_used', { date: day(f.totp_used_at) }) : t('admin.rules.totp')] : [];
   if (f.passkeys) {
-    const used = f.passkeys_used_at ? t(f.passkeys === 1 ? 'rules.passkey_used' : 'rules.passkeys_used', { date: day(f.passkeys_used_at) }) : '';
-    parts.push(t('rules.passkeys', { n: f.passkeys }) + used);
+    const used = f.passkeys_used_at ? t(f.passkeys === 1 ? 'admin.rules.passkey_used' : 'admin.rules.passkeys_used', { date: day(f.passkeys_used_at) }) : '';
+    parts.push(t('admin.rules.passkeys', { n: f.passkeys }) + used);
   }
   return parts.length ? words(parts).replace(/,$/, '') + '.' : '';
 }
@@ -208,7 +208,7 @@ export function lastSignIn(o: object): string | null {
 
 /** A list as words: "a", "a and b", "a, b and c" (or "or"). */
 export function words(list: readonly string[], last: 'and' | 'or' = 'and'): string {
-  return list.length < 2 ? (list[0] ?? '') : t(last === 'and' ? 'list.and' : 'list.or', { rest: list.slice(0, -1).join(', '), last: list.at(-1)! });
+  return listOf(list, last);
 }
 
 /**
@@ -218,25 +218,25 @@ export function words(list: readonly string[], last: 'and' | 'or' = 'and'): stri
 export function scopeSentence(root: Pick<DirObject, 'kind' | 'permissions' | 'folder_id'>): string {
   const has = (p: Permission) => can(root, p);
   const where = root.kind === 'folder' ? (root.folder_id === null ? 'dir' : 'folder') : root.kind;
-  if (has('admin')) return t(`scope.admin_${where}` as Key);
-  const look = [has('read') && t('scope.see'), has('write') && t('scope.change'), has('delete') && t('scope.delete')].filter((x): x is string => !!x);
+  if (has('admin')) return t(`admin.scope.admin_${where}` as Key);
+  const look = [has('read') && t('admin.scope.see'), has('write') && t('admin.scope.change'), has('delete') && t('admin.scope.delete')].filter((x): x is string => !!x);
   const yes = [
-    look.length ? t(`scope.look_${where}` as Key, { verbs: words(look) }) : '',
-    has('create') ? t('scope.create_objects') : '',
-    has('members') ? t('scope.members') : '',
-    has('credentials') ? t('scope.credentials') : '',
-    has('acl') ? t('scope.acl') : '',
+    look.length ? t(`admin.scope.look_${where}` as Key, { verbs: words(look) }) : '',
+    has('create') ? t('admin.scope.create_objects') : '',
+    has('members') ? t('admin.scope.members') : '',
+    has('credentials') ? t('admin.scope.credentials') : '',
+    has('acl') ? t('admin.scope.acl') : '',
   ].filter(Boolean);
-  const objects = [!has('create') && t('scope.create'), !has('delete') && t('scope.delete'), t('scope.move')].filter((x): x is string => !!x);
+  const objects = [!has('create') && t('admin.scope.create'), !has('delete') && t('admin.scope.delete'), t('admin.scope.move')].filter((x): x is string => !!x);
   const no = [
-    !has('write') ? t('scope.no_write') : '',
-    t('scope.no_objects', { verbs: words(objects, 'or') }),
-    !has('members') ? t('scope.no_members') : '',
-    !has('credentials') ? t('scope.no_credentials') : '',
-    !has('acl') ? t('scope.no_acl') : '',
+    !has('write') ? t('admin.scope.no_write') : '',
+    t('admin.scope.no_objects', { verbs: words(objects, 'or') }),
+    !has('members') ? t('admin.scope.no_members') : '',
+    !has('credentials') ? t('admin.scope.no_credentials') : '',
+    !has('acl') ? t('admin.scope.no_acl') : '',
   ].filter(Boolean);
-  const can_ = yes.length > 1 ? t('list.serial_and', { rest: yes.slice(0, -1).join(', '), last: yes.at(-1)! }) : yes[0];
-  return t('scope.sentence', { yes: can_, no: words(no, 'or') });
+  const can_ = listOf(yes);
+  return t('admin.scope.sentence', { yes: can_, no: words(no, 'or') });
 }
 
 /** The fields of current whose value differs from loaded: what a PATCH sends (design Decision 7). */

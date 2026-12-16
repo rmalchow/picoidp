@@ -11,7 +11,7 @@
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
-          "style": "scss"
+          "style": "css"
         }
       },
       "root": "projects/profile",
@@ -28,14 +28,13 @@
               "browser": ""
             },
             "tsConfig": "projects/profile/tsconfig.app.json",
-            "inlineStyleLanguage": "scss",
-            "stylePreprocessorOptions": {
-              "includePaths": [
-                "projects/kit/src/styles"
-              ]
-            },
             "styles": [
-              "projects/profile/src/styles.scss"
+              "projects/kit/src/styles/tokens.css",
+              "projects/kit/src/styles/base.css",
+              "projects/kit/src/styles/forms.css",
+              "projects/kit/src/styles/tabs.css",
+              "projects/kit/src/styles/lists.css",
+              "projects/kit/src/styles/menu.css"
             ]
           },
           "configurations": {
@@ -99,7 +98,7 @@
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
-          "style": "scss"
+          "style": "css"
         }
       },
       "root": "projects/admin",
@@ -117,14 +116,14 @@
             },
             "tsConfig": "projects/admin/tsconfig.app.json",
             "assets": [{ "glob": "**/*", "input": "projects/admin/public" }],
-            "inlineStyleLanguage": "scss",
-            "stylePreprocessorOptions": {
-              "includePaths": [
-                "projects/kit/src/styles"
-              ]
-            },
             "styles": [
-              "projects/admin/src/styles.scss"
+              "projects/kit/src/styles/tokens.css",
+              "projects/kit/src/styles/base.css",
+              "projects/kit/src/styles/forms.css",
+              "projects/kit/src/styles/tabs.css",
+              "projects/kit/src/styles/lists.css",
+              "projects/kit/src/styles/menu.css",
+              "projects/admin/src/styles.css"
             ]
           },
           "configurations": {

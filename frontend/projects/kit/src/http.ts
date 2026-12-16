@@ -27,12 +27,12 @@ export const unauthorized: HttpInterceptorFn = (req, next) => {
   );
 };
 
-/** The error shape of the idp's APIs, plus Retry-After for 429; message in the current language (apiText), sent as the server wrote it. */
+/** The error shape of the idp's APIs, plus Retry-After for 429: the code and reason the server sent, and the message in the current language (apiText). */
 export interface ApiError {
   status: number;
   error: string;
+  reason?: string;
   message: string;
-  sent?: string;
   field?: string;
   retryAfter?: number;
 }
@@ -44,8 +44,8 @@ export function apiError(e: unknown): ApiError {
     return {
       status: e.status,
       error: body.error ?? 'error',
-      message: apiText(body.error ?? 'error', body.message),
-      sent: body.message,
+      reason: body.reason,
+      message: apiText(body.error ?? 'error', body.reason),
       field: body.field,
       retryAfter: Number.isFinite(retry) && retry > 0 ? retry : undefined,
     };

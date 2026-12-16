@@ -15,11 +15,11 @@ import { MeApi } from './me-api';
     <idp-top-bar href="/profile/" [brand]="me.profile()?.brand ?? null" [user]="me.profile()" [adminHref]="me.profile()?.admin_url ?? ''" languageSave="/api/me" />
     <main>
       <div class="view">
-        <nav class="kit-tabs" [attr.aria-label]="'nav.sections' | t">
-          <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> {{ 'nav.apps' | t }}</a>
-          <a routerLink="groups" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="users" /> {{ 'nav.groups' | t }}</a>
-          <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="user" /> {{ 'nav.profile' | t }}</a>
-          <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> {{ 'nav.security' | t }}</a>
+        <nav class="kit-tabs" [attr.aria-label]="'profile.nav.sections' | t">
+          <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="app" /> {{ 'profile.nav.apps' | t }}</a>
+          <a routerLink="groups" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="users" /> {{ 'profile.nav.groups' | t }}</a>
+          <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="user" /> {{ 'profile.nav.profile' | t }}</a>
+          <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><idp-icon name="shield" /> {{ 'profile.nav.security' | t }}</a>
         </nav>
         <router-outlet />
       </div>

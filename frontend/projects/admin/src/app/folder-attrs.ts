@@ -18,32 +18,32 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'menu.set(false)' },
   template: `
-    <section class="kit-section">
-      <idp-attr-form [title]="'kind.folder' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
+    <section class="kit-card">
+      <idp-attr-form [title]="'admin.kind.folder' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
     </section>
-    <section class="card flush">
-      <div class="kit-section-head"><h2>{{ 'folder.children' | t }}</h2></div>
-      <div class="toolbar"><idp-pager [paging]="paging" /></div>
-      @if (paging.error(); as e) { <p class="kit-msg bad card-pad" role="alert">{{ e }}</p> }
-      <ul class="rows">
+    <section class="kit-card flush">
+      <div class="kit-card-head"><h2>{{ 'admin.folder.children' | t }}</h2></div>
+      <div class="kit-toolbar"><idp-pager [paging]="paging" /></div>
+      @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
+      <ul class="kit-rows">
         @for (c of paging.items(); track c.id) {
-          <li class="row"><idp-chip [obj]="c" size="list" [showPath]="false" /></li>
+          <li class="kit-row"><idp-chip [obj]="c" size="list" [showPath]="false" /></li>
         }
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
-        <div class="empty small">
-          <span class="big-ico k-folder"><idp-icon name="folder-open" /></span>
-          <p>{{ 'folder.empty' | t }}</p>
+        <div class="kit-empty small">
+          <span class="idp-big-ico idp-k-folder"><idp-icon name="folder-open" /></span>
+          <p>{{ 'admin.folder.empty' | t }}</p>
         </div>
       }
       @if (can(obj(), 'create')) {
         <div class="add-row new">
-          <span class="pop">
+          <span class="idp-pop">
             <button type="button" aria-haspopup="menu" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())">
-              <idp-icon name="plus" /> {{ 'folder.new' | t }} <idp-icon class="caret" name="chevron-down" />
+              <idp-icon name="plus" /> {{ 'admin.folder.new' | t }} <idp-icon class="caret" name="chevron-down" />
             </button>
             @if (menu()) {
-              <div class="pop-menu" role="menu" [attr.aria-label]="'folder.new_menu' | t">
+              <div class="kit-menu" role="menu" [attr.aria-label]="'admin.folder.new_menu' | t">
                 @for (k of kinds; track k) {
                   <a role="menuitem" [class]="'k-' + k" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }" (click)="menu.set(false)"><idp-icon [name]="icon[k]" /> {{ title[k] | t }}</a>
                 }
@@ -53,14 +53,14 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
         </div>
       }
       @if (paging.items().length) {
-        <div class="list-foot"><span>{{ 'common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
+        <div class="kit-list-foot"><span>{{ 'admin.common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
       }
     </section>
   `,
   styles: `
-    .toolbar { border-top: 0; padding-top: 0; }
+    .kit-toolbar { border-top: 0; padding-top: 0; }
     .new { flex-direction: row; }
-    .new .pop-menu { left: 0; right: auto; }
+    .new .kit-menu { left: 0; right: auto; }
     .caret { margin-left: var(--space-1); }
   `,
 })
@@ -73,14 +73,14 @@ export class FolderAttrs {
   protected readonly kinds = KINDS;
   protected readonly paging = new Paging<ListObj>();
   protected readonly plural = PLURAL;
-  protected readonly title: Record<Kind, Key> = { folder: 'kind.folder', user: 'kind.user', group: 'kind.group', client: 'kind.client' };
+  protected readonly title: Record<Kind, Key> = { folder: 'admin.kind.folder', user: 'admin.kind.user', group: 'admin.kind.group', client: 'admin.kind.client' };
   protected readonly icon = KIND_ICON;
   /** The "New ▾" menu: one entry per kind, each to its create page with this folder preselected. */
   protected readonly menu = signal(false);
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
 
   protected outside(e: Event): void {
-    if (this.menu() && !this.host.querySelector('.new .pop')?.contains(e.target as Node)) this.menu.set(false);
+    if (this.menu() && !this.host.querySelector('.new .idp-pop')?.contains(e.target as Node)) this.menu.set(false);
   }
 
   constructor() {

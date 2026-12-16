@@ -28,14 +28,14 @@ export const SHOWN = 8;
   host: { class: 'kit-search' },
   hostDirectives: [Dismiss],
   template: `
-    <label for="top-search" class="visually-hidden">{{ 'common.search' | t }}</label>
+    <label for="top-search" class="visually-hidden">{{ 'admin.common.search' | t }}</label>
     <idp-icon name="search" />
     <input
       idpSearchKey
       id="top-search"
       type="search"
       maxlength="100"
-      [placeholder]="(narrow() ? 'search.placeholder_short' : 'search.placeholder') | t"
+      [placeholder]="(narrow() ? 'admin.search.placeholder_short' : 'admin.search.placeholder') | t"
       autocomplete="off"
       role="combobox"
       aria-autocomplete="list"
@@ -49,16 +49,16 @@ export const SHOWN = 8;
     />
     <kbd class="kit-key" aria-hidden="true">/</kbd>
     @if (open()) {
-      <ul id="top-search-list" role="listbox" [attr.aria-label]="'search.results' | t">
+      <ul id="top-search-list" role="listbox" [attr.aria-label]="'admin.search.results' | t">
         @if (error(); as e) {
-          <li class="note bad" role="alert">{{ e }}</li>
+          <li class="idp-note bad" role="alert">{{ e }}</li>
         }
         @for (o of shown(); track o.id; let i = $index) {
           <li
             [id]="'top-search-opt-' + i"
             role="option"
             [attr.aria-selected]="active() === i"
-            [class.active]="active() === i"
+            [class.is-active]="active() === i"
             (mousedown)="$event.preventDefault()"
             (click)="go(o)"
             (mouseenter)="active.set(i)"
@@ -66,19 +66,19 @@ export const SHOWN = 8;
             <idp-chip [obj]="o" [link]="false" />
           </li>
         } @empty {
-          @if (!searching() && !error()) { <li class="note muted">{{ 'search.nothing_found' | t }}</li> }
+          @if (!searching() && !error()) { <li class="idp-note muted">{{ 'admin.search.nothing_found' | t }}</li> }
         }
         <li
           [id]="'top-search-opt-' + shown().length"
           role="option"
           class="all"
           [attr.aria-selected]="active() === shown().length"
-          [class.active]="active() === shown().length"
+          [class.is-active]="active() === shown().length"
           (mousedown)="$event.preventDefault()"
           (click)="all()"
           (mouseenter)="active.set(shown().length)"
         >
-          {{ 'search.all' | t: { q: q().trim() } }}
+          {{ 'admin.search.all' | t: { q: q().trim() } }}
         </li>
       </ul>
     }
@@ -94,11 +94,11 @@ export const SHOWN = 8;
       background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-l); box-shadow: var(--shadow-pop);
     }
     li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; border-radius: var(--radius-m); }
-    li.active { background: var(--color-surface-hover); }
+    li.is-active { background: var(--color-surface-hover); }
     /* Centred in the top bar's middle column on a wide window (kit top-bar.ts, same breakpoint): no offset. */
     @media (min-width: 60rem) { :host { margin-left: 0; margin-right: 0; } }
     @media (max-width: 48rem) { :host { margin-left: 0; } ul { min-width: 0; position: fixed; left: var(--space-3); right: var(--space-3); top: calc(var(--topbar-height) - var(--space-1)); } }
-    li.note { cursor: default; }
+    li.idp-note { cursor: default; }
     li.bad { color: var(--tone-bad); }
     li.all { border-top: 1px solid var(--color-border); color: var(--color-link); }
     .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -5,12 +5,14 @@ source: a key exists because English has it, and every other language has exactl
 
 ```
 i18n/
-  languages.json        the offered languages, in menu order, English first
+  config.json           the paths and key rules the generator reads (the only app-specific file of it)
+  allow.txt             literal text the templates may hold, and the files exempt from the scan
+  languages.json        the offered language tags, in the order the codes offer them, English first
   en/
-    signin.json         the sign-in pages, and messages the server writes on them
-    kit.json            the words both apps share: top bar, menus, pager, footer, API errors
-    profile.json        My profile
-    admin.json          the admin app
+    server.json         the sign-in pages, and messages the server writes on them
+    kit.json            the words both apps share: top bar, menus, pager, footer, API errors, field refusals
+    app/profile.json    My profile (every key starts with "profile.")
+    app/admin.json      the admin app (every key starts with "admin.")
     mail/*.txt          one email each: a "subject" and a "body" (Go text/template)
   de/ es/ fr/ ja/ ko/ zh-Hans/   the same files in each other language
 ```
@@ -25,17 +27,26 @@ cd frontend && npm run i18n          # after any edit here: check, then regenera
 
 | Source                     | Generated                                                       |
 |----------------------------|-----------------------------------------------------------------|
-| `<tag>/signin.json`        | `backend/internal/i18n/catalogs/<tag>.json`                     |
+| `<tag>/server.json`        | `backend/internal/i18n/catalogs/<tag>.json`                     |
 | `<tag>/mail/*.txt`         | `backend/internal/mail/templates/<tag>/*.txt`                   |
 | `<tag>/kit.json`           | `frontend/projects/kit/src/messages.generated.ts`               |
-| `<tag>/profile.json`       | `frontend/projects/profile/src/app/messages.generated.ts`       |
-| `<tag>/admin.json`         | `frontend/projects/admin/src/app/messages.generated.ts`         |
-| `languages.json`           | `backend/internal/i18n/languages.go`, `frontend/projects/kit/src/languages.generated.ts` |
+| `<tag>/app/profile.json`   | `frontend/projects/profile/src/app/messages.generated.ts`       |
+| `<tag>/app/admin.json`     | `frontend/projects/admin/src/app/messages.generated.ts`         |
+| `languages.json`           | `backend/internal/i18n/languages.go`, `frontend/projects/kit/src/languages.generated.ts` (names computed, see below) |
 
-`development/dev ui-check` (and CI) fails when a generated file differs from what the script would
-write, and the script itself refuses to write when a language lacks a key, has one English lacks,
-changes an entry's placeholders or plural forms, or lacks an email. `development/dev check` further
-checks that every sign-in key is used by a page or the server, and that no entry holds markup.
+The check (`node scripts/i18n.mjs --check`, also run by CI) fails when a generated file differs from what the
+script would write, and the script refuses to write when a language lacks a key, has one English lacks,
+changes an entry's placeholders or plural forms, or lacks an email. The checks beyond that:
+
+- **C12, literal text.** Every Angular template (`.html` and inline `template:` in the TypeScript of kit,
+  profile and admin) and every Go template (`backend/internal/web/templates`) is scanned for words a person
+  reads that are not a catalogue key. A brand or an example code is allowed by name in `i18n/allow.txt`
+  (`PicoIDP`, `GitHub`, the code-box alphabet); a whole file is exempt by a `file` line there, with the
+  reason written above it (see D11).
+- **C13, markup.** No catalogue entry holds HTML, in any language. Emphasis or a link is built in the template
+  (`aroundLink`, below), never written into the text.
+- **C14, area prefix.** Every key of `app/<area>.json` starts with `<area>.`, and server and kit keys start
+  with a prefix listed for their file in `config.json`, so no key can be mistaken for another area's.
 
 ## Entries
 
@@ -112,9 +123,29 @@ side by side with English (same keys, same order), fixes what is wrong, and chan
 Read first, because a wrong word there misleads in a security decision: `device_confirm.*` (signing in
 on another device), `consent.*`, `logout.*`, `msg.*` and `api.*` (errors), `recovery.*` and the
 `recovery`, `code` and `remember-ended` mails. Sentences that the admin app puts together from pieces
-(`list.*`, `scope.sentence`, `audit.label`, `access.holds*`, `rules.*`, `theme.partial`,
-`shell.reentry_*`) are the hardest to get right in Japanese, Korean and Chinese, where the word order
-differs most; the code joins lists with a Latin ", ", which a reviewer may want changed in code.
+(`admin.audit.*`, `admin.scope.sentence`, `admin.access.holds*`, `admin.rules.*`, `admin.theme.partial`,
+`admin.shell.reentry_needed`, `admin.shell.reentry_failed`) are the hardest to get right in Japanese, Korean and
+Chinese, where the word order differs most. Two of them carry a placeholder that the code turns into a link:
+`{link}` marks where the link goes (`aroundLink` in the kit splits the text there, so the link's own words
+come from `admin.shell.reentry_link`, `admin.common.try_again`).
+
+**Lists and link words are not joined by hand.** The kit's `listOf(items, 'and' | 'or' | 'unit')` joins with
+`Intl.ListFormat`, so each language's own separator and last word ("A, B und C", "A、B、C") come from the
+browser. A translation never assumes a comma. Language names in the menus come from `Intl.DisplayNames` in the
+language itself, so a language's name is not typed in twice.
+
+**Dates and numbers** keep `Intl.DateTimeFormat` and `Intl.NumberFormat` (in the kit and in Go's `date` and digit
+helpers): the code writes them the language's way; no catalogue entry carries a date format.
+
+**D10, the order of the profile's languages: OPEN.** The My profile language menu keeps the order the app already
+had, and this pass does not change it. The question (whether the profile should list languages in the same order as
+the sign-in pages, or by the reader's own script) is not decided, and no change is made until it is.
+
+**D11, the licence page: English only.** `backend/internal/web/templates/attributions.html` lists the licences of
+the software PicoIDP uses, with their copyright notices. Those notices are the licences' own words and a
+translation would misstate the terms, so the page is exempt from C12 (`file` line in `allow.txt`) and is
+English in every language. The reason is written in `allow.txt` as well. The decision is provisional: it stands
+until a reviewer says a translated summary is wanted in addition to the English notices.
 
 **Register.** Every language addresses the reader formally: French *vous*, Spanish *usted* (neutral, no
 regionalisms), Japanese です・ます (buttons as short nouns), Korean 합니다체 for sentences (buttons as
@@ -185,9 +216,9 @@ Italian, for example:
 
 1. Copy `en/` to `it/` and translate every file (`mail/*.txt` too), with a glossary column and a status
    row above. Counted entries get the categories Italian uses (`one`, `other`).
-2. Add `{ "tag": "it", "name": "Italiano" }` to `languages.json` (the name is the language's own). The
-   menus list English first, then the Latin-script names alphabetically by that name, then the other
-   scripts by tag; Italiano goes between Français and 日本語.
+2. Add `"it"` to `languages.json` (a plain list of tags). The name is not written anywhere: the menus show
+   `Intl.DisplayNames` in the language itself, capitalised ("Italiano"). The menus list English first, then the
+   Latin-script names alphabetically by that name, then the other scripts by tag.
 3. `cd frontend && npm run i18n`, then commit `i18n/it/`, `languages.json` and the generated files
    it lists.
 

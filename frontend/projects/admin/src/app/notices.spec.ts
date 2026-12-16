@@ -31,19 +31,19 @@ describe('Notices', () => {
   });
 });
 
-describe('Notices timing', () => {
+describe('Notices persistence', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
   });
   afterEach(() => vi.useRealTimers());
 
-  it('goes away after five seconds', () => {
+  it('stays until dismissed, never on a timer (D13)', () => {
     const n = TestBed.inject(Notices);
     n.say('Saved.');
-    vi.advanceTimersByTime(4900);
+    vi.advanceTimersByTime(60_000);
     expect(n.message()).toBe('Saved.');
-    vi.advanceTimersByTime(200);
+    n.clear();
     expect(n.message()).toBeNull();
   });
 });

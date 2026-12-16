@@ -19,50 +19,14 @@ export class KitT implements PipeTransform {
   }
 }
 
-/** Server messages whose code has several (validation reasons, conflicts, refusals), by the entry that says them. */
-const API_MESSAGES: Readonly<Record<string, KitKey>> = {
-  'you may not do this': 'api.forbidden',
-  'no such object': 'api.not_found',
-  'no such group': 'api.not_found',
-  'no such passkey': 'api.not_found',
-  'no such request': 'api.not_found',
-  'no such allowed app': 'api.not_found',
-  'malformed or out of range': 'api.bad_request',
-  'malformed JSON body': 'api.bad_request',
-  'already exists': 'api.conflict',
-  'cross-origin request refused': 'api.cross_origin',
-  'only an administrator can change your email': 'api.email_admin_only',
-  'you may change only your names': 'api.names_only',
-  'the image must be at most 256 KiB': 'api.image_256k',
-  'the image must be at most 2 MiB': 'api.image_2m',
-  'no such request: decided meanwhile': 'api.request_decided',
-  'not an offered language': 'api.not_offered_language',
-  'username already exists': 'api.username_taken',
-  'email already exists': 'api.email_taken',
-  'name already exists': 'api.name_taken',
-  required: 'field.required',
-  'too short': 'field.too_short',
-  'too long': 'field.too_long',
-  'contains control or invisible characters': 'field.control',
-  'contains compatibility characters (e.g. fullwidth letters)': 'field.compat',
-  'contains white space': 'field.white_space',
-  'has leading or trailing white space': 'field.trim',
-  'contains "@"': 'field.at',
-  'must be a bare address such as alice@example.org': 'field.email_bare',
-  'must be 1 to 64 characters without control characters': 'field.name',
-};
-
-/** Codes whose message varies: translated by message only, else shown as sent. */
-const BY_MESSAGE = new Set(['invalid', 'conflict', 'forbidden', 'not_found', 'too_large', 'bad_request']);
-
 /**
- * An API error's words in the current language: by its message where the code has several, else by
- * its code; a message without an entry is shown as the server sent it (English).
+ * An API error's words in the current language. The server sends a code (the status's kind, `error`) and a reason
+ * (a machine token that refines it, or nothing when the code alone names the text), never English text, so the
+ * words come from the catalogue by name: an invalid field's reason as field.<reason>, else the reason as
+ * api.<reason>, else the code as api.<code>, else the generic api.error.
  */
-export function apiText(code: string, message: string | undefined): string {
-  const byMessage = message !== undefined ? API_MESSAGES[message] : undefined;
-  if (byMessage) return kt(byMessage);
-  if (message !== undefined && BY_MESSAGE.has(code)) return message;
-  const key = `api.${code}` as KitKey;
-  return key in en ? kt(key) : (message ?? kt('api.error'));
+export function apiText(code: string, reason: string | undefined): string {
+  const names = [code === 'invalid' && reason ? `field.${reason}` : '', reason ? `api.${reason}` : '', `api.${code}`];
+  for (const name of names) if (name && name in en) return kt(name as KitKey);
+  return kt('api.error');
 }

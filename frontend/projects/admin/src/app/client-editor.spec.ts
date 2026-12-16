@@ -45,7 +45,7 @@ async function render(rows: ClientPrincipal[], readable: ListObj[] = [], obj = c
   return { el: fixture.nativeElement as HTMLElement, api, settle };
 }
 
-const rowTexts = (el: HTMLElement) => [...el.querySelectorAll('li.row')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
+const rowTexts = (el: HTMLElement) => [...el.querySelectorAll('li.kit-row')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
 
 describe('ClientEditor', () => {
   it('lists principals as chips, newest first, a folder with the folders above it and one the caller cannot read by kind alone (Principals listed, readable or not)', async () => {
@@ -57,11 +57,11 @@ describe('ClientEditor', () => {
     expect(rows[0]).toContain('not readable');
     expect(rows[1]).toContain('engineering');
     expect(rows[1]).toContain('Directory › staff');
-    expect(el.querySelectorAll('li.row')[0].querySelector('a.chip-name')).toBeNull(); // unreadable: plain text
+    expect(el.querySelectorAll('li.kit-row')[0].querySelector('a.kit-chip-name')).toBeNull(); // unreadable: plain text
     expect(el.textContent).toContain('Who may sign in');
     expect(el.textContent).toContain('Identity and protocol');
     // The pager ends the toolbar, after the filters.
-    expect([...el.querySelector('.card.flush .toolbar')!.children].map((c) => c.tagName.toLowerCase())).toEqual(['div', 'select', 'idp-pager']);
+    expect([...el.querySelector('.kit-card.flush .kit-toolbar')!.children].map((c) => c.tagName.toLowerCase())).toEqual(['div', 'select', 'idp-pager']);
   });
 
   it('holds five Protocol rows, the consent fourth as "Implicit consent" beside its label and PKCE last (Settings grouped)', async () => {
@@ -103,7 +103,7 @@ describe('ClientEditor', () => {
   it('removes a principal the caller cannot read (Unreadable principal shown and removed)', async () => {
     const editors = '0193edit-0000-7000-8000-000000000001';
     const { el, api, settle } = await render([row(editors, 'group'), row('eng', 'folder')], [eng]);
-    const li = el.querySelectorAll('li.row')[0];
+    const li = el.querySelectorAll('li.kit-row')[0];
     li.querySelector<HTMLButtonElement>('idp-confirm button')!.click();
     await settle();
     li.querySelector<HTMLButtonElement>('idp-confirm button.danger')!.click();
@@ -116,7 +116,7 @@ describe('ClientEditor', () => {
     const rows = Array.from({ length: 60 }, (_, i) => row(`u${i}`, 'user'));
     const { el, api } = await render(rows);
     expect(api.clientPrincipals).toHaveBeenCalledTimes(1);
-    expect(el.querySelectorAll('li.row').length).toBe(25);
-    expect(el.querySelector('.list-foot')!.textContent!.trim()).toBe('1–25 of 60');
+    expect(el.querySelectorAll('li.kit-row').length).toBe(25);
+    expect(el.querySelector('.kit-list-foot')!.textContent!.trim()).toBe('1–25 of 60');
   });
 });

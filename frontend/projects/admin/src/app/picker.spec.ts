@@ -30,7 +30,7 @@ describe('Picker', () => {
     await settle();
     expect(search.mock.calls.map((c) => [c[0], c[1].kinds, c[1].limit])).toEqual([['', ['user'], 20], ['', ['group'], 20]]);
     expect(el.querySelectorAll('.results li').length).toBe(2);
-    expect(el.querySelector('.search-field > .results')).not.toBeNull(); // an overlay under the field
+    expect(el.querySelector('.kit-search-field > .results')).not.toBeNull(); // an overlay under the field
     input.value = 'ali';
     input.dispatchEvent(new Event('input'));
     await settle(300);
@@ -51,7 +51,7 @@ describe('Picker', () => {
       { kinds: ['group'], inactive: false, limit: 100 },
       { principal_of: 'wiki', ids: ['listed', 'other'], kinds: ['group'], inactive: false, limit: 2 },
     ]);
-    expect([...el.querySelectorAll('.results .chip-name')].map((n) => n.textContent!.trim())).toEqual(['other']);
+    expect([...el.querySelectorAll('.results .kit-chip-name')].map((n) => n.textContent!.trim())).toEqual(['other']);
   });
 
   it('follows the candidates past a page the list names entirely, so a long list never hides the rest', async () => {
@@ -66,7 +66,7 @@ describe('Picker', () => {
     input.dispatchEvent(new Event('focus'));
     await settle();
     expect(search.mock.calls.map((c) => [c[1].after, c[1].ids?.length])).toEqual([[undefined, undefined], [undefined, 100], ['m99', undefined], [undefined, 1]]);
-    expect([...el.querySelectorAll('.results .chip-name')].map((n) => n.textContent!.trim())).toEqual(['free']);
+    expect([...el.querySelectorAll('.results .kit-chip-name')].map((n) => n.textContent!.trim())).toEqual(['free']);
   });
 
   it('closes the results on a click outside, not on one inside', async () => {

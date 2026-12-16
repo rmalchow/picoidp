@@ -27,7 +27,7 @@ func kindNumbers(kinds []string) ([]int, error) {
 	for _, k := range kinds {
 		n := slices.Index(objectKinds, k)
 		if n < 0 {
-			return nil, &InvalidError{Field: "kind", Reason: "unknown kind"}
+			return nil, &InvalidError{Field: "kind", Code: "unknown_kind", Reason: "unknown kind"}
 		}
 		ns = append(ns, n)
 	}

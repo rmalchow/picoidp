@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { type ApiError, Dismiss, Icon, Toggle, apiError } from '@idp/kit';
+import { type ApiError, Dismiss, Icon, Toggle, apiError, listOf } from '@idp/kit';
 import { AdminApi, type ClientObj, type LoginTheme, type ThemeField, type ThemeImage, type ThemeImageField, type ThemeText, type ThemeValuesOf } from './admin-api';
 import { T, type Key, t } from './i18n';
 import { BACKGROUND_PRESETS, BUILT_IN, CORNERS, FONTS, LOGO_PLATES, SHADOWS, THEME_TEXTS, TOPBARS, fontStack, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
@@ -9,8 +9,8 @@ import { patchOf } from './rules';
 import { PRESET_STYLES, ThemePreview } from './theme-preview';
 
 /** A field's label, and its name in running text ("heading"; in German the label). */
-const LABEL = (k: ThemeField): Key => `theme.field.${k}`;
-const NAME = (k: ThemeField): Key => `theme.name.${k}`;
+const LABEL = (k: ThemeField): Key => `admin.theme.field.${k}`;
+const NAME = (k: ThemeField): Key => `admin.theme.name.${k}`;
 const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'topbar', 'logo_plate', 'logo', 'background'];
 /** The rows of the string fields: the background preset is part of the background's row (theme-looks). */
 const TEXT_ROWS = THEME_TEXTS.filter((k): k is Exclude<ThemeText, 'background_preset'> => k !== 'background_preset');
@@ -55,37 +55,37 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
   imports: [Dismiss, Icon, NgTemplateOutlet, T, ThemePreview, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="kit-section-head">
-      <h2>{{ 'theme.title' | t }}</h2>
+    <div class="kit-card-head">
+      <h2>{{ 'admin.theme.title' | t }}</h2>
       @if (editable() && loaded()) {
         <div class="kit-form-actions">
           @if (editing()) {
-            <button type="submit" [attr.form]="uid" class="primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'common.save' | t }}</button>
-            <button type="button" class="ghost" (click)="cancel()" [disabled]="busy()">{{ 'common.cancel' | t }}</button>
+            <button type="submit" [attr.form]="uid" class="kit-btn primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'admin.common.save' | t }}</button>
+            <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'admin.common.cancel' | t }}</button>
           } @else if (!allConfigured()) {
-            <button type="button" (click)="edit()" [disabled]="busy()"><idp-icon name="edit" /> {{ 'common.edit' | t }}</button>
+            <button type="button" (click)="edit()" [disabled]="busy()"><idp-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
           }
         </div>
       }
     </div>
     @if (loadError(); as e) {
-      <p class="kit-msg bad" role="alert">{{ e }}</p>
+      <p class="kit-notice bad" role="alert">{{ e }}</p>
     } @else if (generalError(); as e) {
-      <p class="kit-msg bad" role="alert">{{ e }}</p>
+      <p class="kit-notice bad" role="alert">{{ e }}</p>
     }
     @if (loaded()) {
       <p class="muted intro">
-        @if (client(); as c) { {{ 'theme.intro_client' | t: { client: c.client_id } }} }
-        @else { {{ 'theme.intro_default' | t }} }
+        @if (client(); as c) { {{ 'admin.theme.intro_client' | t: { client: c.client_id } }} }
+        @else { {{ 'admin.theme.intro_default' | t }} }
       </p>
       <form [id]="uid" novalidate (submit)="save($event)">
         <!-- One grid: label | value | right column (a client's reset or lock, the default's override toggle), so that
              every row, images included, keeps its place in both modes (design Decisions 7, 8). -->
         <div class="grid" [class.def]="!client()">
           @if (!client()) {
-            <div class="row colhead" aria-hidden="true">
+            <div class="kit-row colhead" aria-hidden="true">
               <span></span><span></span>
-              <span class="ch">{{ 'theme.col_override' | t }} @if (configTag('overridable'); as t) { <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span>
+              <span class="ch">{{ 'admin.theme.col_override' | t }} @if (configTag('overridable'); as t) { <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span>
             </div>
           }
           @for (k of texts; track k) {
@@ -93,11 +93,11 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
             @let conf = lock ? null : configTag(k);
             @let off = lock || !!conf;
             @let inh = inherits(k);
-            @let desc = inh ? ('theme.follows' | t) : null;
-            <div class="row">
+            @let desc = inh ? ('admin.theme.follows' | t) : null;
+            <div class="kit-row">
               <div class="lbl">
                 <label class="adm-label" [attr.for]="uid + k">{{ label(k) | t }}</label>
-                @if (conf) { <span><span class="pill" [id]="uid + 'tag-' + k"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
+                @if (conf) { <span><span class="kit-pill" [id]="uid + 'tag-' + k"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
               </div>
               <div class="val">
                 @switch (k) {
@@ -107,10 +107,10 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                   }
                   @case ('accent') {
                     <div class="accent" idpDismiss (dismissed)="palette.set(false)">
-                      <button type="button" class="swatch" [class.inherit]="accentFollows()" [attr.aria-label]="'theme.accent_colour' | t" aria-haspopup="true" [attr.aria-description]="desc"
+                      <button type="button" class="swatch" [class.inherit]="accentFollows()" [attr.aria-label]="'admin.theme.accent_colour' | t" aria-haspopup="true" [attr.aria-description]="desc"
                         [attr.aria-expanded]="palette()" [disabled]="ro() || off" (click)="palette.set(!palette())"><span [style.background]="swatch()"></span></button>
                       @if (palette()) {
-                        <div class="palette" role="group" [attr.aria-label]="'theme.accent_colours' | t">
+                        <div class="palette" role="group" [attr.aria-label]="'admin.theme.accent_colours' | t">
                           @for (row of presets; track $index) {
                             <div class="presets">
                               @for (c of row; track c) {
@@ -119,12 +119,12 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                               }
                             </div>
                           }
-                          <label class="more">{{ 'theme.more_colours_link' | t }}
-                            <input type="color" class="visually-hidden" [attr.aria-label]="'theme.more_colours' | t" [value]="swatch()" (input)="pickColour($event)" />
+                          <label class="more">{{ 'admin.theme.more_colours_link' | t }}
+                            <input type="color" class="visually-hidden" [attr.aria-label]="'admin.theme.more_colours' | t" [value]="swatch()" (input)="pickColour($event)" />
                           </label>
                         </div>
                       }
-                      <input type="text" [id]="uid + k" [attr.aria-label]="'theme.accent_hex' | t" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()"
+                      <input type="text" [id]="uid + k" [attr.aria-label]="'admin.theme.accent_hex' | t" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()"
                         [disabled]="off" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
                     </div>
                   }
@@ -133,7 +133,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                     <div class="fonts" role="radiogroup" [attr.aria-label]="label(k) | t" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc"
                       [attr.aria-describedby]="conf ? uid + 'tag-' + k : null">
                       @for (o of fonts; track o.value) {
-                        <button type="button" role="radio" [attr.aria-checked]="fontShown() === o.value" [class.on]="fontShown() === o.value"
+                        <button type="button" role="radio" [attr.aria-checked]="fontShown() === o.value" [class.is-current]="fontShown() === o.value"
                           [style.font-family]="stack(o.value)" [disabled]="ro() || off" (click)="pickFont(o.value)">{{ o.family }}</button>
                       }
                     </div>
@@ -157,18 +157,18 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
             @let lock = locked(w);
             @let conf = lock ? null : (configTag(w) ?? (w === 'background' ? configTag('background_preset') : null));
             @let img = imageShown(w);
-            <div class="row">
+            <div class="kit-row">
               <div class="lbl">
                 <span class="adm-label">{{ label(w) | t }}</span>
-                @if (w === 'logo') { <span class="muted small">{{ 'theme.logo_where' | t }}</span> }
-                @if (conf) { <span><span class="pill" [id]="uid + 'tag-' + w"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
+                @if (w === 'logo') { <span class="muted small">{{ 'admin.theme.logo_where' | t }}</span> }
+                @if (conf) { <span><span class="kit-pill" [id]="uid + 'tag-' + w"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
               </div>
               <div class="val">
                 @if (w === 'background') {
                   <!-- The presets, each drawn in the theme's accent; choosing one drops an uploaded image (theme-looks). -->
-                  <div class="tiles" role="radiogroup" [attr.aria-label]="'theme.presets' | t" [class.inh]="imageFollows(w)" [style.--accent]="preview().accent">
+                  <div class="tiles" role="radiogroup" [attr.aria-label]="'admin.theme.presets' | t" [class.inh]="imageFollows(w)" [style.--accent]="preview().accent">
                     @for (o of bgPresets; track o) {
-                      <button type="button" role="radio" class="tile" [attr.aria-checked]="presetShown() === o" [class.on]="presetShown() === o"
+                      <button type="button" role="radio" class="tile" [attr.aria-checked]="presetShown() === o" [class.is-current]="presetShown() === o"
                         [disabled]="ro() || lock || !!conf" (click)="pickBgPreset(o)">
                         <span [class]="'sw bg-' + o" aria-hidden="true"></span><span class="tl">{{ presetLabel(o) | t }}</span>
                       </button>
@@ -179,21 +179,21 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                 <!-- While editing, the box also takes a dropped image, staged like a chosen one (logo-labels). -->
                 <div class="thumb-box" [class.inherit]="imageFollows(w)" [class.over]="over() === w" [attr.aria-describedby]="conf ? uid + 'tag-' + w : null"
                   (dragover)="dragOver(w, $event, droppable)" (dragleave)="over.set(null)" (drop)="droppable && drop(w, $event)">
-                  @if (imageFollows(w)) { <span class="visually-hidden">{{ 'theme.follows' | t }}</span> }
+                  @if (imageFollows(w)) { <span class="visually-hidden">{{ 'admin.theme.follows' | t }}</span> }
                   @if (img) {
                     <img [class]="'thumb ' + w" [src]="img.url" [alt]="label(w) | t" />
                   } @else {
-                    <span class="muted">{{ (w === 'logo' ? 'theme.builtin_logo' : 'theme.no_image') | t }}</span>
+                    <span class="muted">{{ (w === 'logo' ? 'admin.theme.builtin_logo' : 'admin.theme.no_image') | t }}</span>
                   }
                   @if (editing() && !lock && !conf) {
                     <span class="box-actions">
-                      <label class="upload">
-                        <idp-icon name="upload" /> {{ 'theme.upload' | t }}
-                        <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'theme.upload_aria' | t: { name: name(w) }"
+                      <label class="kit-btn">
+                        <idp-icon name="upload" /> {{ 'admin.theme.upload' | t }}
+                        <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'admin.theme.upload_aria' | t: { name: name(w) }"
                           [disabled]="busy()" (change)="pick(w, $event)" />
                       </label>
                       @if (!client() && ownImage(w)) {
-                        <button type="button" [attr.aria-label]="'theme.remove_aria' | t: { name: name(w) }" [disabled]="busy()" (click)="unset(w)"><idp-icon name="delete" /> {{ 'common.remove' | t }}</button>
+                        <button type="button" [attr.aria-label]="'admin.theme.remove_aria' | t: { name: name(w) }" [disabled]="busy()" (click)="unset(w)"><idp-icon name="delete" /> {{ 'admin.common.remove' | t }}</button>
                       }
                     </span>
                   }
@@ -205,8 +205,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
             </div>
           }
           <!-- The preview in the value column, as wide as the fields (theming-panel-tweaks). -->
-          <div class="row pv">
-            <div class="lbl"><span class="adm-label">{{ 'theme.preview' | t }}</span></div>
+          <div class="kit-row pv">
+            <div class="lbl"><span class="adm-label">{{ 'admin.theme.preview' | t }}</span></div>
             <div class="val"><idp-theme-preview [theme]="preview()" [band]="band()" /></div>
           </div>
         </div>
@@ -218,7 +218,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       <div class="levels" role="radiogroup" [attr.aria-label]="label(k) | t" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc"
         [attr.aria-describedby]="conf ? uid + 'tag-' + k : null">
         @for (o of levelsOf(k); track o) {
-          <button type="button" role="radio" [attr.aria-checked]="choiceShown(k) === o" [class.on]="choiceShown(k) === o"
+          <button type="button" role="radio" [attr.aria-checked]="choiceShown(k) === o" [class.is-current]="choiceShown(k) === o"
             [disabled]="ro() || off" (click)="pickChoice(k, o)">{{ levelLabel(k, o) | t }}</button>
         }
       </div>
@@ -228,14 +228,14 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     <ng-template #right let-k="k">
       <div class="side">
         @if (!client()) {
-          <idp-toggle [checked]="overridable(k)" [label]="'theme.may_override' | t: { name: name(k) }" [readonly]="!ovrEditable()"
+          <idp-toggle [checked]="overridable(k)" [label]="'admin.theme.may_override' | t: { name: name(k) }" [readonly]="!ovrEditable()"
             (changed)="setOverridable(k, $event)" />
         } @else if (locked(k)) {
-          <span class="lockmark" [attr.title]="'theme.lock_title' | t: { name: name(k) }">
-            <idp-icon name="lock" class="lock" [label]="'theme.lock_label' | t: { name: name(k) }" />
+          <span class="lockmark" [attr.title]="'admin.theme.lock_title' | t: { name: name(k) }">
+            <idp-icon name="lock" class="lock" [label]="'admin.theme.lock_label' | t: { name: name(k) }" />
           </span>
         } @else if (resettable(k)) {
-          <button type="button" class="ghost icon" [title]="'theme.use_default' | t" [attr.aria-label]="'theme.use_default_aria' | t: { name: name(k) }"
+          <button type="button" class="kit-btn ghost icon" [title]="'admin.theme.use_default' | t" [attr.aria-label]="'admin.theme.use_default_aria' | t: { name: name(k) }"
             [disabled]="busy()" (click)="unset(k)"><idp-icon name="reset" /></button>
         }
       </div>
@@ -244,12 +244,12 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     <!-- A locked field's kept own value (design Decision 3): named in both modes; Clear, while editing, empties it on Save. -->
     <ng-template #keptLine let-k="k" let-v="v">
       <div class="kept muted">
-        <span>@if (v) { {{ 'theme.kept_value' | t: { client: client()!.client_id, name: name(k), value: v } }} } @else { {{ 'theme.kept' | t: { client: client()!.client_id, name: name(k) } }} }</span>
+        <span>@if (v) { {{ 'admin.theme.kept_value' | t: { client: client()!.client_id, name: name(k), value: v } }} } @else { {{ 'admin.theme.kept' | t: { client: client()!.client_id, name: name(k) } }} }</span>
         @if (configTag(k); as t) {
-          <span class="pill"><idp-icon name="lock" class="lock" />{{ t }}</span>
+          <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span>
         } @else if (editing()) {
-          <button type="button" class="ghost" [disabled]="busy()" [attr.aria-label]="'theme.clear_aria' | t: { client: client()!.client_id, name: name(k) }"
-            (click)="unset(k)">{{ 'theme.clear' | t }}</button>
+          <button type="button" class="kit-btn ghost" [disabled]="busy()" [attr.aria-label]="'admin.theme.clear_aria' | t: { client: client()!.client_id, name: name(k) }"
+            (click)="unset(k)">{{ 'admin.theme.clear' | t }}</button>
         }
       </div>
     </ng-template>
@@ -266,7 +266,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .side { display: flex; align-items: center; justify-content: center; min-height: var(--control-height); }
     .grid.def .side { justify-content: flex-start; }
     .colhead .ch { align-self: end; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-    .colhead .pill { margin-left: var(--space-2); }
+    .colhead .kit-pill { margin-left: var(--space-2); }
     .val { min-width: 0; }
     .val input[type=text] { width: 100%; box-sizing: border-box; }
     /* Own values in full contrast in read mode too; an inherited value dashed and muted (theming-panel-tweaks). */
@@ -290,7 +290,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .fonts.inh button.on, .levels.inh button.on { color: var(--color-text-muted); box-shadow: none; }
     .accent input { flex: 1 1 auto; min-width: 0; }
     idp-icon.lock { width: 1rem; height: 1rem; color: var(--color-text-muted); }
-    .pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
+    .kit-pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
     .lockmark { display: inline-flex; }
     button.icon { width: var(--control-height); min-height: var(--control-height); padding: 0; }
     .swatch { flex: none; width: var(--control-height); height: var(--control-height); padding: 3px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface); cursor: pointer; }
@@ -468,7 +468,7 @@ export class ThemeEditor {
   /** A configured field's tag, the same whichever source fixed it; null when not configured. */
   protected configTag(k: ThemeField | 'background_preset' | 'overridable'): string | null {
     if (!this.loaded()?.configured?.[k]) return null;
-    return t('settings.configured');
+    return t('admin.settings.configured');
   }
 
   /** A field's name in running text: "heading". */
@@ -487,7 +487,7 @@ export class ThemeEditor {
   }
 
   protected placeholder(k: ThemeText): string {
-    return this.inherited(k) || (k === 'message' ? t('theme.no_message') : '');
+    return this.inherited(k) || (k === 'message' ? t('admin.theme.no_message') : '');
   }
 
   /**
@@ -545,11 +545,11 @@ export class ThemeEditor {
   }
 
   protected presetLabel(o: string): Key {
-    return `theme.preset.${o}` as Key;
+    return `admin.theme.preset.${o}` as Key;
   }
 
   protected levelLabel(k: ThemeText, o: string): Key {
-    return `theme.${k}.${o}` as Key;
+    return `admin.theme.${k}.${o}` as Key;
   }
 
   protected levelsOf(k: ThemeText): readonly string[] {
@@ -703,11 +703,11 @@ export class ThemeEditor {
 
   private take(w: ThemeImageField, file: File): void {
     if (!IMAGE_TYPES.includes(file.type)) {
-      this.imageError.update((m) => ({ ...m, [w]: t('theme.bad_type') }));
+      this.imageError.update((m) => ({ ...m, [w]: t('admin.theme.bad_type') }));
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      this.imageError.update((m) => ({ ...m, [w]: t('theme.too_big') }));
+      this.imageError.update((m) => ({ ...m, [w]: t('admin.theme.too_big') }));
       return;
     }
     this.stage(w, { file, url: URL.createObjectURL(file) });
@@ -741,23 +741,23 @@ export class ThemeEditor {
       this.cancel();
       return;
     }
-    const whose = this.client() ? t('theme.whose_client', { client: this.client()!.client_id }) : t('theme.whose_default');
+    const whose = this.client() ? t('admin.theme.whose_client', { client: this.client()!.client_id }) : t('admin.theme.whose_default');
     const saved: string[] = [];
     const stopped = (err: unknown, w?: ThemeImageField) => {
       const a = apiError(err);
       const refused = a.status >= 400 && a.status < 500;
       if (w && refused) {
-        const m = a.status === 413 && a.error === 'error' ? t('theme.too_big') : a.message;
+        const m = a.status === 413 && a.error === 'error' ? t('admin.theme.too_big') : a.message;
         this.imageError.update((x) => ({ ...x, [w]: m }));
       } else {
         this.error.set(a);
       }
       if (!saved.length) return;
       const rest = w
-        ? t(refused ? 'theme.image_refused' : 'theme.image_failed', { name: this.name(w) })
-        : t(refused ? 'theme.texts_refused' : 'theme.texts_failed');
-      const list = saved.length === 1 ? saved[0] : t('list.and', { rest: saved.slice(0, -1).join(', '), last: saved[saved.length - 1] });
-      this.notices.say(t('theme.partial', { whose, saved: list, rest }));
+        ? t(refused ? 'admin.theme.image_refused' : 'admin.theme.image_failed', { name: this.name(w) })
+        : t(refused ? 'admin.theme.texts_refused' : 'admin.theme.texts_failed');
+      const list = listOf(saved);
+      this.notices.say(t('admin.theme.partial', { whose, saved: list, rest }));
     };
     this.busy.set(true);
     try {
@@ -789,7 +789,7 @@ export class ThemeEditor {
         }
       }
       this.cancel();
-      this.notices.say(this.client() ? t('theme.saved_client', { client: this.client()!.client_id }) : t('theme.saved_default'));
+      this.notices.say(this.client() ? t('admin.theme.saved_client', { client: this.client()!.client_id }) : t('admin.theme.saved_default'));
     } finally {
       if (id === this.id()) this.busy.set(false);
     }

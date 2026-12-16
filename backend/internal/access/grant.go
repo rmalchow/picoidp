@@ -88,14 +88,14 @@ func entryObjects(tx *gorm.DB, targetID, principalID uuid.UUID, inherit bool) (t
 		return
 	}
 	if inherit && target.Kind != directory.KindFolder {
-		err = &directory.InvalidError{Field: "inherit", Reason: "only a folder can be granted recursively"}
+		err = &directory.InvalidError{Field: "inherit", Code: "recursive_folder", Reason: "only a folder can be granted recursively"}
 		return
 	}
 	if principal, err = directory.Locate(tx, principalID); err != nil {
 		return
 	}
 	if principal.Kind == directory.KindClient {
-		err = &directory.InvalidError{Field: "principal", Reason: "must be a user, a group or a folder"}
+		err = &directory.InvalidError{Field: "principal", Code: "principal_kind", Reason: "must be a user, a group or a folder"}
 	}
 	return
 }

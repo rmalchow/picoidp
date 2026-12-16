@@ -18,7 +18,7 @@ interface Item {
 }
 
 const DIRECTORY: readonly Item[] = (['user', 'group', 'client', 'folder'] as const).map((kind) => ({
-  id: PLURAL[kind] as Section, label: `title.${kind}` as const, icon: KIND_ICON[kind], link: '/' + PLURAL[kind], kind,
+  id: PLURAL[kind] as Section, label: `admin.title.${kind}` as const, icon: KIND_ICON[kind], link: '/' + PLURAL[kind], kind,
 }));
 
 /** The section a URL belongs to: by its first segment, an object page by the object's kind. */
@@ -50,35 +50,35 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
   template: `
     <div class="drawer-head">
       <span class="brand" role="img" [attr.aria-label]="api.session()?.brand?.wordmark || 'PicoIDP'"><idp-brand [brand]="api.session()?.brand ?? null" /></span>
-      <button type="button" class="icon-btn" [attr.aria-label]="'nav.close_sections' | t" [title]="'common.close' | t" (click)="close.emit()"><idp-icon name="x" /></button>
+      <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.nav.close_sections' | t" [title]="'admin.common.close' | t" (click)="close.emit()"><idp-icon name="x" /></button>
     </div>
-    <nav [attr.aria-label]="'shell.sections' | t">
-      <a routerLink="/" [class.on]="active() === 'overview'" [attr.aria-current]="active() === 'overview' ? 'page' : null">
-        <idp-icon name="layout" /> {{ 'nav.overview' | t }}
+    <nav [attr.aria-label]="'admin.shell.sections' | t">
+      <a routerLink="/" [class.is-current]="active() === 'overview'" [attr.aria-current]="active() === 'overview' ? 'page' : null">
+        <idp-icon name="layout" /> {{ 'admin.nav.overview' | t }}
       </a>
       @if (api.pending()?.approver) {
-        <a routerLink="/approvals" [class.on]="active() === 'approvals'" [attr.aria-current]="active() === 'approvals' ? 'page' : null">
-          <idp-icon name="inbox" /> {{ 'nav.approvals' | t }}
-          @if (waiting(); as n) { <span class="count" [attr.aria-label]="'nav.waiting' | t: { n: n }">{{ n }}</span> }
+        <a routerLink="/approvals" [class.is-current]="active() === 'approvals'" [attr.aria-current]="active() === 'approvals' ? 'page' : null">
+          <idp-icon name="inbox" /> {{ 'admin.nav.approvals' | t }}
+          @if (waiting(); as n) { <span class="count" [attr.aria-label]="'admin.nav.waiting' | t: { n: n }">{{ n }}</span> }
         </a>
       }
-      <p class="label">{{ 'common.directory' | t }}</p>
+      <p class="label">{{ 'admin.common.directory' | t }}</p>
       @for (i of directory; track i.id) {
-        <a [routerLink]="i.link" [class]="'k-' + i.kind" [class.on]="active() === i.id" [attr.aria-current]="active() === i.id ? 'page' : null">
+        <a [routerLink]="i.link" [class]="'k-' + i.kind" [class.is-current]="active() === i.id" [attr.aria-current]="active() === i.id ? 'page' : null">
           <idp-icon [name]="i.icon" /> {{ i.label | t }}
         </a>
       }
       @if (audit() || settings()) {
-        <p class="label">{{ 'shell.administration' | t }}</p>
+        <p class="label">{{ 'admin.shell.administration' | t }}</p>
       }
       @if (audit()) {
-        <a routerLink="/audit" [class.on]="active() === 'audit'" [attr.aria-current]="active() === 'audit' ? 'page' : null">
-          <idp-icon name="history" /> {{ 'nav.audit' | t }}
+        <a routerLink="/audit" [class.is-current]="active() === 'audit'" [attr.aria-current]="active() === 'audit' ? 'page' : null">
+          <idp-icon name="history" /> {{ 'admin.nav.audit' | t }}
         </a>
       }
       @if (settings()) {
-        <a routerLink="/settings" [class.on]="active() === 'settings'" [attr.aria-current]="active() === 'settings' ? 'page' : null">
-          <idp-icon name="cog" /> {{ 'nav.settings' | t }}
+        <a routerLink="/settings" [class.is-current]="active() === 'settings'" [attr.aria-current]="active() === 'settings' ? 'page' : null">
+          <idp-icon name="cog" /> {{ 'admin.nav.settings' | t }}
         </a>
       }
     </nav>
@@ -99,13 +99,13 @@ export function sectionOf(url: string, viewing: Kind | null): Section | null {
     }
     a idp-icon { width: 1.125rem; height: 1.125rem; color: var(--k, var(--color-text-muted)); }
     a:hover { background: var(--color-surface-hover); color: var(--color-text); }
-    a.on { background: var(--color-primary-subtle); color: var(--color-primary-text); }
-    a.on idp-icon { color: var(--k, var(--color-primary)); }
+    a.is-current { background: var(--color-primary-subtle); color: var(--color-primary-text); }
+    a.is-current idp-icon { color: var(--k, var(--color-primary)); }
     .count {
       margin-left: auto; min-width: 1.5rem; padding: 0 0.4rem; border-radius: var(--radius-pill); text-align: center;
       font-size: var(--font-size-xs); font-weight: 600; line-height: 1.5; color: var(--color-primary-text); background: var(--color-primary-subtle);
     }
-    a.on .count { background: var(--color-surface-raised); }
+    a.is-current .count { background: var(--color-surface-raised); }
   `,
 })
 export class Sidebar {

@@ -15,13 +15,13 @@ export interface Mark {
 
 /** The chip's marks for obj: deleted, disabled, expired, expiring (design Decision 3). */
 export function marksOf(o: Ref): Mark[] {
-  if (o.deleted) return [{ text: t('chip.deleted'), tone: 'muted' }];
+  if (o.deleted) return [{ text: t('admin.chip.deleted'), tone: 'muted' }];
   if (o.kind !== 'user' && o.kind !== undefined) return [];
-  if (o.enabled === false) return [{ text: t('chip.disabled'), tone: 'bad' }];
+  if (o.enabled === false) return [{ text: t('admin.chip.disabled'), tone: 'bad' }];
   // Pending, not dead: warn does not dim the row (self-signup design Decision 15).
-  if (o.approved_at === null) return [{ text: t('chip.awaiting'), tone: 'warn' }];
-  if (o.expires_at && o.active === false) return [{ text: t('chip.expired', { date: day(o.expires_at) }), tone: 'bad' }];
-  if (o.expires_at) return [{ text: t('chip.expires', { date: day(o.expires_at) }), tone: 'warn' }];
+  if (o.approved_at === null) return [{ text: t('admin.chip.awaiting'), tone: 'warn' }];
+  if (o.expires_at && o.active === false) return [{ text: t('admin.chip.expired', { date: day(o.expires_at) }), tone: 'bad' }];
+  if (o.expires_at) return [{ text: t('admin.chip.expires', { date: day(o.expires_at) }), tone: 'warn' }];
   return [];
 }
 
@@ -30,7 +30,7 @@ export function marksOf(o: Ref): Mark[] {
  * Decision 3). The avatar, a client's logo or the generic application icon, or the kind's icon; the
  * name (a link only when the caller can read it) with a user's email and the state marks; the
  * folders above it, from the root folder (none for an unreadable reference); in lists the display
- * name or description. Styles: `styles.scss` (.chip).
+ * name or description. Styles: `styles.css` (.kit-chip).
  */
 @Component({
   selector: 'idp-chip',
@@ -38,11 +38,11 @@ export function marksOf(o: Ref): Mark[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class]': '"chip chip-" + size() + " k-" + kind()',
-    '[class.off]': 'dim()',
+    '[class.is-inactive]': 'dim()',
   },
   template: `
     <span class="visually-hidden">{{ kindWord() | t }}: </span>
-    <span class="chip-ico" aria-hidden="true">
+    <span class="kit-chip-ico" aria-hidden="true">
       @if (kind() === 'user' && size() !== 'inline') {
         <idp-avatar [name]="obj().display_name || name()" [src]="obj().avatar_url ?? null" />
       } @else if (kind() === 'client') {
@@ -51,25 +51,25 @@ export function marksOf(o: Ref): Mark[] {
         <idp-icon [name]="icon()" />
       }
     </span>
-    <span class="chip-body">
-      <span class="chip-l1">
+    <span class="kit-chip-body">
+      <span class="kit-chip-l1">
         @if (linked()) {
-          <a class="chip-name" [routerLink]="['/objects', obj().id, 'attributes']">{{ name() }}</a>
+          <a class="kit-chip-name" [routerLink]="['/objects', obj().id, 'attributes']">{{ name() }}</a>
         } @else {
-          <span class="chip-name" [attr.title]="unreadable() ? ('chip.unreadable' | t) : null">{{ name() }}</span>
+          <span class="kit-chip-name" [attr.title]="unreadable() ? ('admin.chip.unreadable' | t) : null">{{ name() }}</span>
         }
-        @if (size() === 'compact' && obj().email) { <span class="chip-email">{{ obj().email }}</span> }
+        @if (size() === 'compact' && obj().email) { <span class="kit-chip-email">{{ obj().email }}</span> }
         @for (m of shownMarks(); track m.text) {
-          <span class="pill" [class]="'pill ' + m.tone">
+          <span class="kit-pill" [class]="'pill ' + m.tone">
             @if (m.tone === 'warn') { <idp-icon name="clock" /> }
             {{ m.text }}
           </span>
         }
-        @if (nameless()) { <span class="pill muted">{{ 'chip.not_readable' | t }}</span> }
+        @if (nameless()) { <span class="kit-pill muted">{{ 'admin.chip.not_readable' | t }}</span> }
         <ng-content />
       </span>
       @if (pathShown(); as path) {
-        <span class="chip-path">
+        <span class="kit-chip-path">
           @for (f of path; track f.id; let last = $last) {
             @if (link()) {
               <a [routerLink]="['/objects', f.id, 'attributes']">{{ folderName(f) }}</a>
@@ -81,7 +81,7 @@ export function marksOf(o: Ref): Mark[] {
         </span>
       }
       @if (size() === 'list' && kind() !== 'folder') {
-        @if (line3()) { <span class="chip-l3">{{ line3() }}</span> } @else { <span class="chip-l3 none">{{ none() | t }}</span> }
+        @if (line3()) { <span class="kit-chip-l3">{{ line3() }}</span> } @else { <span class="kit-chip-l3 none">{{ none() | t }}</span> }
       }
     </span>
   `,
@@ -101,7 +101,7 @@ export class Chip {
   protected readonly kind = computed<Kind>(() => this.obj().kind ?? this.kindHint());
   protected readonly icon = computed(() => KIND_ICON[this.kind()]);
   /** The kind for a screen reader, in lower case as in a sentence. */
-  protected readonly kindWord = computed<Key>(() => `chip.kind_${this.kind()}` as const);
+  protected readonly kindWord = computed<Key>(() => `admin.chip.kind_${this.kind()}` as const);
   /** In lists a user is named by the display name; the username goes to the line below. */
   protected readonly name = computed(() => {
     const o = this.obj();
@@ -124,7 +124,7 @@ export class Chip {
     if (this.kind() === 'user') return [o.display_name ? o.name : '', o.email].filter(Boolean).join(' · ');
     return this.kind() === 'group' ? o.description : o.display_name;
   });
-  protected readonly none = computed<Key>(() => (this.kind() === 'group' ? 'chip.no_description' : 'chip.no_display_name'));
+  protected readonly none = computed<Key>(() => (this.kind() === 'group' ? 'admin.chip.no_description' : 'admin.chip.no_display_name'));
 
   protected folderName(f: PathRef): string {
     return displayName({ name: f.name, kind: 'folder' });

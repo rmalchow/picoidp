@@ -40,7 +40,7 @@ func (m me) actor() directory.Actor {
 func (h *handler) mountAPI(mux *http.ServeMux) {
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		apiError(w, http.StatusForbidden, "forbidden", "cross-origin request refused", "")
+		apiError(w, http.StatusForbidden, "forbidden", "cross_origin", "")
 	}))
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, me){
 		"GET /api/me":                  h.getMe,
@@ -92,7 +92,7 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 			return
 		}
 		if st.cur == nil {
-			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in first", "")
+			apiError(w, http.StatusUnauthorized, "unauthenticated", "", "")
 			return
 		}
 		pol, err := h.dir.Policy(r.Context())
@@ -101,7 +101,7 @@ func (h *handler) api(fn func(http.ResponseWriter, *http.Request, me)) http.Hand
 			return
 		}
 		if !pol.Floor().Meets(st.cur.Session.Factors) {
-			apiError(w, http.StatusUnauthorized, "unauthenticated", "sign in again", "")
+			apiError(w, http.StatusUnauthorized, "unauthenticated", "", "")
 			return
 		}
 		// A credential change made here keeps this browser's remembered sign-in (remember-me
@@ -118,14 +118,25 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// apiErr is an API error: a code (the status's kind), a reason (a machine token that refines the code, named in
+// the catalogue as api.<reason> or field.<reason>; "" when the code alone names the text), and the field.
 type apiErr struct {
-	Error   string `json:"error"`
-	Message string `json:"message"`
-	Field   string `json:"field,omitempty"`
+	Error  string `json:"error"`
+	Reason string `json:"reason,omitempty"`
+	Field  string `json:"field,omitempty"`
 }
 
-func apiError(w http.ResponseWriter, status int, code, msg, field string) {
-	writeJSON(w, status, apiErr{Error: code, Message: msg, Field: field})
+func apiError(w http.ResponseWriter, status int, code, reason, field string) {
+	writeJSON(w, status, apiErr{Error: code, Reason: reason, Field: field})
+}
+
+// conflictReason names the taken field of a conflict ("username_taken"), the catalogue's entry for it; a conflict
+// with no field is the generic one.
+func conflictReason(c *directory.ConflictError) string {
+	if c.Field == "" {
+		return ""
+	}
+	return c.Field + "_taken"
 }
 
 // apiFail answers err with the error table of design.md Decision 4.
@@ -137,37 +148,37 @@ func (h *handler) apiFail(w http.ResponseWriter, r *http.Request, err error) {
 	)
 	switch {
 	case errors.As(err, &inv):
-		apiError(w, http.StatusUnprocessableEntity, "invalid", inv.Reason, inv.Field)
+		apiError(w, http.StatusUnprocessableEntity, "invalid", inv.Code, inv.Field)
 	case errors.As(err, &conf):
-		apiError(w, http.StatusConflict, "conflict", conf.Error(), conf.Field)
+		apiError(w, http.StatusConflict, "conflict", conflictReason(conf), conf.Field)
 	case errors.As(err, &th):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(th.RetryAfter.Seconds()))))
-		apiError(w, http.StatusTooManyRequests, "throttled", "too many attempts, try again later", "")
+		apiError(w, http.StatusTooManyRequests, "throttled", "", "")
 	case errors.Is(err, auth.ErrProofRequired):
-		apiError(w, http.StatusForbidden, "proof_required", "confirm it's you first: your passkey or authenticator code", "")
+		apiError(w, http.StatusForbidden, "proof_required", "", "")
 	case errors.Is(err, auth.ErrNoSecondFactor):
-		apiError(w, http.StatusConflict, "no_second_factor", err.Error(), "")
+		apiError(w, http.StatusConflict, "no_second_factor", "", "")
 	case errors.Is(err, auth.ErrWrongCode):
-		apiError(w, http.StatusBadRequest, "wrong_code", "that code or passkey was not accepted", "")
+		apiError(w, http.StatusBadRequest, "wrong_code", "", "")
 	case errors.Is(err, auth.ErrPasskeyFailed):
-		apiError(w, http.StatusBadRequest, "passkey_failed", err.Error(), "")
+		apiError(w, http.StatusBadRequest, "passkey_failed", "", "")
 	case errors.Is(err, auth.ErrInvalidState):
-		apiError(w, http.StatusConflict, "expired", err.Error(), "")
+		apiError(w, http.StatusConflict, "expired", "", "")
 	case errors.Is(err, auth.ErrTooManyPasskeys):
-		apiError(w, http.StatusConflict, "too_many_passkeys", err.Error(), "")
+		apiError(w, http.StatusConflict, "too_many_passkeys", "", "")
 	case errors.Is(err, auth.ErrTOTPExists):
-		apiError(w, http.StatusConflict, "totp_exists", err.Error(), "")
+		apiError(w, http.StatusConflict, "totp_exists", "", "")
 	case errors.Is(err, auth.ErrMethodOff):
-		apiError(w, http.StatusConflict, "method_off", err.Error(), "")
+		apiError(w, http.StatusConflict, "method_off", "", "")
 	case errors.Is(err, auth.ErrHasSecondFactor):
-		apiError(w, http.StatusConflict, "has_second_factor", err.Error(), "")
+		apiError(w, http.StatusConflict, "has_second_factor", "", "")
 	case errors.Is(err, auth.ErrNotFound):
-		apiError(w, http.StatusNotFound, "not_found", "no such passkey", "")
+		apiError(w, http.StatusNotFound, "not_found", "", "")
 	case r.Context().Err() != nil && errors.Is(err, context.Canceled):
 		// the client is gone
 	default:
 		h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "method", r.Method, "error", err)
-		apiError(w, http.StatusInternalServerError, "internal", "something went wrong", "")
+		apiError(w, http.StatusInternalServerError, "internal", "", "")
 	}
 }
 
@@ -179,7 +190,7 @@ func hasType(w http.ResponseWriter, r *http.Request, types ...string) bool {
 			return true
 		}
 	}
-	apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "the body must be "+types[0], "")
+	apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "", "")
 	return false
 }
 
@@ -194,14 +205,14 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 		var te *json.UnmarshalTypeError
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			apiError(w, http.StatusRequestEntityTooLarge, "too_large", "the body must be at most 64 KiB", "")
+			apiError(w, http.StatusRequestEntityTooLarge, "too_large", "", "")
 			return false
 		}
 		if errors.As(err, &te) && te.Field != "" {
 			badParam(w, te.Field)
 			return false
 		}
-		apiError(w, http.StatusBadRequest, "bad_request", "malformed JSON body", "")
+		apiError(w, http.StatusBadRequest, "bad_request", "", "")
 		return false
 	}
 	return true
@@ -333,7 +344,7 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 	}
 	// The email is changed only through the admin API, whatever the caller holds on herself.
 	if p.Email != nil {
-		apiError(w, http.StatusForbidden, "forbidden", "only an administrator can change your email", "email")
+		apiError(w, http.StatusForbidden, "forbidden", "email_admin_only", "email")
 		return
 	}
 	ok, err := h.access.CanUpdateUser(r.Context(), m.actor(), u.ID, p)
@@ -342,7 +353,7 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		return
 	}
 	if !ok {
-		apiError(w, http.StatusForbidden, "forbidden", "you may change only your names", "")
+		apiError(w, http.StatusForbidden, "forbidden", "names_only", "")
 		return
 	}
 	u, err = h.dir.UpdateUser(r.Context(), m.actor(), u.ID, p)
@@ -358,7 +369,7 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 // other value and the store's error otherwise; false when it answered.
 func (h *handler) setLocale(w http.ResponseWriter, r *http.Request, id uuid.UUID, locale string) bool {
 	if !i18n.IsOffered(locale) {
-		apiError(w, http.StatusUnprocessableEntity, "invalid", "not an offered language", "locale")
+		apiError(w, http.StatusUnprocessableEntity, "invalid", "not_offered_language", "locale")
 		return false
 	}
 	if err := h.dir.SetLocale(r.Context(), id, locale); err != nil {
@@ -379,7 +390,7 @@ func (h *handler) putAvatar(w http.ResponseWriter, r *http.Request, m me) {
 		return
 	}
 	if len(data) > directory.MaxAvatarBytes {
-		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "the image must be at most 256 KiB", "avatar")
+		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "image_256k", "avatar")
 		return
 	}
 	a, err := directory.NormalizeAvatar(data)
@@ -575,7 +586,7 @@ func (h *handler) revokeConsent(w http.ResponseWriter, r *http.Request, m me) {
 	}
 	switch {
 	case errors.Is(err, directory.ErrNotFound):
-		apiError(w, http.StatusNotFound, "not_found", "no such allowed app", "")
+		apiError(w, http.StatusNotFound, "not_found", "", "")
 	case err != nil:
 		h.apiFail(w, r, err)
 	default:

@@ -1,0 +1,185 @@
+/*
+ * Design tokens: the one token file of the idp's apps (ci-ux guideline 2.1.2, 3). Plain CSS, no build.
+ * Canonical names and values: picoidp's (decisions D1, D2). Every semantic token is written once with
+ * light-dark(<light>, <dark>); the theme is chosen by color-scheme, set from data-theme on <html>
+ * (2.4.1). Components read semantic tokens only; the palette (--white, --gray-*, --blue-*, ...) is
+ * read only here (3.1.2). Literal values are allowed in this file and nowhere else (2.5).
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Palette (3.3). Read only by this file. */
+  --white: #ffffff;
+  --gray-25: #fbfcfd;
+  --gray-50: #f6f7f9;
+  --gray-100: #eceef2;
+  --gray-200: #dde1e7;
+  --gray-450: #868f9c;
+  --gray-600: #525b68;
+  --gray-900: #161a20;
+  --blue-50: #eaf2fb;
+  --blue-100: #d3e4f7;
+  --blue-600: #0b5cad;
+  --blue-700: #094a8c;
+  --green-50: #ecf7ef;
+  --green-600: #1e7d3a;
+  --red-50: #fdeeee;
+  --red-600: #c22f2f;
+  --red-700: #9e2424;
+
+  /* Surfaces and text (3.2) */
+  --color-bg: light-dark(var(--gray-50), #0e1116);
+  --color-surface: light-dark(var(--white), #161a20);
+  --color-surface-sunken: light-dark(var(--gray-25), #1b2027);
+  --color-surface-hover: light-dark(var(--gray-100), #232932);
+  --color-surface-raised: light-dark(var(--white), #1b2028);
+  --color-border: light-dark(var(--gray-200), #2c333d);
+  --color-border-strong: light-dark(var(--gray-450), #626c79);
+  --color-text: light-dark(var(--gray-900), #e6e9ee);
+  --color-text-muted: light-dark(var(--gray-600), #9aa3b0);
+  --color-text-inverse: light-dark(var(--white), #0e1116);
+  --color-topbar-bg: light-dark(var(--white), #161a20);
+  --card-border: light-dark(transparent, var(--color-border));
+  --color-scrim: rgb(14 17 22 / 0.45);
+  /* The text of the menus a top bar opens, whatever the bar's own text is (topbar-style). */
+  --page-text: var(--color-text);
+  --page-text-muted: var(--color-text-muted);
+
+  /* Disabled (inert controls only; operable ones use --color-text-muted, 6.1.2) */
+  --color-disabled-text: color-mix(in srgb, var(--color-text-muted) 65%, var(--color-surface));
+  --color-disabled-border: color-mix(in srgb, var(--color-border) 55%, var(--color-surface));
+  --color-disabled-bg: color-mix(in srgb, var(--color-surface-sunken) 70%, transparent);
+
+  /* Accent family (3.4). The app's accent arrives as --accent, --accent-text, ... on :root; the blue
+     fallbacks are picoidp's own accent. --color-primary is the text shade: drawn on surfaces. */
+  --color-primary: light-dark(var(--accent-text, var(--blue-600)), var(--accent-text-dark, #7ab4ff));
+  --color-primary-hover: light-dark(
+    color-mix(in srgb, var(--accent-text, var(--blue-600)), black 20%),
+    color-mix(in srgb, var(--accent-text-dark, #7ab4ff), white 30%));
+  --color-primary-text: var(--color-primary);
+  /* D6: links and focus share one colour; --color-link is an alias of --color-primary. */
+  --color-link: var(--color-primary);
+  --color-primary-fill: light-dark(var(--accent, var(--blue-600)), var(--color-primary));
+  --color-primary-fill-hover: light-dark(var(--accent-hover, var(--blue-700)), var(--color-primary-hover));
+  --color-on-primary: light-dark(var(--accent-on, var(--white)), var(--color-text-inverse));
+  --color-primary-subtle: light-dark(
+    color-mix(in srgb, var(--accent, var(--blue-600)) 10%, white),
+    color-mix(in srgb, var(--accent, var(--blue-600)) 22%, #161a20));
+  --color-primary-selected: light-dark(var(--blue-100), #1d3556);
+
+  /* Danger */
+  --color-danger: light-dark(var(--red-600), #f07070);
+  --color-danger-hover: light-dark(var(--red-700), #f59a9a);
+  --color-danger-subtle: light-dark(var(--red-50), #3a1c1c);
+
+  /* Tones: a text colour and its tint (3.2). Light text on its tint keeps 4.5:1 (6.3). */
+  --tone-ok: light-dark(var(--green-600), #5cc47a);
+  --tone-ok-bg: light-dark(var(--green-50), #15301f);
+  --tone-bad: light-dark(var(--red-600), #f07070);
+  --tone-bad-bg: light-dark(var(--red-50), #3a1c1c);
+  --tone-info: light-dark(var(--blue-600), #7ab4ff);
+  --tone-info-bg: light-dark(var(--blue-50), #16243a);
+  --tone-warn: light-dark(#8a5a00, #f0b45a);
+  --tone-warn-bg: light-dark(#fdf3e1, #33260f);
+  --tone-neutral: light-dark(var(--gray-600), #9aa3b0);
+  --tone-neutral-bg: light-dark(var(--gray-100), #232932);
+
+  /* Kind colours: icons only; as text they fail (F18) */
+  --kind-folder: light-dark(#b26a00, #f0b45a);
+  --kind-folder-bg: light-dark(#fdf3e1, #3d2e12);
+  --kind-user: light-dark(var(--blue-600), #7ab4ff);
+  --kind-user-bg: light-dark(var(--blue-50), #1d3556);
+  --kind-group: light-dark(#6b3fb5, #b79cf0);
+  --kind-group-bg: light-dark(#f1ebfb, #33255a);
+  --kind-client: light-dark(#0f7c74, #5cc8bc);
+  --kind-client-bg: light-dark(#e3f5f2, #173d39);
+
+  /* Bars: fixed in both themes (the top bar's dark and accent palettes) */
+  --bar-dark-surface: #161a20;
+  --bar-dark-text: #e6e9ee;
+  --bar-dark-text-muted: #aab2bf;
+  --bar-dark-input-bg: #262c36;
+  --bar-dark-input-border: #3a414d;
+  --bar-accent-ink: #161a20;
+
+  /* Shadows (3.2). Each colour is light-dark() on its own: a shadow list cannot sit inside light-dark()
+     because its commas would split the arguments. A dark value of transparent removes the shadow. */
+  --shadow-1: 0 1px 2px light-dark(rgb(22 26 32 / 0.08), rgb(0 0 0 / 0.4));
+  --shadow-section: 0 1px 2px light-dark(rgb(22 26 32 / 0.04), rgb(0 0 0 / 0.3)),
+    0 1px 3px light-dark(rgb(22 26 32 / 0.06), rgb(0 0 0 / 0.3));
+  --shadow-card: 0 1px 2px light-dark(rgb(22 26 32 / 0.04), rgb(0 0 0 / 0.3)),
+    0 4px 12px light-dark(rgb(22 26 32 / 0.04), rgb(0 0 0 / 0.3));
+  --shadow-pop: 0 4px 8px light-dark(rgb(22 26 32 / 0.06), rgb(0 0 0 / 0.5)),
+    0 12px 32px light-dark(rgb(22 26 32 / 0.12), rgb(0 0 0 / 0.5));
+  --shadow-topbar: 0 1px 2px light-dark(rgb(22 26 32 / 0.05), transparent),
+    0 2px 10px light-dark(rgb(22 26 32 / 0.06), transparent);
+
+  /* Focus and logo */
+  --focus-ring: 2px solid var(--color-primary);
+  --logo-plate: #f6f7f9;
+  --logo-plate-padding: 0.25rem 0.5rem;
+
+  /* Type (3.2). The font files are /static/fonts/fonts.css (generated, theme-fonts). */
+  --font-sans: 'Roboto Condensed', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-size-xs: 0.8125rem;
+  --font-size-s: 0.875rem;
+  --font-size-m: 0.9375rem;
+  --font-size-l: 1.0625rem;
+  --font-size-xl: 1.3125rem;
+  --font-size-2xl: 1.625rem;
+
+  /* Space, radius, layout, motion (3.2) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --radius-s: 3px;
+  --radius-m: 6px;
+  --radius-l: 10px;
+  --radius-xl: 14px;
+  --radius-pill: 999px;
+  --control-height: 2rem;
+  --topbar-height: 3.25rem;
+  --topbar-logo-max-height: 2rem;
+  --topbar-logo-max-width: 10rem;
+  --sidebar-width: 15rem;
+  --aside-width: 17rem;
+  --page-max: 72rem;
+  --content-max-width: 52rem;
+  --card-narrow: 28rem;
+  --form-width: 48rem;
+  --measure: 72ch;
+  --section-padding: var(--space-4);
+  --section-gap: var(--space-5);
+  --row-py: 0.875rem;
+  --row-line: 1.375rem;
+  --row-line-2: 1.25rem;
+  --row-h1: 3.125rem;
+  --row-h2: 4.375rem;
+  --dialog-width-sm: 28rem;
+  --dialog-width-md: 40rem;
+  --dialog-width-lg: 56rem;
+  --transition-fast: 120ms ease-out;
+  --loading-delay: 200ms;
+
+  /* Stacking (C21): every z-index comes from here */
+  --z-scrim: 24;
+  --z-drawer: 25;
+  --z-bar: 30;
+  --z-menu: 40;
+  --z-toast: 60;
+  --z-skip: 70;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

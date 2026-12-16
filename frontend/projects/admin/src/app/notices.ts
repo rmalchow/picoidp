@@ -1,24 +1,20 @@
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { apiError } from '@idp/kit';
 import { filter } from 'rxjs';
 
-/** How long a notice stays, in ms. */
-export const NOTICE_MS = 5000;
-
 /**
- * The one success notice, shown as a toast (design Decision 15): gone after 5 s, on every navigation
- * (tab switches included) and when the next action starts. `carry` hands a notice over to the view a
- * navigation opens. Errors are not notices: they stay next to the form that failed.
+ * The one success notice, shown in a region with role="status" (D13, ci-ux 6.1.10). It stays until the
+ * person dismisses it, navigates (tab switches included) or starts the next action: never on a timer, so
+ * a message is not gone before it is read. `carry` hands a notice over to the view a navigation opens.
+ * Errors are not notices: they stay next to the form that failed.
  */
 @Injectable({ providedIn: 'root' })
 export class Notices {
   readonly message = signal<string | null>(null);
   private carried = false;
-  private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
       .subscribe(() => {
@@ -41,18 +37,12 @@ export class Notices {
 
   /** Called by every action before its request. */
   clear(): void {
-    clearTimeout(this.timer);
     this.carried = false;
     this.message.set(null);
   }
 
   private show(message: string): void {
-    clearTimeout(this.timer);
     this.message.set(message);
-    this.timer = setTimeout(() => {
-      this.carried = false;
-      this.message.set(null);
-    }, NOTICE_MS);
   }
 }
 

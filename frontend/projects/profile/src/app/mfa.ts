@@ -82,35 +82,35 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
   imports: [NgTemplateOutlet, Digits, Icon, T, When],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="kit-section">
-      <div class="kit-section-head"><h2>{{ 'mfa.heading' | t }}</h2></div>
-      @if (loadError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+    <section class="kit-card">
+      <div class="kit-card-head"><h2>{{ 'profile.mfa.heading' | t }}</h2></div>
+      @if (loadError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
 
       @if (mfa(); as m) {
         <div class="bands">
           <div class="band">
             <div class="band-head">
-              <div><strong>{{ 'mfa.password' | t }}</strong><span class="muted small">&nbsp;· {{ (m.password ? 'mfa.set' : 'mfa.not_set') | t }}</span></div>
-              <a class="ib" [href]="pwLink" [attr.aria-label]="(m.password ? 'mfa.change_password' : 'mfa.choose_password') | t" [title]="(m.password ? 'mfa.change_password' : 'mfa.choose_password') | t"><idp-icon name="edit" /></a>
+              <div><strong>{{ 'profile.mfa.password' | t }}</strong><span class="muted small">&nbsp;· {{ (m.password ? 'profile.mfa.set' : 'profile.mfa.not_set') | t }}</span></div>
+              <a class="ib" [href]="pwLink" [attr.aria-label]="(m.password ? 'profile.mfa.change_password' : 'profile.mfa.choose_password') | t" [title]="(m.password ? 'profile.mfa.change_password' : 'profile.mfa.choose_password') | t"><idp-icon name="edit" /></a>
             </div>
           </div>
 
           @if (m.totp || offers('totp')) {
             <div class="band">
               <div class="band-head">
-                <strong>{{ 'mfa.totp' | t }}</strong>
-                <button type="button" class="ib" [attr.aria-label]="'mfa.add_totp' | t" [title]="'mfa.add_totp' | t" [class.hold]="!!m.totp || rowOpen() === 'add-totp'" (click)="start({ kind: 'add', what: 'totp' })" [disabled]="busy()"><idp-icon name="plus" /></button>
+                <strong>{{ 'profile.mfa.totp' | t }}</strong>
+                <button type="button" class="ib" [attr.aria-label]="'profile.mfa.add_totp' | t" [title]="'profile.mfa.add_totp' | t" [class.hold]="!!m.totp || rowOpen() === 'add-totp'" (click)="start({ kind: 'add', what: 'totp' })" [disabled]="busy()"><idp-icon name="plus" /></button>
               </div>
               @if (rowOpen() === 'add-totp') { <ng-container [ngTemplateOutlet]="form" /> }
               @if (done()?.row === 'add-totp') { <ng-container [ngTemplateOutlet]="doneBox" /> }
               @if (m.totp; as tp) {
                 <div class="item">
-                  <div>{{ 'mfa.totp_short' | t }}<span class="muted small">&nbsp;· {{ 'mfa.second_factor' | t }} · {{ (tp.last_used_at ? 'mfa.used' : 'mfa.added') | t: { date: ((tp.last_used_at ?? tp.created_at) | when) } }}</span></div>
-                  <button type="button" class="ib del" [attr.aria-label]="'mfa.remove_totp' | t" [title]="'common.remove' | t" [class.hold]="rowOpen() === 'totp'" (click)="start({ kind: 'remove', what: 'totp' })" [disabled]="busy()"><idp-icon name="delete" /></button>
+                  <div>{{ 'profile.mfa.totp_short' | t }}<span class="muted small">&nbsp;· {{ 'profile.mfa.second_factor' | t }} · {{ (tp.last_used_at ? 'profile.mfa.used' : 'profile.mfa.added') | t: { date: ((tp.last_used_at ?? tp.created_at) | when) } }}</span></div>
+                  <button type="button" class="ib del" [attr.aria-label]="'profile.mfa.remove_totp' | t" [title]="'profile.common.remove' | t" [class.hold]="rowOpen() === 'totp'" (click)="start({ kind: 'remove', what: 'totp' })" [disabled]="busy()"><idp-icon name="delete" /></button>
                 </div>
                 @if (rowOpen() === 'totp') { <ng-container [ngTemplateOutlet]="form" /> }
               } @else if (rowOpen() !== 'add-totp') {
-                <p class="item muted small">{{ 'mfa.not_set_up' | t }}</p>
+                <p class="item muted small">{{ 'profile.mfa.not_set_up' | t }}</p>
               }
             </div>
           }
@@ -118,9 +118,9 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
           @if (m.passkeys.length || offers('passkey')) {
             <div class="band">
               <div class="band-head">
-                <strong>{{ 'mfa.passkeys' | t }}</strong>
+                <strong>{{ 'profile.mfa.passkeys' | t }}</strong>
                 @if (offers('passkey')) {
-                  <button type="button" class="ib" [attr.aria-label]="'mfa.add_passkey' | t" [title]="'mfa.add_passkey' | t" [class.hold]="rowOpen() === 'add-passkey'" (click)="start({ kind: 'add', what: 'passkey' })" [disabled]="busy() || !webauthn"><idp-icon name="plus" /></button>
+                  <button type="button" class="ib" [attr.aria-label]="'profile.mfa.add_passkey' | t" [title]="'profile.mfa.add_passkey' | t" [class.hold]="rowOpen() === 'add-passkey'" (click)="start({ kind: 'add', what: 'passkey' })" [disabled]="busy() || !webauthn"><idp-icon name="plus" /></button>
                 }
               </div>
               @if (rowOpen() === 'add-passkey') { <ng-container [ngTemplateOutlet]="form" /> }
@@ -129,14 +129,14 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                 <div class="item">
                   <div>
                     {{ p.name }}
-                    <span class="muted small">· {{ (p.two_factors ? 'mfa.two_factors' : 'mfa.second_factor') | t }} · {{ (p.last_used_at ? 'mfa.used' : 'mfa.added') | t: { date: ((p.last_used_at ?? p.created_at) | when) } }}</span>
-                    @if (!p.two_factors && m.passkey_first_factor) { <div class="muted small">{{ 'mfa.pin_hint' | t }}</div> }
+                    <span class="muted small">· {{ (p.two_factors ? 'profile.mfa.two_factors' : 'profile.mfa.second_factor') | t }} · {{ (p.last_used_at ? 'profile.mfa.used' : 'profile.mfa.added') | t: { date: ((p.last_used_at ?? p.created_at) | when) } }}</span>
+                    @if (!p.two_factors && m.passkey_first_factor) { <div class="muted small">{{ 'profile.mfa.pin_hint' | t }}</div> }
                   </div>
-                  <button type="button" class="ib del" [attr.aria-label]="'mfa.remove_named' | t: { name: p.name }" [title]="'common.remove' | t" [class.hold]="rowOpen() === p.id" (click)="start({ kind: 'remove', what: p.id })" [disabled]="busy()"><idp-icon name="delete" /></button>
+                  <button type="button" class="ib del" [attr.aria-label]="'profile.mfa.remove_named' | t: { name: p.name }" [title]="'profile.common.remove' | t" [class.hold]="rowOpen() === p.id" (click)="start({ kind: 'remove', what: p.id })" [disabled]="busy()"><idp-icon name="delete" /></button>
                 </div>
                 @if (rowOpen() === p.id) { <ng-container [ngTemplateOutlet]="form" /> }
               } @empty {
-                @if (rowOpen() !== 'add-passkey') { <p class="item muted small">{{ 'common.none' | t }}</p> }
+                @if (rowOpen() !== 'add-passkey') { <p class="item muted small">{{ 'profile.common.none' | t }}</p> }
               }
             </div>
           }
@@ -144,21 +144,21 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
           @if (hasFactor()) {
             <div class="band">
               <div class="band-head">
-                <div><strong>{{ 'mfa.codes' | t }}</strong><span class="muted small">&nbsp;· {{ 'mfa.codes_left' | t: { n: m.recovery_codes } }}</span></div>
-                <button type="button" class="ib" [attr.aria-label]="'mfa.new_codes' | t" [title]="'mfa.new_codes' | t" [class.hold]="rowOpen() === 'codes'" (click)="start({ kind: 'codes' })" [disabled]="busy()"><idp-icon name="recycle" /></button>
+                <div><strong>{{ 'profile.mfa.codes' | t }}</strong><span class="muted small">&nbsp;· {{ 'profile.mfa.codes_left' | t: { n: m.recovery_codes } }}</span></div>
+                <button type="button" class="ib" [attr.aria-label]="'profile.mfa.new_codes' | t" [title]="'profile.mfa.new_codes' | t" [class.hold]="rowOpen() === 'codes'" (click)="start({ kind: 'codes' })" [disabled]="busy()"><idp-icon name="recycle" /></button>
               </div>
               @if (rowOpen() === 'codes') { <ng-container [ngTemplateOutlet]="form" /> }
               @if (codes(); as c) {
                 <div class="codes" role="status">
-                  <p><strong>{{ 'mfa.codes_lead' | t }}</strong> {{ 'mfa.codes_text' | t }}</p>
+                  <p><strong>{{ 'profile.mfa.codes_lead' | t }}</strong> {{ 'profile.mfa.codes_text' | t }}</p>
                   <ul>@for (code of c; track code) { <li><code>{{ code }}</code></li> }</ul>
                   <div class="code-tools">
-                    <button type="button" class="ib text" (click)="copy(c)"><idp-icon name="copy" /> {{ (copied() ? 'mfa.copied' : 'mfa.copy') | t }}</button>
-                    <button type="button" class="ib text" (click)="download(c)"><idp-icon name="download" /> {{ 'mfa.download' | t }}</button>
+                    <button type="button" class="ib text" (click)="copy(c)"><idp-icon name="copy" /> {{ (copied() ? 'profile.mfa.copied' : 'profile.mfa.copy') | t }}</button>
+                    <button type="button" class="ib text" (click)="download(c)"><idp-icon name="download" /> {{ 'profile.mfa.download' | t }}</button>
                   </div>
                   <div class="line">
-                    <label class="stored grow"><input type="checkbox" [checked]="stored()" (change)="stored.set(checked($event))" /> {{ 'mfa.saved_codes' | t }}</label>
-                    <button type="button" class="primary" [disabled]="!stored()" (click)="codes.set(null)"><idp-icon name="check" /> {{ 'mfa.done' | t }}</button>
+                    <label class="stored grow"><input type="checkbox" [checked]="stored()" (change)="stored.set(checked($event))" /> {{ 'profile.mfa.saved_codes' | t }}</label>
+                    <button type="button" class="kit-btn primary" [disabled]="!stored()" (click)="codes.set(null)"><idp-icon name="check" /> {{ 'profile.mfa.done' | t }}</button>
                   </div>
                 </div>
               }
@@ -169,7 +169,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
     </section>
 
     <ng-template #doneBox>
-      @if (done(); as d) { <p class="kit-msg ok done" role="status"><idp-icon name="check" /> {{ d.text }}</p> }
+      @if (done(); as d) { <p class="kit-notice ok done" role="status"><idp-icon name="check" /> {{ d.text }}</p> }
     </ng-template>
 
     <!-- The inline form under a row: "Confirm it's you", then the action: a label, then the
@@ -180,72 +180,72 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
           @if (step() === 'prove') {
             <div class="form-head">
               <span class="mark" aria-hidden="true"><idp-icon [name]="method() === 'totp' ? 'smartphone' : method() === 'mail' ? 'mail' : 'passkey'" /></span>
-              <p class="form-title">{{ 'mfa.confirm' | t }}</p>
+              <p class="form-title">{{ 'profile.mfa.confirm' | t }}</p>
             </div>
-            @if (method() === 'mail' && a.kind === 'add') { <p class="small muted">{{ 'mfa.first_by_mail' | t }}</p> }
+            @if (method() === 'mail' && a.kind === 'add') { <p class="small muted">{{ 'profile.mfa.first_by_mail' | t }}</p> }
             @switch (method()) {
               @case ('passkey') {
-                <div class="line"><span class="grow">{{ 'mfa.with_passkey' | t }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+                <div class="line"><span class="grow">{{ 'profile.mfa.with_passkey' | t }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
               }
               @default {
-                <label for="proof-code">{{ (method() === 'mail' ? 'mfa.code_mail' : 'mfa.code_totp') | t }}</label>
+                <label for="proof-code">{{ (method() === 'mail' ? 'profile.mfa.code_mail' : 'profile.mfa.code_totp') | t }}</label>
                 <div class="line">
                   @if (method() === 'mail') {
                     <!-- xxxx-xxxx, a letter first, as on the sign-in page (mail-code-format design.md). -->
                     <div class="code-pair">
                       <input #ca id="proof-code" class="code" name="code" placeholder="ab2c" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="9" required [value]="codeA" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, true)" />
                       <span class="dash" aria-hidden="true">-</span>
-                      <input #cb class="code" name="code2" [attr.aria-label]="'mfa.code_last' | t" placeholder="d3ef" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4" [value]="codeB" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, false)" (keydown)="mailBack($event, ca, cb)" />
+                      <input #cb class="code" name="code2" [attr.aria-label]="'profile.mfa.code_last' | t" placeholder="d3ef" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4" [value]="codeB" (input)="mailInput(ca, cb)" (paste)="mailPaste($event, ca, cb, false)" (keydown)="mailBack($event, ca, cb)" />
                     </div>
                   } @else {
-                    <idp-digits inputId="proof-code" [label]="'mfa.code_totp' | t" [required]="true" [(value)]="code" />
+                    <idp-digits inputId="proof-code" [label]="'profile.mfa.code_totp' | t" [required]="true" [(value)]="code" />
                   }
                   <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
                 </div>
               }
             }
-            @if (formError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+            @if (formError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
             @if (other(); as o) {
-              <p class="small links"><a href="" (click)="switchTo($event, o)">{{ (o === 'passkey' ? 'mfa.use_passkey' : 'mfa.use_totp') | t }}</a></p>
+              <p class="small links"><a href="" (click)="switchTo($event, o)">{{ (o === 'passkey' ? 'profile.mfa.use_passkey' : 'profile.mfa.use_totp') | t }}</a></p>
             } @else if (method() === 'mail') {
-              <p class="small links"><a href="" (click)="sendMail($event)">{{ 'mfa.send_code' | t }}</a></p>
+              <p class="small links"><a href="" (click)="sendMail($event)">{{ 'profile.mfa.send_code' | t }}</a></p>
             }
           } @else {
             @switch (a.kind) {
               @case ('remove') {
                 <div class="line">
                   <span class="grow">
-                    {{ (a.what === 'totp' ? 'mfa.remove_this_totp' : 'mfa.remove_this_passkey') | t }}
-                    @if (lastFactor()) { <span class="muted">{{ 'mfa.codes_go' | t }}</span> }
-                    @if (required(a.what)) { <strong>{{ 'mfa.next_asks' | t }}</strong> }
+                    {{ (a.what === 'totp' ? 'profile.mfa.remove_this_totp' : 'profile.mfa.remove_this_passkey') | t }}
+                    @if (lastFactor()) { <span class="muted">{{ 'profile.mfa.codes_go' | t }}</span> }
+                    @if (required(a.what)) { <strong>{{ 'profile.mfa.next_asks' | t }}</strong> }
                   </span>
                   <ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
                 </div>
               }
               @case ('codes') {
-                <div class="line"><span class="grow">{{ 'mfa.replace_codes' | t }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+                <div class="line"><span class="grow">{{ 'profile.mfa.replace_codes' | t }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
               }
               @case ('add') {
                 @if (a.what === 'totp') {
                   @if (setup(); as t) {
                     <div class="totp">
                       <div class="qr-col">
-                        <img class="qr" [src]="t.qr" [alt]="'mfa.qr_alt' | t" width="164" height="164" />
-                        <code class="key" [title]="'mfa.key_title' | t">{{ grouped(t.secret) }}</code>
+                        <img class="qr" [src]="t.qr" [alt]="'profile.mfa.qr_alt' | t" width="164" height="164" />
+                        <code class="key" [title]="'profile.mfa.key_title' | t">{{ grouped(t.secret) }}</code>
                       </div>
                       <div class="totp-side">
-                        <label for="enrol-code">{{ 'mfa.scan' | t }}</label>
-                        <idp-digits inputId="enrol-code" [label]="'mfa.code_totp' | t" [required]="true" [(value)]="code" />
+                        <label for="enrol-code">{{ 'profile.mfa.scan' | t }}</label>
+                        <idp-digits inputId="enrol-code" [label]="'profile.mfa.code_totp' | t" [required]="true" [(value)]="code" />
                         <span class="grow"></span>
-                        @if (formError(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+                        @if (formError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
                         <div class="line end"><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
                       </div>
                     </div>
                   } @else {
-                    <div class="line"><span class="grow muted">{{ formError() ? '' : ('mfa.preparing' | t) }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
+                    <div class="line"><span class="grow muted">{{ formError() ? '' : ('profile.mfa.preparing' | t) }}</span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" /></div>
                   }
                 } @else {
-                  <label for="enrol-name">{{ 'mfa.passkey_name' | t }}</label>
+                  <label for="enrol-name">{{ 'profile.mfa.passkey_name' | t }}</label>
                   <div class="line">
                     <input id="enrol-name" class="name" name="name" maxlength="64" required [value]="name" (input)="name = value($event)" />
                     <span class="grow"></span><ng-container [ngTemplateOutlet]="buttons" [ngTemplateOutletContext]="{ $implicit: a }" />
@@ -253,22 +253,22 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
                 }
               }
             }
-            @if (formError() && !(a.kind === 'add' && a.what === 'totp' && setup())) { <p class="kit-msg bad" role="alert">{{ formError() }}</p> }
+            @if (formError() && !(a.kind === 'add' && a.what === 'totp' && setup())) { <p class="kit-notice bad" role="alert">{{ formError() }}</p> }
           }
         </form>
       }
     </ng-template>
 
     <ng-template #buttons let-a>
-      <button type="button" (click)="close()">{{ 'common.cancel' | t }}</button>
+      <button type="button" (click)="close()">{{ 'profile.common.cancel' | t }}</button>
       @if (step() === 'prove') {
-        <button type="submit" class="primary" [disabled]="busy() || (method() === 'passkey' && !webauthn)"><idp-icon name="check" /> {{ 'mfa.verify' | t }}</button>
+        <button type="submit" class="kit-btn primary" [disabled]="busy() || (method() === 'passkey' && !webauthn)"><idp-icon name="check" /> {{ 'profile.mfa.verify' | t }}</button>
       } @else if (a.kind === 'remove') {
-        <button type="submit" class="danger" [disabled]="busy()"><idp-icon name="delete" /> {{ 'mfa.delete' | t }}</button>
+        <button type="submit" class="kit-btn danger" [disabled]="busy()"><idp-icon name="delete" /> {{ 'profile.mfa.delete' | t }}</button>
       } @else if (a.kind === 'codes') {
-        <button type="submit" class="primary" [disabled]="busy()"><idp-icon name="recycle" /> {{ 'mfa.new_set' | t }}</button>
+        <button type="submit" class="kit-btn primary" [disabled]="busy()"><idp-icon name="recycle" /> {{ 'profile.mfa.new_set' | t }}</button>
       } @else {
-        <button type="submit" class="primary" [disabled]="busy() || (a.what === 'totp' && !setup())"><idp-icon name="plus" /> {{ 'mfa.enrol' | t }}</button>
+        <button type="submit" class="kit-btn primary" [disabled]="busy() || (a.what === 'totp' && !setup())"><idp-icon name="plus" /> {{ 'profile.mfa.enrol' | t }}</button>
       }
     </ng-template>
 
@@ -276,8 +276,8 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
     <dialog #handover class="handover" tabindex="-1" aria-labelledby="handover-title" (cancel)="abortHandover($event)">
       <idp-icon name="passkey" />
       <p class="handover-title" id="handover-title">{{ handoverTitle() }}</p>
-      <p class="muted">{{ 'mfa.browser_asks' | t }}</p>
-      <button type="button" (click)="abortHandover()">{{ 'common.cancel' | t }}</button>
+      <p class="muted">{{ 'profile.mfa.browser_asks' | t }}</p>
+      <button type="button" (click)="abortHandover()">{{ 'profile.common.cancel' | t }}</button>
     </dialog>
   `,
   styles: `
@@ -304,7 +304,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
     /* A row's own buttons keep their place while its form is open, so that the row does not move. */
     .hold { visibility: hidden; }
     .done { width: 100%; margin: var(--space-2) 0 0; }
-    .tag.off { color: var(--color-text-muted); background: var(--color-surface-hover); }
+    .tag.is-inactive { color: var(--color-text-muted); background: var(--color-surface-hover); }
     .inline { padding: var(--space-2) 0 var(--space-3); }
     .inline p { margin: 0 0 var(--space-2); }
     .inline label { margin-bottom: var(--space-1); }
@@ -321,13 +321,13 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
     .line.end { justify-content: flex-end; }
     .inline input.name { max-width: 18rem; }
     .links { margin: var(--space-2) 0 0 !important; }
-    .inline .kit-msg { margin: var(--space-2) 0 0; }
+    .inline .kit-notice { margin: var(--space-2) 0 0; }
     dialog.handover {
       width: min(20rem, calc(100vw - 2rem)); padding: var(--space-5); text-align: center; color: var(--color-text);
       background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-l);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+      box-shadow: var(--shadow-pop);
     }
-    dialog.handover::backdrop { background: rgba(15, 20, 28, 0.45); }
+    dialog.handover::backdrop { background: var(--color-scrim); }
     dialog.handover idp-icon { color: var(--color-link); font-size: 2.5rem; }
     .handover-title { margin: var(--space-3) 0 var(--space-1); font-weight: 600; font-size: var(--font-size-l); }
     dialog.handover button { width: 100%; justify-content: center; margin-top: var(--space-3); }
@@ -343,7 +343,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
       max-width: 12rem; height: 3.25rem; padding-inline-start: calc(var(--space-3) + 0.4em);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.5rem; letter-spacing: 0.4em; text-align: center;
     }
-    .inline input.code::placeholder { color: var(--color-text-muted); opacity: 0.45; }
+    .inline input.code::placeholder { color: var(--color-text-muted); opacity: 1; }
     .code-pair { display: flex; align-items: center; gap: var(--space-2); }
     .code-pair input.code { width: 8.5rem; text-transform: lowercase; }
     .code-pair .dash { font-size: 1.5rem; color: var(--color-text-muted); }
@@ -373,7 +373,7 @@ export class Mfa {
   protected readonly setup = signal<TotpSetup | null>(null);
   protected readonly formError = signal<string | null>(null);
   private readonly handoverEl = viewChild<ElementRef<HTMLDialogElement>>('handover');
-  protected readonly handoverTitle = signal(t('mfa.use_your_passkey'));
+  protected readonly handoverTitle = signal(t('profile.mfa.use_your_passkey'));
   private handoverAbort: AbortController | null = null;
   /** The last mailed code's mail proof: what a first second factor's set-up needs (5 minutes). */
   private mailProof: string | null = null;
@@ -474,13 +474,13 @@ export class Mfa {
   }
 
   protected formLabel(a: Action): string {
-    return this.step() === 'prove' ? t('mfa.confirm') : this.title(a);
+    return this.step() === 'prove' ? t('profile.mfa.confirm') : this.title(a);
   }
 
   protected title(a: Action): string {
-    if (a.kind === 'codes') return t('mfa.new_codes_title');
-    if (a.kind === 'remove') return t(a.what === 'totp' ? 'mfa.remove_totp' : 'mfa.remove_passkey');
-    return t(a.what === 'totp' ? 'mfa.add_totp' : 'mfa.add_passkey');
+    if (a.kind === 'codes') return t('profile.mfa.new_codes_title');
+    if (a.kind === 'remove') return t(a.what === 'totp' ? 'profile.mfa.remove_totp' : 'profile.mfa.remove_passkey');
+    return t(a.what === 'totp' ? 'profile.mfa.add_totp' : 'profile.mfa.add_passkey');
   }
 
   /** An authenticator key in groups of four, as it is easier to type. */
@@ -513,7 +513,7 @@ export class Mfa {
     this.method.set(defaultProof(m, a, this.webauthn));
     if (this.method() === 'mail') void this.mail();
     if (this.method() === 'passkey' && !this.webauthn) {
-      this.formError.set(t('mfa.no_webauthn'));
+      this.formError.set(t('profile.mfa.no_webauthn'));
     }
   }
 
@@ -563,7 +563,7 @@ export class Mfa {
     } catch (err) {
       if (err instanceof DOMException) {
         // The browser's passkey prompt was cancelled or refused.
-        this.formError.set(t('mfa.no_passkey_used'));
+        this.formError.set(t('profile.mfa.no_passkey_used'));
         return;
       }
       const x = apiError(err);
@@ -573,10 +573,10 @@ export class Mfa {
         // The set-up outlived its 5 minutes: a new key, to scan again.
         this.clearCode();
         await this.act();
-        if (!this.formError()) this.formError.set(t('mfa.qr_expired'));
+        if (!this.formError()) this.formError.set(t('profile.mfa.qr_expired'));
         return;
       }
-      this.formError.set(x.status ? x.message : t('common.no_answer'));
+      this.formError.set(x.status ? x.message : t('profile.common.no_answer'));
     } finally {
       this.busy.set(false);
     }
@@ -609,7 +609,7 @@ export class Mfa {
     const m = this.method();
     if (m === 'passkey') {
       const c = await this.me.proofPasskey();
-      const credential = await this.withHandover(t('mfa.use_your_passkey'), (signal) => getPasskey(c.options, signal));
+      const credential = await this.withHandover(t('profile.mfa.use_your_passkey'), (signal) => getPasskey(c.options, signal));
       await this.me.prove({ method: 'passkey', state: c.state, credential });
     } else {
       const p = await this.me.prove({ method: m, code: m === 'mail' ? `${this.codeA}-${this.codeB}` : this.code.trim() });
@@ -632,14 +632,14 @@ export class Mfa {
     const a = this.open();
     if (!a) return;
     this.step.set('act');
-    if (a.kind === 'add' && a.what === 'passkey') this.name = this.name || t('mfa.passkey_default');
+    if (a.kind === 'add' && a.what === 'passkey') this.name = this.name || t('profile.mfa.passkey_default');
     if (a.kind === 'add' && a.what === 'totp') {
       try {
         this.setup.set(await this.me.totpSetup(this.mailProof ?? undefined));
       } catch (err) {
         const x = apiError(err);
         if (x.error === 'proof_required') this.reprove(a);
-        this.formError.set(x.status ? x.message : t('common.no_answer'));
+        this.formError.set(x.status ? x.message : t('profile.common.no_answer'));
       }
     }
   }
@@ -654,11 +654,11 @@ export class Mfa {
       codes = await this.me.addTotp(this.setup()!.state, this.code.trim());
     } else {
       const c = await this.me.passkeySetup(this.mailProof ?? undefined);
-      const credential = await this.withHandover(t('mfa.create_passkey'), (signal) => createPasskey(c.options, signal));
+      const credential = await this.withHandover(t('profile.mfa.create_passkey'), (signal) => createPasskey(c.options, signal));
       codes = (await this.me.addPasskey(this.name.trim(), c.state, credential)).recovery_codes;
     }
     this.close();
-    if (a.kind === 'add') this.flash(rowOf(a), t(a.what === 'totp' ? 'mfa.totp_added' : 'mfa.passkey_added'));
+    if (a.kind === 'add') this.flash(rowOf(a), t(a.what === 'totp' ? 'profile.mfa.totp_added' : 'profile.mfa.passkey_added'));
     if (codes.length) {
       this.copied.set(false);
       this.stored.set(false);

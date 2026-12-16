@@ -190,11 +190,20 @@ func (e *settingError) Error() string {
 	return e.field + ": " + e.message()
 }
 
+// message is the English reason, for the error text an operator reads.
 func (e *settingError) message() string {
 	if e.unmeetable {
 		return "nobody could sign in to the admin app with that setting"
 	}
 	return "sign in with what that setting accepts first"
+}
+
+// reason names why a setting is refused: nobody could sign in with it, or it asks what the sign-in does not offer.
+func (e *settingError) reason() string {
+	if e.unmeetable {
+		return "setting_unmeetable"
+	}
+	return "setting_unacceptable"
 }
 
 // firstChanged is the field a refusal names: the first changed one of lockoutFields, else the
@@ -270,7 +279,7 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	}
 	if in.AdminRequireSecondFactor.set {
 		// The break-glass field (design.md Decision 5): configuration alone sets it.
-		apiError(w, http.StatusConflict, "configured", "set only by configuration", "admin_require_second_factor")
+		apiError(w, http.StatusConflict, "configured", "", "admin_require_second_factor")
 		return
 	}
 	var changed []string
@@ -304,7 +313,7 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 			}
 		}
 		if !ok {
-			apiError(w, http.StatusUnprocessableEntity, "invalid", "not a folder you may create users in", "signup_folder_id")
+			apiError(w, http.StatusUnprocessableEntity, "invalid", "not_folder", "signup_folder_id")
 			return
 		}
 	}
@@ -321,7 +330,7 @@ func (h *handler) patchPolicy(w http.ResponseWriter, r *http.Request, a adm) {
 	var le *settingError
 	switch {
 	case errors.As(err, &le):
-		apiError(w, http.StatusForbidden, "forbidden", le.message(), le.field)
+		apiError(w, http.StatusForbidden, "forbidden", le.reason(), le.field)
 	case err != nil:
 		h.adminFail(w, r, err)
 	default:

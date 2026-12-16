@@ -50,21 +50,21 @@ func sizeText(n int) string {
 // header for the size; then decodes the pixels. Refusals are InvalidErrors naming field.
 func decodeImage(data []byte, field string, maxBytes, maxW, maxH, maxPixels int) (image.Image, string, error) {
 	if len(data) > maxBytes {
-		return nil, "", invalid(field, "must be at most "+sizeText(maxBytes))
+		return nil, "", invalid(field, "too_large", "must be at most "+sizeText(maxBytes))
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || (format != "png" && format != "jpeg" && format != "webp") {
-		return nil, "", invalid(field, "must be a PNG, JPEG or WebP image")
+		return nil, "", invalid(field, "image_type", "must be a PNG, JPEG or WebP image")
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxW || cfg.Height > maxH {
-		return nil, "", invalid(field, fmt.Sprintf("must be at most %d×%d pixels", maxW, maxH))
+		return nil, "", invalid(field, "dimensions", fmt.Sprintf("must be at most %d×%d pixels", maxW, maxH))
 	}
 	if cfg.Width*cfg.Height > maxPixels {
-		return nil, "", invalid(field, fmt.Sprintf("must have at most %d pixels in all (as 4096×3072)", maxPixels))
+		return nil, "", invalid(field, "pixels", fmt.Sprintf("must have at most %d pixels in all (as 4096×3072)", maxPixels))
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, "", invalid(field, "is not a readable image")
+		return nil, "", invalid(field, "not_an_image", "is not a readable image")
 	}
 	return img, format, nil
 }
@@ -101,7 +101,7 @@ func NormalizeClientLogo(ctx context.Context, data []byte) (ThemeImage, error) {
 
 func normalizeTheme(ctx context.Context, data []byte, field string, maxW, maxH int, opaque bool) (ThemeImage, error) {
 	if len(data) > MaxThemeImageBytes {
-		return ThemeImage{}, invalid(field, "must be at most "+sizeText(MaxThemeImageBytes))
+		return ThemeImage{}, invalid(field, "too_large", "must be at most "+sizeText(MaxThemeImageBytes))
 	}
 	select {
 	case normalizing <- struct{}{}:
@@ -147,7 +147,7 @@ func normalizeTheme(ctx context.Context, data []byte, field string, maxW, maxH i
 		return ThemeImage{}, err
 	}
 	if out.Len() > maxThemeStored {
-		return ThemeImage{}, invalid(field, "is too large once re-encoded (at most "+sizeText(maxThemeStored)+"); use a simpler image")
+		return ThemeImage{}, invalid(field, "too_large", "is too large once re-encoded (at most "+sizeText(maxThemeStored)+"); use a simpler image")
 	}
 	img.Data = out.Bytes()
 	sum := sha256.Sum256(img.Data)

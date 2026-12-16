@@ -29,7 +29,7 @@ async function settle(harness: RouterTestingHarness) {
   harness.detectChanges();
 }
 
-const chip = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button.toggle-chip')].find((b) => b.textContent!.trim() === text);
+const chip = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLButtonElement>('button.idp-toggle-chip')].find((b) => b.textContent!.trim() === text);
 
 describe('ObjectList', () => {
   it('filters users awaiting approval by the URL, hiding Include inactive meanwhile', async () => {
@@ -51,21 +51,21 @@ describe('ObjectList', () => {
 
   it("shows a user's factor kinds in the Status column", async () => {
     const { el } = await setup('/users');
-    const [nina, walter] = [...el.querySelectorAll('.lrow .c-state')].map((s) => [...s.querySelectorAll('.pill')].map((p) => p.textContent!.trim()));
+    const [nina, walter] = [...el.querySelectorAll('.idp-lrow .idp-c-state')].map((s) => [...s.querySelectorAll('.kit-pill')].map((p) => p.textContent!.trim()));
     expect(nina).toEqual(['Awaiting approval']);
     expect(walter).toEqual(['TOTP', 'Passkey ×2']);
   });
 
   it("shows a user's last sign-in day, or never", async () => {
     const { el } = await setup('/users', [{ ...WALTER, last_sign_in_at: '2026-12-11T12:00:00Z' }, { ...WALTER, id: 'x', name: 'xena', last_sign_in_at: null }]);
-    expect([...el.querySelectorAll('.list-head span')].map((s) => s.textContent!.trim())).toContain('Last sign-in');
-    const seen = [...el.querySelectorAll('.lrow .c-seen')].map((s) => s.textContent!.replace('Last sign-in', '').trim());
+    expect([...el.querySelectorAll('.idp-list-head span')].map((s) => s.textContent!.trim())).toContain('Last sign-in');
+    const seen = [...el.querySelectorAll('.idp-lrow .idp-c-seen')].map((s) => s.textContent!.replace('Last sign-in', '').trim());
     expect(seen).toEqual(['2026-12-11', 'never']);
   });
 
   it('marks a user whose email is not verified after the factor kinds', async () => {
     const { el } = await setup('/users', [{ ...WALTER, email_verified: false }, { ...WALTER, id: 'x', name: 'xena', factors: { totp: true, passkeys: 0 } }]);
-    const [walter, xena] = [...el.querySelectorAll('.lrow .c-state')].map((s) => [...s.querySelectorAll('.pill')].map((p) => p.textContent!.trim()));
+    const [walter, xena] = [...el.querySelectorAll('.idp-lrow .idp-c-state')].map((s) => [...s.querySelectorAll('.kit-pill')].map((p) => p.textContent!.trim()));
     expect(walter).toEqual(['TOTP', 'Passkey ×2', 'Unverified']);
     expect(xena).toEqual(['TOTP']);
   });

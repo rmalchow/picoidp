@@ -18,65 +18,65 @@ import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <section class="kit-section">
-      <idp-attr-form #form [title]="'kind.user' | t" [obj]="obj()" [fields]="fields()" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)">
+    <section class="kit-card">
+      <idp-attr-form #form [title]="'admin.kind.user' | t" [obj]="obj()" [fields]="fields()" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)">
         @if (obj().approved_at === null) {
-          <button type="button" class="primary" (click)="approve.emit()"><idp-icon name="check" /> {{ 'user.approve' | t }}</button>
+          <button type="button" class="kit-btn primary" (click)="approve.emit()"><idp-icon name="check" /> {{ 'admin.user.approve' | t }}</button>
         }
         <div lead class="picture">
-          <idp-avatar class="avatar" [name]="obj().display_name || obj().name" [src]="obj().avatar_url" [alt]="'user.picture_of' | t: { name: obj().name }" />
+          <idp-avatar class="avatar" [name]="obj().display_name || obj().name" [src]="obj().avatar_url" [alt]="'admin.user.picture_of' | t: { name: obj().name }" />
           @if (obj().avatar_url && form.editing()) {
-            <idp-confirm [label]="'user.remove_picture' | t" icon="delete" [busy]="busy()" [question]="'user.remove_picture_q' | t: { name: obj().name }" (confirmed)="removeAvatar()" />
+            <idp-confirm [label]="'admin.user.remove_picture' | t" icon="delete" [busy]="busy()" [question]="'admin.user.remove_picture_q' | t: { name: obj().name }" (confirmed)="removeAvatar()" />
           }
         </div>
       </idp-attr-form>
     </section>
-    <section class="kit-section">
-      <div class="kit-section-head"><h2>{{ 'user.signin' | t }}</h2></div>
-      @if (error(); as e) { <p class="kit-msg bad" role="alert">{{ e }}</p> }
+    <section class="kit-card">
+      <div class="kit-card-head"><h2>{{ 'admin.user.signin' | t }}</h2></div>
+      @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       <ul class="signin">
         <li>
-          <span class="what">{{ 'user.last_signin' | t }}</span>
-          <span class="state">@if (obj().last_sign_in_at; as t) { <time [attr.datetime]="t">{{ localTime(t) }}</time> } @else { <em class="muted">{{ 'user.never' | t }}</em> }</span>
+          <span class="what">{{ 'admin.user.last_signin' | t }}</span>
+          <span class="state">@if (obj().last_sign_in_at; as t) { <time [attr.datetime]="t">{{ localTime(t) }}</time> } @else { <em class="muted">{{ 'admin.user.never' | t }}</em> }</span>
         </li>
         <li>
-          <span class="what">{{ 'field.email' | t }}</span>
+          <span class="what">{{ 'admin.field.email' | t }}</span>
           <span class="state">
             {{ obj().email }}
             @if (!obj().email_verified) {
-              <span class="pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span>
-              @if (window(); as w) { <span class="muted">{{ 'user.codes_until' | t: { date: (w | date: 'MM-dd') ?? '' } }}</span> }
+              <span class="kit-pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span>
+              @if (window(); as w) { <span class="muted">{{ 'admin.user.codes_until' | t: { date: (w | date: 'MM-dd') ?? '' } }}</span> }
             }
           </span>
         </li>
         @if (obj().has_password !== undefined) {
           <li>
-            <span class="what">{{ 'user.password' | t }}</span>
-            <span class="state">@if (obj().has_password) { <span class="pill ok">{{ 'user.password_set' | t }}</span> } @else { <em class="muted">{{ 'user.no_password' | t }}</em> }</span>
+            <span class="what">{{ 'admin.user.password' | t }}</span>
+            <span class="state">@if (obj().has_password) { <span class="kit-pill ok">{{ 'admin.user.password_set' | t }}</span> } @else { <em class="muted">{{ 'admin.user.no_password' | t }}</em> }</span>
             @if (obj().has_password && can(obj(), 'credentials') && !self()) {
-              <idp-confirm [label]="'user.delete_password' | t" icon="delete" [confirmLabel]="'common.delete' | t" [busy]="busy()" [question]="'user.delete_password_q' | t: { name: obj().name }" (confirmed)="deletePassword()" />
+              <idp-confirm [label]="'admin.user.delete_password' | t" icon="delete" [confirmLabel]="'admin.common.delete' | t" [busy]="busy()" [question]="'admin.user.delete_password_q' | t: { name: obj().name }" (confirmed)="deletePassword()" />
             }
           </li>
         }
         <li>
-          <span class="what">{{ 'user.second_factors' | t }}</span>
+          <span class="what">{{ 'admin.user.second_factors' | t }}</span>
           <span class="state">
             @if (obj().second_factor) {
-              @for (p of factorPills(obj()); track p) { <span class="pill ok">{{ p }}</span> }
+              @for (p of factorPills(obj()); track p) { <span class="kit-pill ok">{{ p }}</span> }
               {{ factorWords(obj()) }}
             } @else {
-              <em class="muted">{{ 'user.no_factors' | t }}</em>
+              <em class="muted">{{ 'admin.user.no_factors' | t }}</em>
             }
           </span>
           @if (can(obj(), 'credentials') && obj().second_factor) {
-            <idp-confirm [label]="'user.remove_mfa' | t" icon="shield" [confirmLabel]="'common.remove' | t" [busy]="busy()" [question]="'user.remove_mfa_q' | t: { name: obj().name }" (confirmed)="removeMfa()" />
+            <idp-confirm [label]="'admin.user.remove_mfa' | t" icon="shield" [confirmLabel]="'admin.common.remove' | t" [busy]="busy()" [question]="'admin.user.remove_mfa_q' | t: { name: obj().name }" (confirmed)="removeMfa()" />
           }
         </li>
         @if (can(obj(), 'credentials') && obj().has_password === false) {
           <li>
-            <span class="what">{{ 'user.send_signin' | t }}</span>
-            <span class="state muted">{{ 'user.send_signin_hint' | t }}</span>
-            <button type="button" [disabled]="busy()" (click)="sendSignIn()"><idp-icon name="key" /> {{ 'user.send' | t }}</button>
+            <span class="what">{{ 'admin.user.send_signin' | t }}</span>
+            <span class="state muted">{{ 'admin.user.send_signin_hint' | t }}</span>
+            <button type="button" [disabled]="busy()" (click)="sendSignIn()"><idp-icon name="key" /> {{ 'admin.user.send' | t }}</button>
           </li>
         }
       </ul>
@@ -111,7 +111,7 @@ export class UserAttrs {
   protected readonly fields = computed(() =>
     can(this.obj(), 'credentials') || this.api.session()?.user.id === this.obj().id
       ? USER_FIELDS
-      : USER_FIELDS.map((f): Field => (f.key === 'email' ? { ...f, readonly: true, hint: 'user.email_needs_credentials' } : f)),
+      : USER_FIELDS.map((f): Field => (f.key === 'email' ? { ...f, readonly: true, hint: 'admin.user.email_needs_credentials' } : f)),
   );
   protected readonly can = can;
   protected readonly factorPills = factorPills;
@@ -131,19 +131,19 @@ export class UserAttrs {
   });
 
   protected sendSignIn(): Promise<void> {
-    return this.run(() => this.api.sendSignIn(this.obj().id), t('user.mail_sent', { email: this.obj().email }));
+    return this.run(() => this.api.sendSignIn(this.obj().id), t('admin.user.mail_sent', { email: this.obj().email }));
   }
 
   protected removeMfa(): Promise<void> {
-    return this.run(() => this.api.removeMfa(this.obj().id), t('user.mfa_removed', { name: this.obj().name }));
+    return this.run(() => this.api.removeMfa(this.obj().id), t('admin.user.mfa_removed', { name: this.obj().name }));
   }
 
   protected deletePassword(): Promise<void> {
-    return this.run(() => this.api.deletePassword(this.obj().id), t('user.password_deleted', { name: this.obj().name }));
+    return this.run(() => this.api.deletePassword(this.obj().id), t('admin.user.password_deleted', { name: this.obj().name }));
   }
 
   protected removeAvatar(): Promise<void> {
-    return this.run(() => this.api.removeAvatar(this.obj().id), t('user.picture_removed', { name: this.obj().name }));
+    return this.run(() => this.api.removeAvatar(this.obj().id), t('admin.user.picture_removed', { name: this.obj().name }));
   }
 
   private async run(fn: () => Promise<void>, done: string): Promise<void> {
