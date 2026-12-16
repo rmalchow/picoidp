@@ -206,7 +206,7 @@ func TestMe(t *testing.T) {
 			if c.held != "" {
 				hdr = append(hdr, "Cookie", cookieName+"="+alice+"; "+langCookie+"="+c.held)
 			}
-			resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"`+c.chosen+`"}`), hdr...)
+			resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"language":"`+c.chosen+`"}`), hdr...)
 			got := pickOutcome(resp)
 			if p := decodeBody[profileOut](t, resp); resp.StatusCode != 200 || got != c.want || p.Language != c.chosen {
 				t.Errorf("%s: %d, cookie %q, language %q", c.what, resp.StatusCode, got, p.Language)
@@ -217,7 +217,7 @@ func TestMe(t *testing.T) {
 		}
 		// Her stored language decides no app: without the pick the browser's language does, and
 		// GET /api/me says so; with the pick, the pick.
-		s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"de"}`), "Accept-Language", "en")
+		s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"language":"de"}`), "Accept-Language", "en")
 		if b := pageOf(s.call(t, "GET", "/profile/", alice, "", nil, "Accept-Language", "en")); b != `<html lang="en" dir="ltr"><app-root></app-root></html>` {
 			t.Errorf("stored language decided the app: %s", b)
 		}
@@ -231,7 +231,7 @@ func TestMe(t *testing.T) {
 		if p := decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil, picked...)); p.Language != "de" {
 			t.Errorf("GET /api/me language with a pick: %q", p.Language)
 		}
-		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"locale":"pt"}`)); resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != "locale" {
+		if resp := s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"language":"pt"}`)); resp.StatusCode != 422 || decodeBody[apiErr](t, resp).Field != "language" {
 			t.Errorf("unoffered: %d", resp.StatusCode)
 		}
 

@@ -311,7 +311,7 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 		DisplayName *string `json:"display_name"`
 		GivenName   *string `json:"given_name"`
 		FamilyName  *string `json:"family_name"`
-		Locale      *string `json:"locale"`
+		Language    *string `json:"language"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -320,11 +320,11 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 	// The user's language: their own to choose, no permission; kept in the browser's pick as well, so
 	// that the sign-in pages agree (i18n-profile design.md Decision 3, language-pick design.md).
 	lang := h.appLang(r)
-	if in.Locale != nil {
-		if !h.setLocale(w, r, u.ID, *in.Locale) {
+	if in.Language != nil {
+		if !h.setLanguage(w, r, u.ID, *in.Language, "language") {
 			return
 		}
-		u.Locale, lang = *in.Locale, *in.Locale
+		u.Locale, lang = *in.Language, *in.Language
 	}
 	// Fields equal to the current value are no change, and need no permission.
 	same := func(v *string, cur string) *string {
@@ -364,19 +364,19 @@ func (h *handler) patchMe(w http.ResponseWriter, r *http.Request, m me) {
 	h.writeProfileIn(w, r, u, lang)
 }
 
-// setLocale stores an offered language as the user's and keeps it as the browser's pick (keepPick:
-// deleted when it is the browser's default), answering 422 for any
-// other value and the store's error otherwise; false when it answered.
-func (h *handler) setLocale(w http.ResponseWriter, r *http.Request, id uuid.UUID, locale string) bool {
-	if !i18n.IsOffered(locale) {
-		apiError(w, http.StatusUnprocessableEntity, "invalid", "not_offered_language", "locale")
+// setLanguage stores an offered language as the user's and keeps it as the browser's pick (keepPick:
+// deleted when it is the browser's default), answering 422 naming field (the name the caller sent)
+// for any other value and the store's error otherwise; false when it answered.
+func (h *handler) setLanguage(w http.ResponseWriter, r *http.Request, id uuid.UUID, lang, field string) bool {
+	if !i18n.IsOffered(lang) {
+		apiError(w, http.StatusUnprocessableEntity, "invalid", "not_offered_language", field)
 		return false
 	}
-	if err := h.dir.SetLocale(r.Context(), id, locale); err != nil {
+	if err := h.dir.SetLocale(r.Context(), id, lang); err != nil {
 		h.apiFail(w, r, err)
 		return false
 	}
-	h.keepPick(w, r, locale, h.browserLang(r))
+	h.keepPick(w, r, lang, h.browserLang(r))
 	return true
 }
 

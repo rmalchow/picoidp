@@ -10,7 +10,7 @@ import { KitT } from './messages';
 /**
  * <idp-lang-menu save="/api/me" />: the language menu of the top bar, as on the sign-in pages
  * (language-menu): the current language in its own name, opening every offered language, each in its
- * own name, the current one ticked. A choice switches the app at once and is sent as { locale } with
+ * own name, the current one ticked. A choice switches the app at once and is sent as { language } with
  * PATCH to `save`, which stores it as the user's language and the browser's pick; a failed save keeps
  * the switch for this visit (i18n-profile design.md Decision 3). Keys as in the user menu.
  */
@@ -59,7 +59,7 @@ import { KitT } from './messages';
   `,
 })
 export class LangMenu {
-  /** Where a choice is stored (PATCH { locale }); empty: not stored. */
+  /** Where a choice is stored (PATCH { language } on /api/me, or on /api/session in the admin app); empty: not stored. */
   readonly save = input('');
   protected readonly languages = LANGUAGES;
   protected readonly current = computed(() => LANGUAGES.find((l) => l.tag === language()) ?? LANGUAGES[0]);
@@ -74,7 +74,8 @@ export class LangMenu {
     this.close(true);
     if (l === language()) return;
     useLanguage(l);
-    if (this.save() && this.http) this.http.patch(this.save(), { locale: l }).subscribe({ error: () => undefined });
+    const body = { language: l };
+    if (this.save() && this.http) this.http.patch(this.save(), body).subscribe({ error: () => undefined });
   }
 
   protected toggle(): void {

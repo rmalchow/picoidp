@@ -71,7 +71,7 @@ describe('My profile in German', () => {
     ]);
     items[1].click();
     const req = http.expectOne({ method: 'PATCH', url: '/api/me' });
-    expect(req.request.body).toEqual({ locale: 'de' });
+    expect(req.request.body).toEqual({ language: 'de' });
     req.flush({});
     fixture.detectChanges();
     expect(language()).toBe('de');

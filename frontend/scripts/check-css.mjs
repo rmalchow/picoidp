@@ -54,7 +54,10 @@ const rules = [
   { id: 'font-px', re: /(?<![\w-])(?:--[\w-]*font-size[\w-]*|font-size)\s*:[^;{}]*?\b\d*\.?\d+px\b/g },
 ];
 
-const defined = new Set();
+// Custom properties that the server writes at run time, in each theme's stylesheet (backend/internal/web/theme.go,
+// /theme/{key}.css), so no file here declares them. Keep in step with theme.go.
+const served = ['accent', 'accent-hover', 'accent-on', 'accent-text', 'accent-text-dark', 'font'];
+const defined = new Set(served);
 const uses = [];
 const violations = [];
 const tokenRel = relative(frontend, tokenFile);
