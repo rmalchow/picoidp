@@ -52,10 +52,11 @@ const PAUSE = 250;
       (focus)="show()"
       (click)="show()"
       (blur)="close()"
-      [class.has-clear]="!!clearLabel() && !!query()"
     />@if (clearLabel() && query()) {
       <button type="button" class="clear" [attr.aria-label]="clearLabel()" [title]="clearLabel()"
         (mousedown)="$event.preventDefault()" (click)="wipe()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
+    } @else {
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
     }<ng-content />
     @if (listed()) {
       <ul [id]="id + '-list'" class="kit-listbox" role="listbox" [attr.aria-label]="listLabel() ?? label()">
@@ -98,13 +99,15 @@ const PAUSE = 250;
       </ul>
     }`,
   styles: `
-    :host { display: block; }
+    :host { display: block; position: relative; }
     /* The clear control sits inside the field's right end while the field holds a value (the reserved slot idea of ui.md 4.4.6). */
     .clear { position: absolute; top: 50%; right: var(--space-2); transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; padding: 0; border: 0; background: none; color: var(--color-text-muted); cursor: pointer; border-radius: var(--radius-s); }
     .clear:hover { color: var(--color-text); }
     .clear:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .clear svg { width: 1rem; height: 1rem; }
-    input.has-clear { padding-right: 2.25rem; }
+    /* The chevron of an empty field: the clear control's box and place, so that the one replaces the other. */
+    .chev { position: absolute; top: 50%; right: var(--space-2); transform: translateY(-50%); box-sizing: border-box; width: 1.25rem; height: 1.25rem; padding: 0.125rem; color: var(--color-text-muted); pointer-events: none; }
+    input { padding-right: 2.25rem; }
   `,
 })
 export class Combobox<T> {
@@ -177,6 +180,7 @@ export class Combobox<T> {
   /** The clear control: empties the field, then tells the caller. */
   protected wipe(): void {
     this.clear();
+    this.field().nativeElement.focus();
     this.cleared.emit();
   }
 

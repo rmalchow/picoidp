@@ -198,6 +198,10 @@ below the minimum the list stays closed, as on a click. An app SHALL NOT keep it
 for a combobox. The component SHALL take its labels and texts as inputs and SHALL NOT name a route, a product or an
 `idp-` selector.
 
+The field SHALL show a chevron at its right edge while it is empty. While it holds a text and the caller gives a clear label, a
+clear control SHALL take that place, the same size and position, named by the caller's label. A click on the clear control
+SHALL empty the field, forget its matches and return the focus to the field.
+
 #### Scenario: Arrow keys open and move
 - **WHEN** the field is closed and ArrowDown is pressed
 - **THEN** the list opens with its first option active
@@ -229,6 +233,10 @@ for a combobox. The component SHALL take its labels and texts as inputs and SHAL
 #### Scenario: Focus opens the list
 - **WHEN** the field gets focus by Tab or by a click
 - **THEN** the list opens and the search runs for the field's text at once, the first option becomes active, and Tab out of the field closes the list
+
+#### Scenario: Clear control in place of the chevron
+- **WHEN** a field with a clear label holds a text, and the clear control is clicked
+- **THEN** the chevron is replaced by the clear control while the text is set, the field is empty afterwards with the chevron back, and the focus is in the field
 
 #### Scenario: The top search uses the shared combobox
 - **WHEN** the admin app's top search is used
