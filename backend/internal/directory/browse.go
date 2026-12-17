@@ -63,12 +63,42 @@ func (s *Service) Item(ctx context.Context, id uuid.UUID) (Item, error) {
 // ErrUnknownEvent is an audit cursor that names no event.
 var ErrUnknownEvent = errors.New("unknown event")
 
-// AuditQuery selects audit events: Object's (all when nil), strictly older than the event Before,
-// occurred at or after Since and before Until (each when set), at most Limit.
+// AuditActions is every action an audit event is recorded with: the enum the audit listing's action
+// filter accepts and the admin app offers. A new recorded action is added here; audit_test.go checks
+// the list against the calls that record events.
+var AuditActions = []string{
+	"acl.grant", "acl.revoke",
+	"client.create", "client.delete", "client.move", "client.principals", "client.secret.rotate", "client.update",
+	"consent.grant", "consent.revoke",
+	"device.approve",
+	"directory.bootstrap",
+	"folder.create", "folder.delete", "folder.move", "folder.update",
+	"group.create", "group.delete", "group.move", "group.update",
+	"membership.add", "membership.expire", "membership.remove", "membership.request",
+	"membership.request.approve", "membership.request.decline", "membership.request.withdraw", "membership.update",
+	"policy.update",
+	"remember.create", "remember.forget", "remember.mismatch", "remember.resume",
+	"signin.code.send", "signin.failure", "signin.success", "signin.throttled",
+	"theme.update",
+	"user.approve", "user.avatar.remove", "user.avatar.set", "user.create", "user.delete",
+	"user.email.verified",
+	"user.mfa.passkey.add", "user.mfa.passkey.remove", "user.mfa.passkey.rename", "user.mfa.recovery.issue",
+	"user.mfa.totp.add", "user.mfa.totp.remove",
+	"user.move", "user.password.remove", "user.password.reset.request", "user.password.set",
+	"user.signin.mail", "user.update",
+}
+
+// ValidAuditAction reports whether action is one of AuditActions.
+func ValidAuditAction(action string) bool { return slices.Contains(AuditActions, action) }
+
+// AuditQuery selects audit events: Object's (all when nil), by Actor (all when nil) and Action (all
+// when empty), strictly older than the event Before, occurred at or after Since and before Until
+// (each when set), at most Limit.
 type AuditQuery struct {
-	Object, Before *uuid.UUID
-	Since, Until   *time.Time
-	Limit          int
+	Object, Actor, Before *uuid.UUID
+	Action                string
+	Since, Until          *time.Time
+	Limit                 int
 }
 
 // Audit returns the events q selects, newest first by (occurred_at, id): those targeting or related
@@ -79,6 +109,12 @@ func (s *Service) Audit(ctx context.Context, aq AuditQuery) ([]AuditEvent, error
 	q := tx.Model(&AuditEvent{})
 	if objectID != nil {
 		q = q.Where("(target_id = ? OR related_id = ?)", *objectID, *objectID)
+	}
+	if aq.Actor != nil {
+		q = q.Where("actor_id = ?", *aq.Actor)
+	}
+	if aq.Action != "" {
+		q = q.Where("action = ?", aq.Action)
 	}
 	if aq.Since != nil {
 		q = q.Where("occurred_at >= ?", aq.Since.UTC())

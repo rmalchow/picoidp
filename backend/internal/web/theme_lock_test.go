@@ -37,14 +37,19 @@ func TestThemeLocksOnPages(t *testing.T) {
 			return ""
 		}
 
+		crmName := "Sales CRM"
+		if _, err := f.dir.UpdateTheme(ctx, directory.System, f.crm.ID, directory.ThemePatch{Wordmark: &crmName}); err != nil {
+			t.Fatal(err)
+		}
+
 		// Unlocked: crm's own accent and logo.
 		page := body(f.do(t, "GET", crmLogin, "", nil))
 		if accentOf(page) != "#c2410c" || !strings.Contains(page, `<img class="brand-logo" src="/theme/`+crm+`/logo?v=`) {
 			t.Fatalf("crm's own look not shown:\n%s", page)
 		}
 
-		// Accent and logo locked: the default's, crm's heading still its own; crm's values stay stored.
-		lock := []string{"wordmark", "heading", "message", "background"}
+		// Accent and logo locked: the default's, crm's wordmark still its own; crm's values stay stored.
+		lock := []string{"wordmark", "background"}
 		if _, err := f.dir.UpdateTheme(ctx, directory.System, directory.DefaultSettingsID, directory.ThemePatch{Overridable: &lock}); err != nil {
 			t.Fatal(err)
 		}
@@ -55,8 +60,8 @@ func TestThemeLocksOnPages(t *testing.T) {
 		if !strings.Contains(page, `<img class="brand-logo" src="/theme/default/logo?v=`) || strings.Contains(page, "/theme/"+crm+"/logo") {
 			t.Errorf("locked logo: not the default's\n%s", page)
 		}
-		if !strings.Contains(page, "<h1>Sign in to Sales CRM</h1>") {
-			t.Error("crm's heading not applied")
+		if !strings.Contains(page, "<title>Sign in · Sales CRM</title>") {
+			t.Error("crm's wordmark not applied")
 		}
 		if own, err := f.dir.Settings(ctx, f.crm.ID); err != nil || own.Theme.Accent != "#c2410c" || own.Theme.LogoDigest == "" {
 			t.Errorf("crm's values not kept: %+v %v", own.Theme, err)

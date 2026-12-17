@@ -102,7 +102,7 @@ func TestSeed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st, err := dir.Settings(ctx, crm.ID); err != nil || st.Theme.Heading != "Sign in to Sales CRM" || st.Theme.Accent != "#c2410c" || st.Theme.LogoDigest == "" {
+		if st, err := dir.Settings(ctx, crm.ID); err != nil || st.Theme.Wordmark != "" || st.Theme.Accent != "#c2410c" || st.Theme.LogoDigest == "" {
 			t.Errorf("crm's theme: %+v %v", st.Theme, err)
 		}
 		if st, err := dir.Settings(ctx, directory.DefaultSettingsID); err != nil || st.Theme.Wordmark != "ACME" || st.Theme.LogoType != "image/png" {

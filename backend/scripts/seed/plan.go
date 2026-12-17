@@ -161,15 +161,15 @@ var clients = []client{
 
 // theme is login-theming's worked example (design.md Decision 14): client "" is the default.
 type theme struct {
-	client                             string
-	wordmark, heading, message, accent string
-	logo, background                   func() image.Image // nil: none
+	client           string
+	wordmark, accent string
+	logo, background func() image.Image // nil: none
 }
 
 var themes = []theme{
-	{"", "ACME", "Sign in to ACME", "Use your company account.", "#0b5cad", func() image.Image { return drawLogo(color.RGBA{11, 92, 173, 255}, 3) }, nil},
-	{"crm", "", "Sign in to Sales CRM", "", "#c2410c", func() image.Image { return drawLogo(color.RGBA{194, 65, 12, 255}, 2) }, nil},
-	{"wiki", "", "", "", "", nil, drawBackdrop},
+	{"", "ACME", "#0b5cad", func() image.Image { return drawLogo(color.RGBA{11, 92, 173, 255}, 3) }, nil},
+	{"crm", "", "#c2410c", func() image.Image { return drawLogo(color.RGBA{194, 65, 12, 255}, 2) }, nil},
+	{"wiki", "", "", nil, drawBackdrop},
 }
 
 // signUp is the sign-in setting's example (self-signup design.md Decision 18,
@@ -526,7 +526,7 @@ func (s *seeder) theme(th theme) error {
 		return nil
 	}
 	if _, err := s.dir.UpdateTheme(s.ctx, directory.System, id, directory.ThemePatch{
-		Wordmark: &th.wordmark, Heading: &th.heading, Message: &th.message, Accent: &th.accent,
+		Wordmark: &th.wordmark, Accent: &th.accent,
 	}); err != nil {
 		return err
 	}

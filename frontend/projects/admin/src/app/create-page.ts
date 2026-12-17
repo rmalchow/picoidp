@@ -1,7 +1,8 @@
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
+import { NoticeRow } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Icon, Toggle, apiError } from '@idp/kit';
+import { Icon, Toggle, apiError } from '@idp/shared';
 import { AdminApi, type Created, type Kind, type ListObj } from './admin-api';
 import { Chip } from './chip';
 import { type Key, T, t } from './i18n';
@@ -85,32 +86,35 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
  */
 @Component({
   selector: 'idp-create-page',
-  imports: [Chip, Icon, PageHead, Picker, RouterLink, SecretBox, T, Toggle],
+  imports: [Chip, Icon, PageHead, NoticeRow, Picker, RouterLink, SecretBox, T, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-page-head>
-      <nav class="adm-crumbs" [attr.aria-label]="'admin.create.location' | t">
-        <span>{{ 'admin.common.directory' | t }}</span><idp-icon class="sep" name="chevron-right" />
-        <a [routerLink]="['/', plural()]">{{ title() }}</a><idp-icon class="sep" name="chevron-right" />
-        <span aria-current="page">{{ 'admin.create.new' | t }}</span>
+    <kit-page-head>
+      <nav class="kit-crumbs" [attr.aria-label]="'admin.create.location' | t">
+        <ol>
+          <li>{{ 'admin.common.directory' | t }}</li>
+          <li><a [routerLink]="['/', plural()]">{{ title() }}</a></li>
+          <li aria-current="page">{{ 'admin.create.new' | t }}</li>
+        </ol>
       </nav>
-      <div class="page-title"><span class="idp-big-ico" [class]="'big-ico k-' + kind()" aria-hidden="true"><idp-icon [name]="icon()" /></span><h1>{{ heading() | t }}</h1></div>
-    </idp-page-head>
+      <div class="kit-page-heading"><span class="kit-big-ico" [class]="'kit-k-' + kind()" aria-hidden="true"><kit-icon [name]="icon()" /></span><h1>{{ heading() | t }}</h1></div>
+      <idp-notice-row class="kit-ph-notice" />
+    </kit-page-head>
     <div class="kit-stack">
       @if (secret(); as s) {
-        <section class="kit-card">
+        <section class="kit-card kit-card-vpadded kit-card-hpadded">
           <h2>{{ 'admin.create.client_created' | t: { name: s.obj.name } }}</h2>
           <idp-secret-box [secret]="s.secret" [doneLabel]="'admin.create.continue' | t" (done)="open(s.obj)" />
         </section>
       } @else {
-        <section class="kit-card flush" [class.is-inactive]="!folder()">
+        <section class="kit-card" [class.is-inactive]="!folder()">
           <div class="folder">
             <span class="col-label" id="create-folder">{{ 'admin.kind.folder' | t }}<span class="idp-req" aria-hidden="true">*</span></span>
             <div class="folder-pick" aria-labelledby="create-folder">
               @if (folder(); as f) {
                 <div class="picked">
                   <idp-chip [obj]="f" size="inline" [link]="false" />
-                  <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.create.select_other' | t" [title]="'admin.create.select_other' | t" (click)="folder.set(null)"><idp-icon name="x" /></button>
+                  <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.create.select_other' | t" [title]="'admin.create.select_other' | t" (click)="folder.set(null)"><kit-icon name="x" /></button>
                 </div>
               } @else {
                 <idp-picker [label]="'admin.create.select_folder' | t" [placeholder]="'admin.create.select_folder_ph' | t" [kinds]="['folder']" need="create"
@@ -124,7 +128,7 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
               <div class="field" [class.row-start]="f.key === 'given_name'">
                 @if (f.type === 'toggle') {
                   <span class="col-label" [id]="'new-' + f.key">{{ f.label | t }}</span>
-                  <div class="toggle-line"><idp-toggle [checked]="!!v()[f.key]" [disabled]="!folder()" [label]="f.label | t" (changed)="set(f.key, $event)">{{ f.hint ? (f.hint | t) : '' }}</idp-toggle></div>
+                  <div class="toggle-line"><kit-toggle [checked]="!!v()[f.key]" [disabled]="!folder()" [label]="f.label | t" (changed)="set(f.key, $event)">{{ f.hint ? (f.hint | t) : '' }}</kit-toggle></div>
                 } @else {
                   <label class="col-label" [for]="'new-' + f.key">{{ f.label | t }}@if (f.required) {<span class="idp-req" aria-hidden="true">*</span>}</label>
                   <input [id]="'new-' + f.key" [type]="f.type === 'email' ? 'email' : 'text'" [disabled]="!folder()" [value]="v()[f.key] ?? ''"
@@ -136,13 +140,13 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
           </form>
           <div class="foot">
             @if (kind() === 'user') {
-              <idp-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">{{ 'admin.create.send_link' | t }}</idp-toggle>
+              <kit-toggle [checked]="sendLink()" [disabled]="!folder()" (changed)="sendLink.set($event)">{{ 'admin.create.send_link' | t }}</kit-toggle>
             }
             <span class="grow"></span>
-            <div class="form-foot">
+            <div class="kit-form-foot">
               @if (error(); as e) { <p class="kit-field-error" role="alert">{{ e }}</p> }
               <button type="button" class="kit-btn ghost" (click)="leave()">{{ 'admin.common.cancel' | t }}</button>
-              <button type="button" class="kit-btn primary" [disabled]="busy() || !ready()" (click)="create()"><idp-icon name="plus" /> {{ 'admin.common.create' | t }}</button>
+              <button type="button" class="kit-btn primary" [disabled]="busy() || !ready()" (click)="create()"><kit-icon name="plus" /> {{ 'admin.common.create' | t }}</button>
             </div>
           </div>
         </section>

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { language, listOf } from '@idp/kit';
+import { language, listOf } from '@idp/shared';
 
 /** One line of the chart: its values, one per bucket, and its colour (a CSS colour or variable). */
 export interface ChartLine {

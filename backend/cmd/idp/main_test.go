@@ -101,18 +101,35 @@ func TestStartServeStop(t *testing.T) {
 	if metricsAddr == nil {
 		t.Fatalf("metrics not listening:\n%s", out)
 	}
-	resp, err = http.Get("http://" + metricsAddr[1] + "/metrics")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ = io.ReadAll(resp.Body)
-	resp.Body.Close()
-	for _, want := range []string{
+	// The request is counted when its handler returns, which can be after the client has read the
+	// answer: poll the scrape until the counted series shows up.
+	wants := []string{
 		`picoidp_http_requests_total{route="POST /login",code="401"} 1`,
 		`picoidp_signin_events_total{step="password",outcome="failure"} 1`,
-	} {
-		if resp.StatusCode != 200 || !strings.Contains(string(body), "\n"+want+"\n") {
-			t.Errorf("scrape %d lacks %q", resp.StatusCode, want)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		resp, err = http.Get("http://" + metricsAddr[1] + "/metrics")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		missing := ""
+		for _, want := range wants {
+			if !strings.Contains(string(body), "\n"+want+"\n") {
+				missing = want
+				break
+			}
+		}
+		if resp.StatusCode != 200 || missing == "" {
+			if missing != "" {
+				t.Errorf("scrape %d lacks %q", resp.StatusCode, missing)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("scrape %d lacks %q", resp.StatusCode, missing)
+			break
 		}
 	}
 	resp, err = http.Get("http://" + m[1] + "/metrics")

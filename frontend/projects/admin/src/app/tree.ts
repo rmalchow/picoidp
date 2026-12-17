@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, type WritableSignal, inject, input, output, signal } from '@angular/core';
-import { Icon, apiError } from '@idp/kit';
+import { Icon, apiError } from '@idp/shared';
 import type { ListObj, Permission } from './admin-api';
 import { T } from './i18n';
 import { can, displayName } from './rules';
@@ -20,10 +20,10 @@ import { TreeStore } from './tree-store';
         <li>
           <div class="trow">
             <button type="button" class="twist" [attr.aria-expanded]="open(n.id)" [attr.aria-label]="(open(n.id) ? 'admin.tree.collapse' : 'admin.tree.expand') | t: { name: name(n) }" (click)="toggle(n.id)">
-              <idp-icon [name]="open(n.id) ? 'chevron-down' : 'chevron-right'" />
+              <kit-icon [name]="open(n.id) ? 'chevron-down' : 'chevron-right'" />
             </button>
-            <button type="button" class="node idp-k-folder" [disabled]="!pickable(n)" [attr.title]="pickable(n) ? null : (refusal() || ('admin.picker.refusal' | t))" (click)="picked.emit(n)">
-              <idp-icon [name]="open(n.id) ? 'folder-open' : 'folder'" /> {{ name(n) }}
+            <button type="button" class="node kit-k-folder" [disabled]="!pickable(n)" [attr.title]="pickable(n) ? null : (refusal() || ('admin.picker.refusal' | t))" (click)="picked.emit(n)">
+              <kit-icon [name]="open(n.id) ? 'folder-open' : 'folder'" /> {{ name(n) }}
             </button>
           </div>
           @if (open(n.id)) {
@@ -46,7 +46,7 @@ import { TreeStore } from './tree-store';
       border: 0; background: transparent; font-weight: 400; border-radius: var(--radius-m);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .node idp-icon { color: var(--k); }
+    .node kit-icon { color: var(--k); }
     .node:hover:not(:disabled) { background: var(--color-surface-hover); }
     .node:disabled { opacity: 0.5; }
   `,

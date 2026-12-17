@@ -3,7 +3,7 @@ import { BUILT_IN, applied } from './login-theme';
 import type { LoginTheme } from './admin-api';
 import { type PreviewBand, ThemePreview } from './theme-preview';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', topbar: '', logo_plate: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', accent: '', topbar: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
 const crmLogo = { url: '/theme/crm-id/logo?v=2', content_type: 'image/png' };
 
 function render(theme: ReturnType<typeof applied>, band: PreviewBand | null = null): HTMLElement {
@@ -16,15 +16,14 @@ function render(theme: ReturnType<typeof applied>, band: PreviewBand | null = nu
 
 describe('ThemePreview', () => {
   it('draws the merged worked example', () => {
-    const def = { ...empty, wordmark: 'ACME', message: 'Use your company account.', logo: { url: '/theme/def/logo?v=1', content_type: 'image/png' } };
-    const el = render(applied(def, { ...empty, heading: 'Sign in to Sales CRM', accent: '#c2410c', logo: crmLogo }));
+    const def = { ...empty, wordmark: 'ACME', logo: { url: '/theme/def/logo?v=1', content_type: 'image/png' } };
+    const el = render(applied(def, { ...empty, accent: '#c2410c', logo: crmLogo }));
     const img = el.querySelector<HTMLImageElement>('img.logo')!;
     expect(img.getAttribute('src')).toBe(crmLogo.url);
     expect(img.alt).toBe('ACME');
     expect(el.querySelector('idp-brand-mark.builtin')).toBeNull();
     expect(el.querySelector('.top .wordmark')!.textContent).toBe('ACME');
-    expect(el.querySelector('.heading')!.textContent).toBe('Sign in to Sales CRM');
-    expect(el.querySelector('.message')!.textContent).toBe('Use your company account.');
+    expect(el.querySelector('.top')!.hasAttribute('data-plate')).toBe(false);
     expect(el.querySelector('.title')!.textContent).toBe('Sign in · ACME');
     expect(el.querySelector<HTMLElement>('.frame')!.style.getPropertyValue('--accent')).toBe('#c2410c');
   });
@@ -32,13 +31,10 @@ describe('ThemePreview', () => {
   it('shows the built-in look when nothing is stored', () => {
     const el = render(applied(empty));
     const top = el.querySelector('.top')!;
-    // The built-in lockup, card and name in one (builtin-lockup); no wordmark, no card alone.
-    expect(top.querySelector('idp-brand-lockup.builtin')).not.toBeNull();
-    expect(top.querySelector('idp-brand-mark')).toBeNull();
-    expect(top.querySelector('.wordmark')).toBeNull();
+    // The built-in mark, then the product's name as text (no lockup graphic).
+    expect(top.querySelector('idp-brand-mark.builtin')).not.toBeNull();
+    expect(top.querySelector('.wordmark')!.textContent).toBe('PicoIDP');
     expect(el.querySelector('.title')!.textContent).toBe('Sign in · PicoIDP');
-    expect(el.querySelector('.heading')!.textContent).toBe('Sign in');
-    expect(el.querySelector('.message')).toBeNull();
     expect(el.querySelector<HTMLElement>('.frame')!.style.getPropertyValue('--accent')).toBe(BUILT_IN.accent);
   });
 
@@ -48,9 +44,8 @@ describe('ThemePreview', () => {
     expect(top.querySelector('.wordmark')!.textContent).toBe('ACME');
   });
 
-  it('keeps line breaks of the message and shows the background', () => {
-    const el = render(applied({ ...empty, message: 'One\nTwo', background: { url: '/theme/x/background?v=3', content_type: 'image/jpeg' } }));
-    expect(el.querySelector('.message')!.textContent).toBe('One\nTwo');
+  it('shows the background image', () => {
+    const el = render(applied({ ...empty, background: { url: '/theme/x/background?v=3', content_type: 'image/jpeg' } }));
     expect(el.querySelector<HTMLElement>('.page')!.style.backgroundImage).toContain('/theme/x/background?v=3');
   });
 
@@ -64,10 +59,10 @@ describe('ThemePreview', () => {
     const el = render(applied(empty), { name: 'Sales CRM', logo: '/logos/odoo.svg' });
     const band = el.querySelector('.card > .band')!;
     expect(el.querySelector('.card')!.firstElementChild).toBe(band);
-    expect(band.querySelector('idp-app-logo img')!.getAttribute('src')).toBe('/logos/odoo.svg');
+    expect(band.querySelector('kit-app-logo img')!.getAttribute('src')).toBe('/logos/odoo.svg');
     expect(band.querySelector('.name')!.textContent).toBe('Sales CRM');
     const plain = render(applied(empty), { name: 'Wiki', logo: null }).querySelector('.band')!;
-    expect(plain.querySelector('idp-app-logo')!.classList).toContain('none');
+    expect(plain.querySelector('kit-app-logo')!.classList).toContain('none');
     expect(plain.querySelector('img')).toBeNull();
   });
 

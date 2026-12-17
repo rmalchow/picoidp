@@ -1,7 +1,7 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { GO_TO, unauthorized } from '@idp/kit';
+import { GO_TO, unauthorized } from '@idp/shared';
 
 describe('unauthorized', () => {
   it('sends a 401 to the sign-in page, returning to the current path', () => {

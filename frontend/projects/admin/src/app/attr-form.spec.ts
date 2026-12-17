@@ -16,7 +16,7 @@ function render(fields: typeof USER_FIELDS, obj: object) {
   const el = fixture.nativeElement as HTMLElement;
   /** Per field cell: its classes, its label, and the classes of the box or control under the label. */
   const layout = () =>
-    [...el.querySelectorAll('.adm-fields > div')].map((d) => [d.className, d.querySelector('.adm-label')!.textContent!.replace('*', '').trim(), d.children[1].tagName === 'DIV' ? d.children[1].className : 'control']);
+    [...el.querySelectorAll('.kit-fields > div')].map((d) => [d.className, d.querySelector('.kit-label')!.textContent!.replace('*', '').trim(), d.children[1].tagName === 'DIV' ? d.children[1].className : 'control']);
   const edit = () => {
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
     fixture.detectChanges();
@@ -30,7 +30,7 @@ describe('AttrForm', () => {
   it('shows editable booleans as toggles, read-only when not editing; states as pills in both modes', () => {
     const { el, edit } = render(USER_FIELDS, alice);
     const switches = () => [...el.querySelectorAll<HTMLInputElement>('input[role=switch]')].map((s) => [s.getAttribute('aria-label'), s.checked, s.disabled]);
-    const pills = () => [...el.querySelectorAll<HTMLElement>('.adm-fields .kit-pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.title]);
+    const pills = () => [...el.querySelectorAll<HTMLElement>('.kit-fields .kit-pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.title]);
     expect(switches()).toEqual([['Enabled', false, true]]);
     expect(pills()).toEqual([['Inactive', 'bad kit-pill', 'Disabled']]);
     expect(el.textContent).not.toContain('Second factor');
@@ -41,8 +41,8 @@ describe('AttrForm', () => {
 
   it('marks an unverified email beside its label in both modes, with nothing to change it', () => {
     const { el, edit } = render(USER_FIELDS, { ...alice, email_verified: false });
-    const emailCell = () => [...el.querySelectorAll('.adm-fields > div')].find((d) => d.querySelector('.adm-label')!.textContent!.startsWith('Email'))!;
-    const mark = () => emailCell().querySelector<HTMLElement>('.adm-label .kit-pill');
+    const emailCell = () => [...el.querySelectorAll('.kit-fields > div')].find((d) => d.querySelector('.kit-label')!.textContent!.startsWith('Email'))!;
+    const mark = () => emailCell().querySelector<HTMLElement>('.kit-label .kit-pill');
     expect(mark()?.textContent!.trim()).toBe('Unverified');
     expect(mark()?.title).toBe('The address has not been confirmed since it was last set');
     edit();
@@ -50,20 +50,20 @@ describe('AttrForm', () => {
     expect(emailCell().querySelectorAll('input').length).toBe(1); // the address itself, no flag control
     TestBed.resetTestingModule();
     const verified = render(USER_FIELDS, { ...alice, email_verified: true });
-    expect(verified.el.querySelector('.adm-label .kit-pill')).toBeNull();
+    expect(verified.el.querySelector('.kit-label .kit-pill')).toBeNull();
   });
 
   it("shows an active user and a client's type as pills", () => {
     const { el } = render(USER_FIELDS, { ...alice, enabled: true, active: true });
-    expect([...el.querySelectorAll('.adm-fields .kit-pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.getAttribute('title')])).toEqual([['Active', 'kit-pill ok', null]]);
+    expect([...el.querySelectorAll('.kit-fields .kit-pill')].map((p) => [p.textContent!.trim(), [...p.classList].sort().join(' '), p.getAttribute('title')])).toEqual([['Active', 'kit-pill ok', null]]);
     TestBed.resetTestingModule();
     const c = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: true, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: true });
-    expect([...c.el.querySelectorAll('.adm-fields .kit-pill')].map((p) => p.textContent!.trim())).toEqual(['Confidential']);
+    expect([...c.el.querySelectorAll('.kit-fields .kit-pill')].map((p) => p.textContent!.trim())).toEqual(['Confidential']);
   });
 
   it('keeps the layout on edit: the same groups, cells, labels and order', () => {
     const { el, layout, edit } = render(USER_FIELDS, alice);
-    const groups = () => [...el.querySelectorAll('.adm-group')].map((h) => h.textContent);
+    const groups = () => [...el.querySelectorAll('.kit-group')].map((h) => h.textContent);
     const before = layout();
     expect(groups()).toEqual(['Identity', 'Account']);
     expect(before.map((c) => c[1])).toEqual(['Username', 'Email', 'Display name', 'Given name', 'Family name', 'Enabled', 'Active', 'Expires']);
@@ -77,10 +77,10 @@ describe('AttrForm', () => {
 
   it('shows URL lists as one row per URL, label on the left; editing adds remove buttons and an add row', () => {
     const { el, edit } = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: false, redirect_uris: ['https://a/cb', 'https://b/cb'], post_logout_redirect_uris: [], grant_types: [] });
-    const cell = () => [...el.querySelectorAll('.adm-fields > .split')].find((d) => d.querySelector('.adm-label')!.textContent!.includes('Redirect URIs'))!;
-    const empty = () => [...el.querySelectorAll('.adm-fields > .split')].find((d) => d.querySelector('.adm-label')!.textContent!.includes('Post-logout'))!;
+    const cell = () => [...el.querySelectorAll('.kit-fields > .split')].find((d) => d.querySelector('.kit-label')!.textContent!.includes('Redirect URIs'))!;
+    const empty = () => [...el.querySelectorAll('.kit-fields > .split')].find((d) => d.querySelector('.kit-label')!.textContent!.includes('Post-logout'))!;
     expect([...cell().querySelectorAll('.adm-line')].map((l) => l.textContent!.trim())).toEqual(['https://a/cb', 'https://b/cb']);
-    expect(cell().querySelectorAll('.adm-box.out').length).toBe(2); // faint outlines in view
+    expect(cell().querySelectorAll('.kit-box.out').length).toBe(2); // faint outlines in view
     expect(cell().querySelector('button')).toBeNull();
     expect(empty().querySelectorAll('.adm-line').length).toBe(1);
     expect(empty().textContent).toContain('—');
@@ -92,17 +92,17 @@ describe('AttrForm', () => {
 
   it('groups a client as Identity, URLs, Protocol, Sign-in requirement; Groups format is disabled while groups are not sent', () => {
     const { el, edit, fixture } = render(CLIENT_FIELDS, { id: 'c', client_id: 'wiki', confidential: false, redirect_uris: [], post_logout_redirect_uris: [], grant_types: [], send_groups: false, groups_format: 'name' });
-    expect([...el.querySelectorAll('.adm-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Sign-in requirement']);
+    expect([...el.querySelectorAll('.kit-group')].map((h) => h.textContent)).toEqual(['Identity', 'URLs', 'Protocol', 'Sign-in requirement']);
     // Each group's first label; Protocol opens with Grant types, labelled like Groups claim below it.
-    const heads = [...el.querySelectorAll('.adm-fields')].flatMap((g) => g.querySelector('.adm-label')?.textContent?.trim() ?? []);
+    const heads = [...el.querySelectorAll('.kit-fields')].flatMap((g) => g.querySelector('.kit-label')?.textContent?.trim() ?? []);
     expect(heads).toEqual(['Client id', 'Launch URL', 'Grant types', 'Defaults']);
     // Groups claim: one cell holding the switch and the format, no cell of its own for the format
-    const labels = [...el.querySelectorAll('.adm-label')].map((l) => l.textContent!.trim());
+    const labels = [...el.querySelectorAll('.kit-label')].map((l) => l.textContent!.trim());
     expect(labels).toContain('Groups claim');
     expect(labels).not.toContain('Groups format');
-    const cell = () => [...el.querySelectorAll('.adm-fields > div')].find((d) => d.querySelector('.adm-label')?.textContent?.includes('Groups claim'))!;
+    const cell = () => [...el.querySelectorAll('.kit-fields > div')].find((d) => d.querySelector('.kit-label')?.textContent?.includes('Groups claim'))!;
     expect(cell().querySelector('.adm-pair input[role=switch]')!.getAttribute('aria-label')).toBe('Send groups claim');
-    expect(cell().querySelector('.adm-pair .adm-box.out.dim')!.textContent!.trim()).toBe('Name');
+    expect(cell().querySelector('.adm-pair .kit-box.out.dim')!.textContent!.trim()).toBe('Name');
     edit();
     const select = cell().querySelector<HTMLSelectElement>('.adm-pair select')!;
     expect(select.disabled).toBe(true);
@@ -122,7 +122,7 @@ describe('AttrForm', () => {
     fixture.componentRef.setInput('editable', true);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const device = () => [...el.querySelectorAll('.adm-checks .adm-box')].find((b) => b.textContent!.includes('Device flow'))!;
+    const device = () => [...el.querySelectorAll('.adm-checks .kit-box')].find((b) => b.textContent!.includes('Device flow'))!;
     expect(device().getAttribute('title')).toBeNull();
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
     fixture.detectChanges();
@@ -147,20 +147,20 @@ describe('AttrForm', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     const protocol = () => {
-      const group = [...el.querySelectorAll('.adm-group')].find((h) => h.textContent === 'Protocol')!;
-      return [...group.nextElementSibling!.querySelectorAll(':scope > div')].map((d) => d.querySelector('.adm-label')!.textContent!.trim());
+      const group = [...el.querySelectorAll('.kit-group')].find((h) => h.textContent === 'Protocol')!;
+      return [...group.nextElementSibling!.querySelectorAll(':scope > div')].map((d) => d.querySelector('.kit-label')!.textContent!.trim());
     };
     const ask = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Ask every time"]')!;
-    const cellOf = () => ask().closest('.adm-fields > div')!;
+    const cellOf = () => ask().closest('.kit-fields > div')!;
     expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     expect(cellOf().textContent).toContain('Ask every time');
     expect(cellOf().classList.contains('split')).toBe(true); // label beside the switch, as the rows above
     expect(ask().checked).toBe(false);
-    const before = [...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf());
+    const before = [...el.querySelectorAll('.kit-fields > div')].indexOf(cellOf());
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
     fixture.detectChanges();
     expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
-    expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+    expect([...el.querySelectorAll('.kit-fields > div')].indexOf(cellOf())).toBe(before);
     expect(ask().disabled).toBe(false);
     ask().click();
     fixture.detectChanges();
@@ -181,20 +181,20 @@ describe('AttrForm', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     const protocol = () => {
-      const group = [...el.querySelectorAll('.adm-group')].find((h) => h.textContent === 'Protocol')!;
-      return [...group.nextElementSibling!.querySelectorAll(':scope > div')].map((d) => d.querySelector('.adm-label')!.textContent!.trim());
+      const group = [...el.querySelectorAll('.kit-group')].find((h) => h.textContent === 'Protocol')!;
+      return [...group.nextElementSibling!.querySelectorAll(':scope > div')].map((d) => d.querySelector('.kit-label')!.textContent!.trim());
     };
     const implicit = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Implicit consent"]')!;
-    const cellOf = () => implicit().closest('.adm-fields > div')!;
+    const cellOf = () => implicit().closest('.kit-fields > div')!;
     expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     expect(cellOf().textContent).toContain('Implicit consent');
     expect(cellOf().classList.contains('split')).toBe(true);
     expect(implicit().checked).toBe(true);
-    const before = [...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf());
+    const before = [...el.querySelectorAll('.kit-fields > div')].indexOf(cellOf());
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
     fixture.detectChanges();
     expect(protocol()).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
-    expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+    expect([...el.querySelectorAll('.kit-fields > div')].indexOf(cellOf())).toBe(before);
     implicit().click();
     fixture.detectChanges();
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
@@ -203,7 +203,7 @@ describe('AttrForm', () => {
     fixture.componentRef.setInput('obj', { ...gitlab, implicit_consent: false }); // the saved answer, as the editor passes it on
     fixture.detectChanges();
     expect(implicit().checked).toBe(false);
-    expect([...el.querySelectorAll('.adm-fields > div')].indexOf(cellOf())).toBe(before);
+    expect([...el.querySelectorAll('.kit-fields > div')].indexOf(cellOf())).toBe(before);
   });
 
   it('holds PKCE as the fifth Protocol row, "Require PKCE" switched off and sent for a confidential client (PKCE switched off)', async () => {
@@ -219,7 +219,7 @@ describe('AttrForm', () => {
     const el = fixture.nativeElement as HTMLElement;
     const pkce = () => el.querySelector<HTMLInputElement>('input[role=switch][aria-label="Require PKCE"]')!;
     expect(pkce().checked).toBe(true);
-    expect(pkce().closest('.adm-fields > div')!.textContent).toContain('cannot send PKCE');
+    expect(pkce().closest('.kit-fields > div')!.textContent).toContain('cannot send PKCE');
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
     fixture.detectChanges();
     pkce().click();
@@ -302,7 +302,7 @@ describe('AttrForm', () => {
     it("shows a client storing none of the five as using the server's, faded, in both modes", () => {
       const { el, edit } = render(CLIENT_FIELDS, gitlab({}, { second_factor_user_verification: false, second_factor_methods: ['totp', 'passkey'] }));
       const defaults = () => sw(el, "Use the server's sign-in requirement");
-      const faded = () => [...el.querySelectorAll<HTMLInputElement>('.adm-box.dim input[role=switch]')].map((i) => [i.getAttribute('aria-label'), i.checked]);
+      const faded = () => [...el.querySelectorAll<HTMLInputElement>('.kit-box.dim input[role=switch]')].map((i) => [i.getAttribute('aria-label'), i.checked]);
       expect(defaults().checked).toBe(true);
       const shown = [
         ['Require a second factor: The server\'s setting', false],
@@ -319,7 +319,7 @@ describe('AttrForm', () => {
       TestBed.resetTestingModule();
       const own = render(CLIENT_FIELDS, gitlab({ refuse_mail_fallback: true }));
       expect(sw(own.el, "Use the server's sign-in requirement").checked).toBe(false);
-      expect(own.el.querySelectorAll('.adm-box.dim input[role=switch]').length).toBe(0);
+      expect(own.el.querySelectorAll('.kit-box.dim input[role=switch]').length).toBe(0);
     });
 
     it("sends the five emptied when the server's are used again, never the toggle itself", async () => {
@@ -391,7 +391,7 @@ describe('AttrForm', () => {
 
     it('warns of a stored method the server no longer offers', () => {
       const { el } = render(CLIENT_FIELDS, gitlab({ second_factor_methods: ['passkey'] }, { second_factor_methods: ['totp'] }));
-      const mark = el.querySelector<HTMLElement>('.adm-label .kit-pill.warn')!;
+      const mark = el.querySelector<HTMLElement>('.kit-label .kit-pill.warn')!;
       expect(mark.textContent!.trim()).toBe('No longer counts');
       expect(mark.title).toBe('The server no longer offers passkey');
     });

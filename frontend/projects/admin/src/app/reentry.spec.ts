@@ -1,7 +1,7 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { GO_TO } from '@idp/kit';
+import { GO_TO } from '@idp/shared';
 import { ENTRY_LOOP_MS, Reentry, adminUnauthorized } from './reentry';
 
 describe('adminUnauthorized', () => {

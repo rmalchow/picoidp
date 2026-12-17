@@ -32,14 +32,8 @@ type themeImageOut struct {
 // themeValues are a theme's values: "" and null where it inherits.
 type themeValues struct {
 	Wordmark         string         `json:"wordmark"`
-	Heading          string         `json:"heading"`
-	Message          string         `json:"message"`
 	Accent           string         `json:"accent"`
-	Font             string         `json:"font"`
-	Corners          string         `json:"corners"`
-	Shadow           string         `json:"shadow"`
 	Topbar           string         `json:"topbar"`
-	LogoPlate        string         `json:"logo_plate"`
 	Logo             *themeImageOut `json:"logo"`
 	Background       *themeImageOut `json:"background"`
 	BackgroundPreset string         `json:"background_preset"`
@@ -70,8 +64,7 @@ type clientThemeOut struct {
 // valuesOf are st's theme values.
 func valuesOf(st directory.Settings) themeValues {
 	t := st.Theme
-	out := themeValues{Wordmark: t.Wordmark, Heading: t.Heading, Message: t.Message, Accent: t.Accent, Font: t.Font,
-		Corners: t.Corners, Shadow: t.Shadow, BackgroundPreset: t.BackgroundPreset, Topbar: t.Topbar, LogoPlate: t.LogoPlate}
+	out := themeValues{Wordmark: t.Wordmark, Accent: t.Accent, Topbar: t.Topbar, BackgroundPreset: t.BackgroundPreset}
 	image := func(which string) *themeImageOut {
 		ct, digest := t.Image(which)
 		if digest == "" {
@@ -162,14 +155,8 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 	}
 	var in struct {
 		Wordmark    optional[string]   `json:"wordmark"`
-		Heading     optional[string]   `json:"heading"`
-		Message     optional[string]   `json:"message"`
 		Accent      optional[string]   `json:"accent"`
-		Font        optional[string]   `json:"font"`
-		Corners     optional[string]   `json:"corners"`
-		Shadow      optional[string]   `json:"shadow"`
 		Topbar      optional[string]   `json:"topbar"`
-		LogoPlate   optional[string]   `json:"logo_plate"`
 		Preset      optional[string]   `json:"background_preset"`
 		Overridable optional[[]string] `json:"overridable"`
 	}
@@ -186,10 +173,8 @@ func (h *handler) patchTheme(w http.ResponseWriter, r *http.Request, a adm) {
 		in   optional[string]
 		dst  **string
 	}{
-		{"wordmark", in.Wordmark, &p.Wordmark}, {"heading", in.Heading, &p.Heading},
-		{"message", in.Message, &p.Message}, {"accent", in.Accent, &p.Accent},
-		{"font", in.Font, &p.Font}, {"corners", in.Corners, &p.Corners}, {"shadow", in.Shadow, &p.Shadow},
-		{"topbar", in.Topbar, &p.Topbar}, {"logo_plate", in.LogoPlate, &p.LogoPlate},
+		{"wordmark", in.Wordmark, &p.Wordmark}, {"accent", in.Accent, &p.Accent},
+		{"topbar", in.Topbar, &p.Topbar},
 		{"background_preset", in.Preset, &p.BackgroundPreset},
 	} {
 		if f.in.set && f.in.value == nil {

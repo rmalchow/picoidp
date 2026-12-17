@@ -60,15 +60,15 @@ describe('ClientEditor', () => {
     expect(el.querySelectorAll('li.kit-row')[0].querySelector('a.kit-chip-name')).toBeNull(); // unreadable: plain text
     expect(el.textContent).toContain('Who may sign in');
     expect(el.textContent).toContain('Identity and protocol');
-    // The pager ends the toolbar, after the filters.
-    expect([...el.querySelector('.kit-card.flush .kit-toolbar')!.children].map((c) => c.tagName.toLowerCase())).toEqual(['div', 'select', 'idp-pager']);
+    // The pager ends the toolbar, after the filters and the divider.
+    expect([...el.querySelector('.kit-card .kit-toolbar')!.children].map((c) => c.tagName.toLowerCase())).toEqual(['div', 'select', 'span', 'idp-pager']);
   });
 
   it('holds five Protocol rows, the consent fourth as "Implicit consent" beside its label and PKCE last (Settings grouped)', async () => {
     const { el } = await render([]);
-    const group = [...el.querySelectorAll('.adm-group')].find((h) => h.textContent === 'Protocol')!;
+    const group = [...el.querySelectorAll('.kit-group')].find((h) => h.textContent === 'Protocol')!;
     const rows = [...group.nextElementSibling!.querySelectorAll(':scope > div')];
-    expect(rows.map((d) => d.querySelector('.adm-label')!.textContent!.trim())).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
+    expect(rows.map((d) => d.querySelector('.kit-label')!.textContent!.trim())).toEqual(['Grant types', 'Groups claim', 'Account choice', 'Consent', 'PKCE']);
     const consent = rows[3].querySelector<HTMLInputElement>('input[role=switch]')!;
     expect(consent.getAttribute('aria-label')).toBe('Implicit consent');
     expect(consent.checked).toBe(false);
@@ -104,9 +104,9 @@ describe('ClientEditor', () => {
     const editors = '0193edit-0000-7000-8000-000000000001';
     const { el, api, settle } = await render([row(editors, 'group'), row('eng', 'folder')], [eng]);
     const li = el.querySelectorAll('li.kit-row')[0];
-    li.querySelector<HTMLButtonElement>('idp-confirm button')!.click();
+    li.querySelector<HTMLButtonElement>('kit-confirm button')!.click();
     await settle();
-    li.querySelector<HTMLButtonElement>('idp-confirm button.danger')!.click();
+    li.querySelector<HTMLButtonElement>('kit-confirm button.danger')!.click();
     await settle();
     expect(api.removeClientPrincipal).toHaveBeenCalledWith('wiki', editors);
     expect(api.clientPrincipals).toHaveBeenCalledTimes(2); // reloaded

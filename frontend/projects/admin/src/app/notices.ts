@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { apiError } from '@idp/kit';
+import { apiError } from '@idp/shared';
 import { filter } from 'rxjs';
 
 /**

@@ -94,18 +94,18 @@ describe('Groups', () => {
     button(rows()[0], 'Apply')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    const input = el.querySelector<HTMLInputElement>('.idp-ask input')!;
+    const input = el.querySelector<HTMLInputElement>('.kit-ask input')!;
     expect(document.activeElement).toBe(input);
     expect(input.maxLength).toBe(200);
     input.value = 'Quarter-end help';
     input.dispatchEvent(new Event('input'));
-    el.querySelector<HTMLButtonElement>('.idp-ask button[type=submit]')!.click();
+    el.querySelector<HTMLButtonElement>('.kit-ask button[type=submit]')!.click();
     const req = http.expectOne({ method: 'POST', url: '/api/me/groups/fin/request' });
     expect(req.request.body).toEqual({ kind: 'join', reason: 'Quarter-end help' });
     req.flush({ kind: 'join', reason: 'Quarter-end help', created_at: '2026-12-12T10:00:00Z' }, { status: 201, statusText: 'Created' });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelector('.idp-ask')).toBeNull();
+    expect(el.querySelector('.kit-ask')).toBeNull();
     expect(rows()[0].textContent).toContain('Requested');
     expect(button(rows()[0], 'Withdraw')).toBeDefined();
   });
@@ -114,13 +114,13 @@ describe('Groups', () => {
     const { fixture, http, el, rows, button } = await shown('mine');
     button(rows()[2], 'Request extension')!.click();
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.idp-ask button[type=submit]')!.click();
+    el.querySelector<HTMLButtonElement>('.kit-ask button[type=submit]')!.click();
     const req = http.expectOne({ method: 'POST', url: '/api/me/groups/wiki/request' });
     expect(req.request.body).toEqual({ kind: 'extend', reason: '' });
     req.flush({ error: 'requested', message: 'A request is already open.' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelector('.idp-ask .kit-field-error')!.textContent).toContain('A request for this group is already open.'); // by its code, in the current language
+    expect(el.querySelector('.kit-ask .kit-field-error')!.textContent).toContain('A request for this group is already open.'); // by its code, in the current language
   });
 
   it('withdraws a request with DELETE and offers Apply again', async () => {

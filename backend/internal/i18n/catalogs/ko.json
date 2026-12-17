@@ -70,7 +70,6 @@
   "login.another": "다른 계정",
   "login.continue_as": "{name} 계정으로 계속",
   "login.forget": "이 브라우저에서 {name} 삭제",
-  "login.heading": "로그인",
   "login.name_label": "사용자 이름 또는 이메일",
   "login.other": "다른 계정 사용",
   "login.wish_password": "비밀번호 변경",

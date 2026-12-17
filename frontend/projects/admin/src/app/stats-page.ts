@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon } from '@idp/kit';
+import { Icon } from '@idp/shared';
 import { AdminApi, type Statistics } from './admin-api';
 import { T, type Key, t } from './i18n';
 import { type ChartLine, LineChart } from './line-chart';
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
+import { NoticeRow } from './page-head';
 import { STEPS } from './rules';
 import { figureLines, total } from './stats-card';
 
@@ -48,19 +49,20 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
 /** /admin/statistics: the sign-in statistics over a chosen period, for instance administrators (the route's guard). */
 @Component({
   selector: 'idp-stats-page',
-  imports: [Icon, LineChart, PageHead, RouterLink, T],
+  imports: [Icon, LineChart, PageHead, NoticeRow, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-page-head>
-      <nav class="adm-crumbs" [attr.aria-label]="'admin.stats.location' | t"><a routerLink="/">{{ 'admin.stats.overview' | t }}</a><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ 'admin.stats.title' | t }}</span></nav>
-      <div class="page-title"><span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="shield" /></span><h1>{{ 'admin.stats.title' | t }}</h1></div>
-      <p class="page-sub">{{ 'admin.stats.sub' | t }}</p>
+    <kit-page-head>
+      <nav class="kit-crumbs" [attr.aria-label]="'admin.stats.location' | t"><ol><li><a routerLink="/">{{ 'admin.stats.overview' | t }}</a></li><li aria-current="page">{{ 'admin.stats.title' | t }}</li></ol></nav>
+      <div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="shield" /></span><h1>{{ 'admin.stats.title' | t }}</h1></div>
+      <p class="kit-page-sub">{{ 'admin.stats.sub' | t }}</p>
       <nav class="kit-tabs" [attr.aria-label]="'admin.stats.period' | t">
         @for (p of periods; track p.key) {
           <a [routerLink]="[]" [queryParams]="{ period: p.key }" [class.is-active]="p.key === current()" [attr.aria-current]="p.key === current() ? 'page' : null">{{ p.label | t }}</a>
         }
       </nav>
-    </idp-page-head>
+      <idp-notice-row class="kit-ph-notice" />
+    </kit-page-head>
     @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
     @if (stats(); as s) {
       <div class="kit-stack">
@@ -71,9 +73,9 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
             }
           </div>
           <idp-line-chart [lines]="lines()" [from]="s.from" [bucket]="s.bucket" [height]="220" />
-          @if (s.bucket === 'day') { <p class="idp-note">{{ 'admin.stats.utc_days' | t }}</p> }
+          @if (s.bucket === 'day') { <p class="kit-note">{{ 'admin.stats.utc_days' | t }}</p> }
         </section>
-        <section class="kit-card flush">
+        <section class="kit-card">
           <div class="kit-card-head"><h2>{{ 'admin.stats.totals' | t }}</h2></div>
           <table class="totals">
             <thead><tr><th scope="col">{{ 'admin.stats.step' | t }}</th>@for (o of outcomes; track o.key) { <th scope="col">{{ o.label | t }}</th> }</tr></thead>
@@ -91,7 +93,7 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
     .legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-4); font-size: var(--font-size-s); color: var(--color-text-muted); }
     .legend strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
     .swatch { display: inline-block; width: 0.75rem; height: 0.2rem; border-radius: 1px; margin-right: var(--space-2); vertical-align: middle; }
-    .idp-note { margin: var(--space-3) 0 0; font-size: var(--font-size-s); color: var(--color-text-muted); }
+    .kit-note { margin: var(--space-3) 0 0; font-size: var(--font-size-s); color: var(--color-text-muted); }
     .totals { width: 100%; border-collapse: collapse; font-size: var(--font-size-s); }
     .totals th, .totals td { padding: var(--space-2) var(--space-5); border-top: 1px solid var(--color-border); text-align: right; font-variant-numeric: tabular-nums; }
     .totals th[scope='row'], .totals thead th:first-child { text-align: left; font-weight: 500; }

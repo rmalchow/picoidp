@@ -1,140 +1,10 @@
 /*
- * The admin app's own look: page heads, the Access grid, the attribute grid, list pages' columns, audit
+ * The admin app's own look: the Access grid, the attribute grid, list pages' columns, audit
  * rows. Loaded after the kit (ci-ux 2.3): nothing here restyles a kit component; the app's rules are
- * unlayered, so they win over the kit without !important. Kit components come from kit/src/styles.
+ * unlayered, so they win over the kit without !important. Kit components come from idp-shared/src/styles.
  */
 
-/* ---- page head: breadcrumb, title row ------------------------------------------------------------ */
-/* <idp-page-head> (page-head.ts): four rows of fixed height, kept when empty, so a page's content starts
-   at the same height on every page, before its data arrives and with or without tabs; the notice row follows. */
-.page-head {
-  display: grid;
-  grid-template-rows: 1.5rem 2.5rem 1.5rem 2.5rem auto;
-  row-gap: var(--space-2);
-  margin-bottom: var(--space-5);
-}
-.page-head > div {
-  min-width: 0;
-  overflow: hidden;
-}
-.page-head > .ph-crumbs,
-.page-head > .ph-sub {
-  display: flex;
-  align-items: center;
-}
-.page-head > .ph-crumbs .adm-crumbs {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-/* The title row holds the more menu and its move/delete dialogs: they must overflow it, not be clipped. */
-.page-head > .ph-title {
-  display: flex;
-  align-items: center;
-  overflow: visible;
-}
-/* The notice row: the in-flow notice of the last action, between the tabs and the content (picogit's .page-notice).
-   Hidden when empty, so no gap is left; with a notice it takes a space above. */
-.page-head > .page-notice {
-  overflow: visible;
-}
-.page-head > .page-notice:not(:has(*)) {
-  display: none;
-}
-.page-notice:not(:empty) {
-  margin-top: var(--space-4);
-}
-/* The bottom line drawn as an inset shadow, under the active tab's underline, also without tabs. */
-.page-head > .ph-tabs {
-  display: flex;
-  align-items: stretch;
-  box-shadow: inset 0 -1px 0 var(--color-border);
-}
-.page-head > .ph-tabs .kit-tabs {
-  flex: 1;
-  margin: 0;
-  border-bottom: 0;
-  flex-wrap: nowrap;
-}
-.page-head > .ph-tabs .kit-tabs > a {
-  margin-bottom: 0;
-  margin-right: var(--space-4);
-  padding: var(--space-2) var(--space-1);
-}
-.page-title {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  flex-wrap: nowrap;
-}
-.page-title h1 {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--font-size-2xl);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.page-title .kit-pill {
-  flex: none;
-}
-.page-title .grow {
-  flex: 1;
-}
-.page-sub {
-  margin: 0;
-  color: var(--color-text-muted);
-}
-.adm-crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 1.5em;
-  font-size: var(--font-size-s);
-  color: var(--color-text-muted);
-}
-.adm-crumbs a {
-  color: var(--color-text-muted);
-  text-decoration: none;
-}
-.adm-crumbs a:hover {
-  color: var(--color-link);
-  text-decoration: underline;
-}
-.adm-crumbs .sep {
-  opacity: 0.6;
-  width: 0.9em;
-  height: 0.9em;
-}
-
 /* ---- permissions and tags ------------------------------------------------------------------------- */
-.idp-perm {
-  font-family: inherit;
-  font-weight: 500;
-}
-/* A permission held (Overview, Access): a kit pill whose revoke button is always visible (A1, 6.1.5). */
-.kit-pill > button {
-  display: inline-flex;
-  width: 1.5rem;
-  min-height: 1.5rem;
-  margin: -0.25rem -0.5rem -0.25rem 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-}
-.kit-pill > button idp-icon {
-  width: 0.75rem;
-  height: 0.75rem;
-  margin: auto;
-}
-.kit-pill > button:hover {
-  background: var(--color-danger-subtle);
-  color: var(--color-danger);
-}
 /* "and below": a recursive entry or principal folder, a tag, not a control. */
 .idp-below-tag {
   display: inline-flex;
@@ -144,7 +14,7 @@
   font-size: var(--font-size-xs);
   white-space: nowrap;
 }
-.idp-below-tag idp-icon {
+.idp-below-tag kit-icon {
   width: 0.85rem;
   height: 0.85rem;
 }
@@ -154,11 +24,11 @@
   width: 1.5rem;
   height: 1.5rem;
 }
-.idp-ev :is(.actor, .target) .kit-chip-ico idp-icon {
+.idp-ev :is(.actor, .target) .kit-chip-ico kit-icon {
   width: 0.85rem;
   height: 0.85rem;
 }
-.idp-ev :is(.actor, .target) .kit-chip-ico idp-avatar {
+.idp-ev :is(.actor, .target) .kit-chip-ico kit-avatar {
   font-size: 0.6rem;
 }
 .idp-ev :is(.actor, .target) .kit-chip-l1 {
@@ -172,291 +42,17 @@
   display: none;
 }
 
-.idp-note {
-  font-style: italic;
-}
-/* The one confirm pattern: the question inline; its danger button is outlined (forms.css, kit-btn danger confirm). */
-.idp-ask .kit-btn.danger {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-  background: transparent;
-}
-.idp-ask .kit-btn.danger:hover {
-  background: var(--color-danger-subtle);
-}
-
-/* ---- list pages: the grid of a list row at 64rem and up (object-list.ts) ----------------------- */
-.idp-lrow > .idp-c-name {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-.idp-lrow > .idp-c-path,
-.idp-lrow > .idp-c-state {
-  padding-left: 2.75rem;
-  font-size: var(--font-size-s);
-  color: var(--color-text-muted);
-}
-.idp-lrow > .idp-c-path:empty,
-.idp-lrow > .idp-c-state:empty {
-  display: none;
-}
-.idp-lrow > .idp-c-act {
-  display: none;
-}
-.idp-c-path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.3rem;
-  min-width: 0;
-}
-.idp-c-path a {
-  color: var(--color-text-muted);
-  text-decoration: none;
-}
-.idp-c-path a:hover {
-  color: var(--color-link);
-  text-decoration: underline;
-}
-.idp-c-path .sep {
-  opacity: 0.55;
-}
-.idp-c-state {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-/* Narrow: the last sign-in under the state, labelled, as the column head is not shown. */
-.idp-lrow > .idp-c-seen {
-  padding-left: 2.75rem;
-  font-size: var(--font-size-s);
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-@media (min-width: 64rem) {
-  .idp-lrow {
-    display: grid;
-    grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) auto;
-    column-gap: var(--space-4);
-    min-block-size: 3rem;
-  }
-  .idp-lrow > .idp-c-name {
-    flex: none;
-  }
-  .idp-lrow > .idp-c-path,
-  .idp-lrow > .idp-c-state,
-  .idp-lrow > .idp-c-seen {
-    padding-left: 0;
-  }
-  .idp-lrow > .idp-c-path:empty,
-  .idp-lrow > .idp-c-state:empty {
-    display: block;
-  }
-  .idp-lrow > .idp-c-act {
-    display: flex;
-  }
-  .idp-list-head {
-    display: grid;
-    grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 2.5rem;
-    column-gap: var(--space-4);
-    padding: var(--space-3) var(--space-5) var(--space-2);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-  }
-  /* Users: a Last sign-in column before the action. */
-  .idp-lrow.users {
-    grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 7rem auto;
-  }
-  .idp-list-head.users {
-    grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 7rem 2.5rem;
-  }
-  .idp-c-seen .idp-c-label {
-    display: none;
-  }
-}
-.idp-list-head {
-  display: none;
-}
-@media (min-width: 64rem) {
-  .idp-list-head {
-    display: grid;
-  }
-}
-
-/* ---- toolbar filters ------------------------------------------------------------------------------ */
-.idp-toggle-chip {
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  gap: var(--space-1);
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-s);
-  font-weight: 500;
-  color: var(--color-text-muted);
-  background: transparent;
-  border: 1px solid var(--color-border-strong);
-}
-.idp-toggle-chip idp-icon {
-  width: 0.9rem;
-  height: 0.9rem;
-}
-.idp-toggle-chip[aria-pressed='true'] {
-  color: var(--color-primary-text);
-  background: var(--color-primary-subtle);
-  border-color: transparent;
-}
-.idp-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text);
-  font-size: var(--font-size-s);
-  font-weight: 400;
-  cursor: pointer;
-  white-space: nowrap;
-}
 
 /* ---- popover menus (New, more): the wrapper; the menu is kit-menu -------------------------------- */
 .idp-pop {
   position: relative;
   display: inline-flex;
 }
-.idp-pop .kit-menu .idp-k-folder idp-icon,
-.idp-pop .kit-menu .idp-k-user idp-icon,
-.idp-pop .kit-menu .idp-k-group idp-icon,
-.idp-pop .kit-menu .idp-k-client idp-icon {
+.idp-pop .kit-menu .kit-k-folder kit-icon,
+.idp-pop .kit-menu .kit-k-user kit-icon,
+.idp-pop .kit-menu .kit-k-group kit-icon,
+.idp-pop .kit-menu .kit-k-client kit-icon {
   color: var(--k);
-}
-
-/* ---- attribute grid ------------------------------------------------------------------------------- */
-.adm-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-5);
-  margin: 0;
-}
-.adm-fields > .wide,
-.adm-fields > .split {
-  grid-column: 1 / -1;
-}
-/* Lists, links and choices: the label on the left, the values on the right, one row each. */
-.adm-fields > .split {
-  display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
-  column-gap: var(--space-5);
-  align-items: start;
-}
-.adm-fields > .split > .adm-label {
-  margin: 0;
-  line-height: var(--control-height);
-}
-@media (max-width: 40rem) {
-  .adm-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .adm-fields > .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.adm-group {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-.adm-label {
-  display: block;
-  margin: 0 0 var(--space-1);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--color-text-muted);
-}
-/* A state of the value beside its label (an email not verified): no taller than the label's line. */
-.adm-label .kit-pill.mark {
-  margin-left: var(--space-2);
-  padding-block: 0;
-  line-height: inherit;
-  letter-spacing: normal;
-}
-/* A value shown where its input goes when editing: the same box, borderless, one line. */
-.adm-box {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-m);
-  font-size: var(--font-size-m);
-}
-.adm-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A read-only value: a faint outline where its input sits when editing (a 1px hairline, 2.5.2). */
-.adm-box.out {
-  border-color: color-mix(in srgb, var(--color-border) 60%, transparent);
-}
-.req {
-  margin-left: 0.15rem;
-  color: var(--color-danger);
-}
-.nowrap {
-  white-space: nowrap;
-}
-.form-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-}
-.form-row > * {
-  min-width: 0;
-}
-.inline-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0 var(--space-5) var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-l);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-}
-
-/* ---- add rows: the last row of a list. First only the pick; once picked, the rest of the form. ----- */
-.add-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-5) var(--space-4);
-  border-top: 1px solid var(--color-border);
-}
-.add-row > .kit-search-field,
-.add-row > idp-picker,
-.add-row > select {
-  max-width: var(--card-narrow);
-}
-.form-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-.form-foot > .kit-field-error {
-  flex: 1 1 100%;
-  margin: 0;
-  text-align: right;
 }
 
 /* ---- the Access grid (access.ts, grant-row.ts) ---------------------------------------------------- */
@@ -466,14 +62,6 @@
   column-gap: var(--space-3);
 }
 .idp-acl-row,
-.idp-acl-head {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  position: relative;
-  padding: var(--space-3) var(--space-5);
-}
 .idp-acl-row:hover {
   background: var(--color-surface-hover);
 }
@@ -484,15 +72,6 @@
   left: var(--space-5);
   right: var(--space-5);
   border-top: 1px solid var(--color-border);
-}
-.idp-acl-head {
-  padding-top: 0;
-  padding-bottom: var(--space-2);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
 }
 .idp-acl-sep {
   grid-column: 1 / -1;
@@ -561,9 +140,6 @@
   .idp-acl-grid {
     display: block;
   }
-  .idp-acl-head {
-    display: none;
-  }
   .idp-acl-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -608,18 +184,14 @@
   }
 }
 
+.kit-add-row > idp-picker {
+  max-width: var(--card-narrow);
+}
+
 /* ---- responsive page padding ----------------------------------------------------------------------- */
 @media (max-width: 48rem) {
   .idp-acl-row,
-  .idp-acl-head,
   .idp-acl-sep {
-    padding-left: var(--space-4);
-    padding-right: var(--space-4);
-  }
-  .inline-form {
-    margin: 0 var(--space-4) var(--space-4);
-  }
-  .add-row {
     padding-left: var(--space-4);
     padding-right: var(--space-4);
   }

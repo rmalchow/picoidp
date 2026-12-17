@@ -91,15 +91,9 @@ func TestThemeAdmin(t *testing.T) {
 		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, carol)); m["wordmark"] != "ACME" {
 			t.Errorf("carol reads the default: %v", m)
 		}
-		// The font (theme-fonts): one of two values, else 422 naming it.
-		if m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"font": "noto-sans"}, admin)); m["font"] != "noto-sans" {
-			t.Errorf("font patched: %v", m)
-		}
-		if code, field, _ := errOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"font": "comic-sans"}, admin)); code == "" || field != "font" {
-			t.Errorf("unknown font: %s %s", code, field)
-		}
-		if m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"font": ""}, admin)); m["font"] != "" {
-			t.Errorf("font emptied: %v", m)
+		// The font is no setting of the theme any more: a PATCH naming it is an unknown field.
+		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"font": "noto-sans"}, admin); resp.StatusCode != 400 {
+			t.Errorf("font patched: %d", resp.StatusCode)
 		}
 		// The apps' top bars show the default's brand: every user's /api/me, every admin's /api/session.
 		if b := brand("/api/me", alice); b["wordmark"] != "ACME" || b["logo_url"] != nil {
@@ -116,21 +110,24 @@ func TestThemeAdmin(t *testing.T) {
 		}
 
 		// Malformed patches.
-		resp = f.req("PATCH", h, crmTheme, map[string]any{"heading": "Sign in to Sales CRM"}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["heading"] != "Sign in to Sales CRM" || m["wordmark"] != "" ||
-			m["accent"] != "" || m["message"] != "" || m["logo"] != nil || m["background"] != nil {
-			t.Errorf("crm's heading: %d %v", resp.StatusCode, m)
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"wordmark": "Sales CRM"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "Sales CRM" ||
+			m["accent"] != "" || m["logo"] != nil || m["background"] != nil {
+			t.Errorf("crm's wordmark: %d %v", resp.StatusCode, m)
 		}
-		if resp := f.req("PATCH", h, crmTheme, `{"heading": null}`, admin); resp.StatusCode != 400 {
+		if resp := f.req("PATCH", h, crmTheme, `{"wordmark": null}`, admin); resp.StatusCode != 400 {
 			t.Errorf("null: %d", resp.StatusCode)
-		} else if _, field, _ := errOf(t, resp); field != "heading" {
+		} else if _, field, _ := errOf(t, resp); field != "wordmark" {
 			t.Errorf("null names %q", field)
 		}
-		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, carol)); m["heading"] != "Sign in to Sales CRM" {
+		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, carol)); m["wordmark"] != "Sales CRM" {
 			t.Errorf("after null: %v", m)
 		}
 		if resp := f.req("PATCH", h, crmTheme, `{"title": "x"}`, admin); resp.StatusCode != 400 {
 			t.Errorf("unknown field: %d", resp.StatusCode)
+		}
+		if resp := f.req("PATCH", h, crmTheme, `{"heading": "Sign in to Sales CRM"}`, admin); resp.StatusCode != 400 {
+			t.Errorf("removed field heading: %d", resp.StatusCode)
 		}
 		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#f59e0b"}, admin)
 		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["accent"] != "#f59e0b" {
@@ -214,16 +211,16 @@ func TestThemeAdmin(t *testing.T) {
 		if err := gdb.Where("action = ?", "theme.update").Order("occurred_at, id").Find(&evs).Error; err != nil {
 			t.Fatal(err)
 		}
-		if len(evs) != 9 { // two of them the font's, set and emptied
+		if len(evs) != 7 {
 			t.Fatalf("%d theme.update events", len(evs))
 		}
 		if e := evs[0]; e.Target() != directory.RootID || e.ActorName != "admin" || !strings.Contains(e.Detail, `"accent":["","#0b5cad"]`) {
 			t.Errorf("patch event: %+v", e)
 		}
-		if e := evs[1]; !strings.Contains(e.Detail, `"font":["","noto-sans"]`) {
-			t.Errorf("font event: %+v", e)
+		if e := evs[1]; e.Target() != crm.ID || !strings.Contains(e.Detail, `"wordmark":["","Sales CRM"]`) {
+			t.Errorf("crm event: %+v", e)
 		}
-		if e := evs[6]; e.Target() != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
+		if e := evs[4]; e.Target() != directory.RootID || !strings.Contains(e.Detail, `"logo":[null,{"bytes":`) ||
 			!strings.Contains(e.Detail, `"height":102,"width":512}`) || len(e.Detail) > 300 {
 			t.Errorf("upload event: %+v", e)
 		}
@@ -296,12 +293,12 @@ func TestThemeAdminLocks(t *testing.T) {
 		}
 
 		// Overrides replaced, canonical order; the wordmark set too.
-		resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading", "wordmark"}, "wordmark": "ACME"}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || !equalStrings(m["overridable"], "wordmark", "heading") || m["wordmark"] != "ACME" {
+		resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"logo", "wordmark"}, "wordmark": "ACME"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || !equalStrings(m["overridable"], "wordmark", "logo") || m["wordmark"] != "ACME" {
 			t.Errorf("overrides replaced: %d %v", resp.StatusCode, m)
 		}
 		// Unknown overridable field: 422 naming overridable, nothing changed.
-		resp = f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading", "require_mfa"}}, admin)
+		resp = f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"wordmark", "require_mfa"}}, admin)
 		if code, field, _ := errOf(t, resp); resp.StatusCode != 422 || code != "invalid" || field != "overridable" {
 			t.Errorf("unknown overridable: %d %s %s", resp.StatusCode, code, field)
 		}
@@ -313,7 +310,7 @@ func TestThemeAdminLocks(t *testing.T) {
 			t.Errorf("overridable on a client: %d", resp.StatusCode)
 		}
 		// Default read with overrides.
-		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin)); !equalStrings(m["overridable"], "wordmark", "heading") {
+		if m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin)); !equalStrings(m["overridable"], "wordmark", "logo") {
 			t.Errorf("default after refusals: %v", m["overridable"])
 		}
 
@@ -322,25 +319,26 @@ func TestThemeAdminLocks(t *testing.T) {
 		m := jsonOf(t, resp)
 		def, _ := m["default"].(map[string]any)
 		if resp.StatusCode != 200 || def == nil || def["wordmark"] != "ACME" ||
-			!equalStrings(m["locked"], "message", "accent", "font", "corners", "shadow", "topbar", "logo_plate", "logo", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
+			!equalStrings(m["locked"], "accent", "topbar", "background") || m["accent"] != "#c2410c" || m["logo"] == nil {
 			t.Errorf("carol reads crm: %d %v", resp.StatusCode, m)
 		}
 
 		// Locked field refused: 409 naming it, crm unchanged.
-		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#0b5cad", "heading": "CRM"}, admin)
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#0b5cad", "wordmark": "CRM"}, admin)
 		if code, field, _ := errOf(t, resp); resp.StatusCode != 409 || code != "locked" || field != "accent" {
 			t.Errorf("locked accent: %d %s %s", resp.StatusCode, code, field)
 		}
-		// Locked image upload: 409 naming it, the body not read.
-		if code, field, _ := errOf(t, f.putUnread(h, crmTheme+"/logo", "image/png", admin)); code != "locked" || field != "logo" {
-			t.Errorf("locked logo upload: %s %s", code, field)
+		// Locked image upload: 409 naming it, the body not read. The logo is overridable here; the
+		// background is the locked image.
+		if code, field, _ := errOf(t, f.putUnread(h, crmTheme+"/background", "image/png", admin)); code != "locked" || field != "background" {
+			t.Errorf("locked background upload: %s %s", code, field)
 		}
-		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, admin)); m["accent"] != "#c2410c" || m["heading"] != "" || m["logo"] == nil {
+		if m := jsonOf(t, f.req("GET", h, crmTheme, nil, admin)); m["accent"] != "#c2410c" || m["wordmark"] != "" || m["logo"] == nil {
 			t.Errorf("crm after refusals: %v", m)
 		}
 		// The kept value with another field is accepted.
-		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#c2410c", "heading": "CRM"}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["heading"] != "CRM" {
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"accent": "#c2410c", "wordmark": "CRM"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "CRM" {
 			t.Errorf("kept value: %d %v", resp.StatusCode, m)
 		}
 		// Locked field emptied, locked image removed: 200, nothing stored.
@@ -361,15 +359,14 @@ func TestThemeAdminLocks(t *testing.T) {
 		if err := gdb.Where("action = ? AND detail LIKE ?", "theme.update", "%overridable%").Take(&ev).Error; err != nil {
 			t.Fatal(err)
 		}
-		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","heading","message","accent","font","corners","shadow","topbar","logo_plate","logo","background"],["wordmark","heading"]]`) {
+		if ev.Target() != directory.RootID || !strings.Contains(ev.Detail, `"overridable":[["wordmark","accent","topbar","logo","background"],["wordmark","logo"]]`) {
 			t.Errorf("overridable event: %+v", ev)
 		}
 	})
 }
 
-// The looks through the admin API (theme-looks): corners, shadow and the background preset patched
-// and checked; a preset and an image replace each other; the background's lock and configuration
-// cover the preset.
+// The looks through the admin API (theme-looks): the background preset patched and checked; a
+// preset and an image replace each other; the background's lock and configuration cover the preset.
 func TestThemeAdminLooks(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newAdminFixture(t, gdb, "")
@@ -383,15 +380,17 @@ func TestThemeAdminLooks(t *testing.T) {
 		}
 		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
 
-		m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"corners": "round", "shadow": "none", "background_preset": "dots"}, admin))
-		if m["corners"] != "round" || m["shadow"] != "none" || m["background_preset"] != "dots" {
+		m := jsonOf(t, f.req("PATCH", h, "/api/theme", map[string]any{"background_preset": "dots"}, admin))
+		if m["background_preset"] != "dots" {
 			t.Errorf("looks patched: %v", m)
 		}
-		for _, k := range []string{"corners", "shadow", "background_preset"} {
-			resp := f.req("PATCH", h, "/api/theme", map[string]any{k: "blob"}, admin)
-			if _, field, _ := errOf(t, resp); resp.StatusCode != 422 || field != k {
-				t.Errorf("unknown %s: %d %s", k, resp.StatusCode, field)
-			}
+		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"background_preset": "blob"}, admin); resp.StatusCode != 422 {
+			t.Errorf("unknown background_preset: %d", resp.StatusCode)
+		} else if _, field, _ := errOf(t, resp); field != "background_preset" {
+			t.Errorf("unknown background_preset names %q", field)
+		}
+		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"corners": "round"}, admin); resp.StatusCode != 400 {
+			t.Errorf("removed corners: %d", resp.StatusCode)
 		}
 		// An image replaces the preset; a preset the image.
 		resp := f.upload("PUT", h, "/api/theme/background", "image/png", pngOf(t, 64, 40), admin)
@@ -403,7 +402,7 @@ func TestThemeAdminLooks(t *testing.T) {
 		}
 
 		// Locking the background locks its preset: a client's preset is refused naming it.
-		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading"}}, admin); resp.StatusCode != 200 {
+		if resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"logo"}}, admin); resp.StatusCode != 200 {
 			t.Fatalf("lock: %d", resp.StatusCode)
 		}
 		resp = f.req("PATCH", h, crmTheme, map[string]any{"background_preset": "plain"}, admin)

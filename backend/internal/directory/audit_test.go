@@ -1,6 +1,13 @@
 package directory
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -58,4 +65,70 @@ func TestAuditWithoutTarget(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestAuditFilters: the actor and action filters select the events they name, and together.
+func TestAuditFilters(t *testing.T) {
+	each(t, func(t *testing.T, s *Service, gdb *gorm.DB) {
+		alice := must[User](t)(s.CreateUser(ctx, System, RootID, user("alice")))
+		off, on := false, true
+		must[User](t)(s.UpdateUser(ctx, carol, alice.ID, UserPatch{Enabled: &off}))
+		must[User](t)(s.UpdateUser(ctx, System, alice.ID, UserPatch{Enabled: &on}))
+		count := func(q AuditQuery) int {
+			q.Limit = 50
+			return len(must[[]AuditEvent](t)(s.Audit(ctx, q)))
+		}
+		if n := count(AuditQuery{Actor: &carol.ID}); n != 1 {
+			t.Errorf("events by carol: %d, want 1", n)
+		}
+		if n := count(AuditQuery{Action: "user.update"}); n != 2 {
+			t.Errorf("user.update events: %d, want 2", n)
+		}
+		if n := count(AuditQuery{Actor: &carol.ID, Action: "user.update"}); n != 1 {
+			t.Errorf("user.update by carol: %d, want 1", n)
+		}
+		if n := count(AuditQuery{Actor: &carol.ID, Action: "user.create"}); n != 0 {
+			t.Errorf("user.create by carol: %d, want 0", n)
+		}
+	})
+}
+
+// TestAuditActionsListed: every action literal passed to a record call in the backend is in
+// AuditActions. The actions built from a kind ("<kind>.move", "<kind>.delete") and the request
+// decisions passed as a variable are not literals here and are listed by hand.
+func TestAuditActionsListed(t *testing.T) {
+	fset := token.NewFileSet()
+	err := filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		f, err := parser.ParseFile(fset, p, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) < 3 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			switch sel.Sel.Name {
+			case "record", "Record", "event":
+				if lit, ok := call.Args[2].(*ast.BasicLit); ok {
+					action, _ := strconv.Unquote(lit.Value)
+					if !ValidAuditAction(action) {
+						t.Errorf("%s: action %q is not in AuditActions", fset.Position(lit.Pos()), action)
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

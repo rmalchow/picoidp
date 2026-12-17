@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon, Pager, Paging } from '@idp/kit';
+import { Icon, Pager, Paging, apiError } from '@idp/shared';
 import { AdminApi, type DirObject, type FolderObj, type Kind, type ListObj } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Chip } from './chip';
@@ -21,10 +21,9 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
     <section class="kit-card">
       <idp-attr-form [title]="'admin.kind.folder' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
     </section>
-    <section class="kit-card flush">
-      <div class="kit-card-head"><h2>{{ 'admin.folder.children' | t }}</h2></div>
-      <div class="kit-toolbar"><idp-pager [paging]="paging" /></div>
-      @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
+    <section class="kit-card" [attr.aria-busy]="paging.loading() || null">
+      <div class="kit-card-head"><h2>{{ 'admin.folder.children' | t }}</h2><div class="kit-card-actions"><idp-pager [paging]="paging" /></div></div>
+      @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ apiError(e).message }}</p> }
       <ul class="kit-rows">
         @for (c of paging.items(); track c.id) {
           <li class="kit-row"><idp-chip [obj]="c" size="list" [showPath]="false" /></li>
@@ -32,20 +31,20 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
       </ul>
       @if (!paging.items().length && !paging.loading() && !paging.error()) {
         <div class="kit-empty small">
-          <span class="idp-big-ico idp-k-folder"><idp-icon name="folder-open" /></span>
+          <span class="kit-big-ico kit-k-folder"><kit-icon name="folder-open" /></span>
           <p>{{ 'admin.folder.empty' | t }}</p>
         </div>
       }
       @if (can(obj(), 'create')) {
-        <div class="add-row new">
+        <div class="kit-add-row new">
           <span class="idp-pop">
             <button type="button" aria-haspopup="menu" [attr.aria-expanded]="menu()" (click)="menu.set(!menu())">
-              <idp-icon name="plus" /> {{ 'admin.folder.new' | t }} <idp-icon class="caret" name="chevron-down" />
+              <kit-icon name="plus" /> {{ 'admin.folder.new' | t }} <kit-icon class="caret" name="chevron-down" />
             </button>
             @if (menu()) {
               <div class="kit-menu" role="menu" [attr.aria-label]="'admin.folder.new_menu' | t">
                 @for (k of kinds; track k) {
-                  <a role="menuitem" [class]="'k-' + k" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }" (click)="menu.set(false)"><idp-icon [name]="icon[k]" /> {{ title[k] | t }}</a>
+                  <a role="menuitem" [class]="'k-' + k" [routerLink]="['/', plural[k], 'new']" [queryParams]="{ folder: obj().id }" (click)="menu.set(false)"><kit-icon [name]="icon[k]" /> {{ title[k] | t }}</a>
                 }
               </div>
             }
@@ -58,13 +57,13 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
     </section>
   `,
   styles: `
-    .kit-toolbar { border-top: 0; padding-top: 0; }
     .new { flex-direction: row; }
     .new .kit-menu { left: 0; right: auto; }
     .caret { margin-left: var(--space-1); }
   `,
 })
 export class FolderAttrs {
+  protected readonly apiError = apiError;
   private readonly api = inject(AdminApi);
   readonly obj = input.required<FolderObj>();
   readonly changed = output<DirObject>();

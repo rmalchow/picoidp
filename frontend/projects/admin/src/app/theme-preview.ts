@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { AppLogo, BrandLockup, BrandMark, Theme } from '@idp/kit';
+import { AppLogo, IdpBrandMark, PRODUCT, Theme } from '@idp/shared';
 import { T, t } from './i18n';
-import { type AppliedTheme, fontStack, isHex } from './login-theme';
+import { type AppliedTheme, isHex } from './login-theme';
 
 /**
  * The background presets (theme-looks design Decision 3) for any box carrying `--accent`, listed after a
@@ -76,41 +76,34 @@ export interface PreviewBand {
 
 /**
  * <idp-theme-preview [theme]="applied">: a static picture of /login under a theme (admin-theming-ui
- * design Decision 9): the tab title, the top bar (the logo or the built-in mark, and the wordmark a theme
- * sets beside it, as the page's opaque bar draws them; one-top-bar), the card with heading,
- * message, a field and the button in the accent, the background. Drawn from the values, never a frame;
- * nothing in it is focusable. Fixed light colours from static/idp.css's light palette, not the admin
- * app's tokens, which follow the admin's own light or dark mode. The button's text and the built-in
- * logo's shade are derived from the accent as the sign-in page's stylesheet derives them (accentShades).
+ * design Decision 9): the tab title, the top bar in the accent (the logo or the built-in mark, and the wordmark
+ * a theme sets beside it), the card with a field and the button in the accent, the background. Drawn from the
+ * values, never a frame; nothing in it is focusable. Fixed light colours from static/idp.css's light palette,
+ * not the admin app's tokens, which follow the admin's own light or dark mode. The button's text and the
+ * built-in logo's shade are derived from the accent as the sign-in page's stylesheet derives them (accentShades).
  * With [band] (a client's preview), the card begins with the client band the sign-in pages show for
  * that client: its logo, or the generic disc, and its name (signin-client-chip design Decision 10).
  */
 @Component({
   selector: 'idp-theme-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppLogo, BrandLockup, BrandMark, T],
+  imports: [AppLogo, IdpBrandMark, T],
   template: `
     <figure>
-      <div [class]="'frame corners-' + theme().corners + ' shadow-' + theme().shadow" [class.dark]="dark()" role="img" [attr.aria-label]="'admin.preview.aria' | t" [style.font-family]="font()" [style.--accent]="theme().accent"
+      <div class="frame" [class.dark]="dark()" role="img" [attr.aria-label]="'admin.preview.aria' | t" [style.--accent]="theme().accent"
         [style.--accent-on]="shades()?.on" [style.--accent-text]="shades()?.text" [style.--accent-text-dark]="shades()?.textDark">
         <div class="tab"><span class="dot" aria-hidden="true"></span><span class="title">{{ title() }}</span></div>
         <div [class]="pageClass()" [style.background-image]="bg()">
-          <div [class]="'top bar-' + theme().topbar" [attr.data-plate]="theme().logo_plate">
-            @if (theme().logo; as l) {
-              <span class="logo-box"><img class="logo" [src]="l.url" [alt]="theme().wordmark" /></span>
-            } @else if (theme().wordmarkText) {
-              <idp-brand-mark class="builtin on-baseline" />
-            } @else {
-              <idp-brand-lockup class="builtin" />
-            }
-            @if (theme().wordmarkText; as w) { <span class="wordmark">{{ w }}</span> }
+          <div [class]="'top bar-' + theme().topbar">
+            <span class="logo-box">
+              @if (theme().logo; as l) { <img class="logo" [src]="l.url" [alt]="theme().wordmark" /> } @else { <idp-brand-mark class="builtin" /> }
+            </span>
+            <span class="wordmark">{{ theme().wordmarkText || productName }}</span>
           </div>
           <div class="card">
             @if (band(); as b) {
-              <p class="band"><idp-app-logo [src]="b.logo" /><span class="name">{{ b.name }}</span></p>
+              <p class="band"><kit-app-logo [src]="b.logo" /><span class="name">{{ b.name }}</span></p>
             }
-            <p class="heading">{{ theme().heading }}</p>
-            @if (theme().message) { <p class="message">{{ theme().message }}</p> }
             <span class="field" aria-hidden="true"></span>
             <span class="button">{{ 'admin.preview.sign_in' | t }}</span>
           </div>
@@ -142,31 +135,22 @@ export interface PreviewBand {
     .dot { width: 0.6rem; height: 0.6rem; border-radius: 2px; background: var(--p-strong); flex: none; }
     .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .page { aspect-ratio: 16 / 10; display: flex; flex-direction: column; background: var(--p-bg) center / cover no-repeat; }
-    /* Corners and shadow (Decision 4), at the preview's scale: --pr-l the card's, --pr-m the field's and button's. */
+    /* The built-in look's corners (medium) and shadow (soft), at the preview's scale: 8 px the card's, 5 px the field's and button's. */
     .frame { --pr-l: 8px; --pr-m: 5px; --pshadow: 0 1px 2px rgb(22 26 32 / 0.04), 0 5px 18px rgb(22 26 32 / 0.08); }
-    .frame.corners-square { --pr-l: 0; --pr-m: 0; }
-    .frame.corners-small { --pr-l: 4px; --pr-m: 3px; }
-    .frame.corners-large { --pr-l: 13px; --pr-m: 7px; }
-    .frame.corners-round { --pr-l: 18px; --pr-m: 999px; }
-    .frame.shadow-none { --pshadow: none; }
-    .frame.shadow-strong { --pshadow: 0 2px 4px rgb(22 26 32 / 0.06), 0 14px 40px rgb(22 26 32 / 0.2); }
-    .frame.dark:not(.shadow-none) { --pshadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 5px 18px rgb(0 0 0 / 0.35); }
-    .frame.dark.shadow-strong { --pshadow: 0 2px 4px rgb(0 0 0 / 0.35), 0 14px 40px rgb(0 0 0 / 0.6); }
+    .frame.dark { --pshadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 5px 18px rgb(0 0 0 / 0.35); }
     /* Over an image in the dark scheme, idp.css keeps the shadow light. */
-    .frame.dark:not(.shadow-none) .page.backdrop { --pshadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 5px 15px rgb(0 0 0 / 0.18); }
+    .frame.dark .page.backdrop { --pshadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 5px 15px rgb(0 0 0 / 0.18); }
     /* The top bar (idp.css .top), opaque over a background too, at 2.75/3.25 of the page's. */
-    .top { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; gap: 0.4rem; height: 2.75rem; padding: 0 0.9rem; flex: none; background: var(--p-surface); border-bottom: 1px solid var(--p-border);
+    .top { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 0.4rem; height: 2.75rem; padding: 0 0 0 0.9rem; flex: none; background: var(--p-surface); border-bottom: 1px solid var(--p-border);
       position: relative; z-index: 1; box-shadow: 0 1px 2px rgb(22 26 32 / 0.05), 0 2px 10px rgb(22 26 32 / 0.06); }
     .frame.dark .top { box-shadow: none; }
-    /* The top bar's style and logo plate (topbar-style design.md Decisions 2, 3), as idp.css draws them. */
+    /* The top bar's style (topbar-style design.md Decision 2), as idp.css draws it. */
     .top.bar-dark { background: var(--bar-dark-surface); border-bottom-color: var(--bar-dark-surface); box-shadow: none; --p-text: var(--bar-dark-text); --p-link: var(--color-primary); }
     .top.bar-accent { background: var(--accent, var(--color-primary)); border-bottom-color: var(--accent, var(--color-primary)); box-shadow: none; --p-text: var(--accent-on, var(--color-text-inverse)); --p-link: var(--bar-accent-ink); }
-        .top[data-plate='light'].bar-dark .logo, .top[data-plate='light'].bar-accent .logo,
-    .frame.dark .top[data-plate='light'].bar-follow .logo { padding: 0.1rem 0.3rem; border-radius: 4px; background: var(--logo-plate); }
-    .logo { display: block; max-height: 1.7rem; max-width: 8.5rem; }
-    /* The name's baseline as on the sign-in page (builtin-lockup): the logo centred on the capitals. */
-    .logo-box { display: block; flex: none; height: 0.65rem; }
-    .logo-box .logo { position: relative; top: 50%; transform: translateY(-50%); }
+    /* The logo area: a square the height of the bar, as in the kit's top bar; the logo fills it. */
+    .logo-box { display: flex; flex: none; width: 2.75rem; height: 2.75rem; }
+    .logo-box > * { display: block; width: 100%; height: 100%; }
+    .logo { object-fit: contain; }
     .wordmark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 0.9rem; letter-spacing: -0.02em; line-height: 1.3; }
     /* The built-in logo, the page's 2rem at 1.75/2.5, in the page's link shade. */
     .builtin { color: var(--p-link); }
@@ -191,8 +175,6 @@ export interface PreviewBand {
     }
     .page.backdrop { isolation: isolate; }
     .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .heading { margin: 0; font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
-    .message { margin: 0; font-size: 0.75rem; color: var(--p-muted); white-space: pre-line; overflow-wrap: anywhere; }
     .field { display: block; height: 1.5rem; border: 1px solid var(--p-strong); border-radius: var(--pr-m); background: var(--p-surface); }
     .button { display: flex; align-items: center; justify-content: center; height: 1.6rem; border-radius: var(--pr-m); background: var(--accent); color: var(--accent-on, #ffffff); font-size: 0.75rem; font-weight: 600; }
   `, PRESET_STYLES],
@@ -204,10 +186,10 @@ export class ThemePreview {
   protected readonly shades = computed(() => accentShades(this.theme().accent));
   /** The scheme shown: the admin app's own at first, then the switch below the preview's. */
   protected readonly dark = signal(inject(Theme).mode() === 'dark');
-  /** The page's font stack, the theme's font at its head, as /static/fonts/fonts.css gives the sign-in page (theme-fonts). */
-  protected readonly font = computed(() => fontStack(this.theme().font));
   /** The tab title /login has: "Sign in · <wordmark>", in the current language. */
   protected readonly title = computed(() => t('admin.preview.title', { wordmark: this.theme().wordmark }));
+  /** The name shown after the logo when the theme sets no wordmark: the product's name, as text. */
+  protected readonly productName = PRODUCT.name;
   /** The page: a background image, else the preset's class. */
   protected readonly pageClass = computed(() => {
     const t = this.theme();

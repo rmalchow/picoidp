@@ -93,16 +93,10 @@ func TestThemeCSS(t *testing.T) {
 			"  --accent-on: #000000;\n  --accent-hover: #f7b13c;\n  --accent-text: #935f07;\n  --accent-text-dark: #f59e0b;\n}\n"},
 		{"background", directory.Theme{}, directory.Theme{BackgroundType: "image/jpeg", BackgroundDigest: bg},
 			":root {\n  --backdrop: url(\"/theme/" + crm.String() + "/background?v=e4e4e4e4e4e4e4e4\");\n}\n"},
-		{"both", directory.Theme{Accent: "#0b5cad", BackgroundType: "image/jpeg", BackgroundDigest: bg}, directory.Theme{Heading: "x"},
+		{"both", directory.Theme{Accent: "#0b5cad", BackgroundType: "image/jpeg", BackgroundDigest: bg}, directory.Theme{Wordmark: "x"},
 			":root {\n  --accent: #0b5cad;\n  --accent-on: #ffffff;\n  --accent-hover: #094a8a;\n  --accent-text: #0b5cad;\n" +
 				"  --accent-text-dark: #6095ca;\n  --backdrop: url(\"/theme/default/background?v=e4e4e4e4e4e4e4e4\");\n}\n"},
 		{"hand-edited accent", directory.Theme{Accent: "red;}"}, directory.Theme{}, ":root {\n}\n"},
-		// The font (theme-fonts): Noto Sans heads the stack; roboto-condensed, the built-in head, writes
-		// nothing, also over a default of Noto Sans; a locked font is the default's.
-		{"font", directory.Theme{}, directory.Theme{Font: "noto-sans"}, ":root {\n  --font: 'Noto Sans';\n}\n"},
-		{"font back to Roboto", directory.Theme{Font: "noto-sans"}, directory.Theme{Font: "roboto-condensed"}, ":root {\n}\n"},
-		{"font locked", directory.Theme{Font: "noto-sans", Locked: "font"}, directory.Theme{Font: "roboto-condensed"}, ":root {\n  --font: 'Noto Sans';\n}\n"},
-		{"hand-edited font", directory.Theme{Font: "x;}"}, directory.Theme{}, ":root {\n}\n"},
 	} {
 		m := h.merge(context.Background(), directory.Settings{Theme: c.def}, directory.Settings{ID: crm, Theme: c.own})
 		if got := m.css(); got != c.want {
@@ -166,14 +160,14 @@ func newThemedFixture(t *testing.T, gdb *gorm.DB) *themedFixture {
 	for _, step := range []func() (directory.Settings, error){
 		func() (directory.Settings, error) {
 			return f.dir.UpdateTheme(ctx, sys, directory.DefaultSettingsID, directory.ThemePatch{
-				Wordmark: s("ACME"), Heading: s("Sign in to ACME"), Message: s("Use your company account."), Accent: s("#0b5cad")})
+				Wordmark: s("ACME"), Accent: s("#0b5cad")})
 		},
 		func() (directory.Settings, error) {
 			logo := logoPNG(t, 480, 120, color.RGBA{11, 92, 173, 255})
 			return f.dir.SetThemeImage(ctx, sys, directory.DefaultSettingsID, "logo", &logo)
 		},
 		func() (directory.Settings, error) {
-			return f.dir.UpdateTheme(ctx, sys, f.crm.ID, directory.ThemePatch{Heading: s("Sign in to Sales CRM"), Accent: s("#c2410c")})
+			return f.dir.UpdateTheme(ctx, sys, f.crm.ID, directory.ThemePatch{Accent: s("#c2410c")})
 		},
 		func() (directory.Settings, error) {
 			logo := logoPNG(t, 300, 80, color.RGBA{194, 65, 12, 255})
@@ -213,14 +207,13 @@ func TestThemedPages(t *testing.T) {
 
 		// The worked example through /login.
 		resp := f.do(t, "GET", "/login?return="+url.QueryEscape(crmAuth), "", nil)
-		wants("crm", body(resp), crm, "<title>Sign in · ACME</title>", "<h1>Sign in to Sales CRM</h1>",
-			`<p class="lede message">Use your company account.</p>`, `<body class="auth accent bg-aurora corners-medium shadow-soft">`,
+		wants("crm", body(resp), crm, "<title>Sign in · ACME</title>", `<body class="auth accent bg-aurora">`,
 			`<img class="brand-logo" src="/theme/`+crm+`/logo?v=`, `alt="ACME"`)
 		if resp.Header.Get("Content-Security-Policy") != csp {
 			t.Errorf("CSP %q", resp.Header.Get("Content-Security-Policy"))
 		}
 		wants("profile", body(f.do(t, "GET", "/login?return=/profile/", "", nil)), "default",
-			"<h1>Sign in to ACME</h1>", `src="/theme/default/logo?v=`)
+			"<title>Sign in · ACME</title>", `src="/theme/default/logo?v=`)
 		wants("unknown client", body(f.do(t, "GET", "/login?return="+url.QueryEscape(authorizeURL("client_id", "nope")), "", nil)), "default")
 
 		// A failed password re-renders crm's page.
@@ -228,7 +221,7 @@ func TestThemedPages(t *testing.T) {
 		if resp.StatusCode != 401 {
 			t.Errorf("wrong password: %d", resp.StatusCode)
 		}
-		wants("401", body(resp), crm, "Sign in to Sales CRM")
+		wants("401", body(resp), crm, "<title>Sign in · ACME</title>")
 
 		// The authorization's own notice: crm admits nobody.
 		bob := f.loginFor(t, "bob", crmAuth, "")
@@ -245,7 +238,7 @@ func TestThemedPages(t *testing.T) {
 		bob = f.loginFor(t, "bob", "", bob) // and to My profile, for /logout below
 		q := url.Values{"id_token_hint": {hint}}
 		wants("logout confirmation", body(f.do(t, "GET", "/oauth2/logout?"+q.Encode(), bob, nil)), wiki,
-			`action="/oauth2/logout"`, `body class="auth accent backdrop corners-medium shadow-soft"`)
+			`action="/oauth2/logout"`, `body class="auth accent backdrop"`)
 		q.Set("post_logout_redirect_uri", "https://evil.example/")
 		resp = f.do(t, "GET", "/oauth2/logout?"+q.Encode(), bob, nil)
 		if resp.StatusCode != 400 {
@@ -317,7 +310,7 @@ func TestThemedPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		wants("no logo, crm", body(f.do(t, "GET", "/login?return="+url.QueryEscape(crmAuth), "", nil)), crm,
-			`<body class="auth accent bg-aurora corners-medium shadow-soft">`, `<svg class="brand-logo builtin"`, `</svg><span class="wordmark">`, `href="/theme/`+crm+`.css?v=`)
+			`<body class="auth accent bg-aurora">`, `<svg class="brand-logo builtin"`, `</svg><span class="wordmark">`, `href="/theme/`+crm+`.css?v=`)
 
 		// Themes that cannot be read: the built-in look, status 200.
 		failing := func(db *gorm.DB) {
@@ -452,7 +445,7 @@ func TestThemeFiles(t *testing.T) {
 		}
 		empty := ""
 		if _, err := f.dir.UpdateTheme(ctx, directory.System, directory.DefaultSettingsID, directory.ThemePatch{
-			Wordmark: &empty, Heading: &empty, Message: &empty, Accent: &empty}); err != nil {
+			Wordmark: &empty, Accent: &empty}); err != nil {
 			t.Fatal(err)
 		}
 		if resp := f.do(t, "GET", "/theme/default.css", "", nil); resp.StatusCode != 200 || body(resp) != ":root {\n}\n" {
@@ -476,14 +469,14 @@ func TestUnthemedPage(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
 		b := body(f.do(t, "GET", "/login?return="+url.QueryEscape(authorizeURL()), "", nil))
-		if strings.Contains(b, "/theme/") || !strings.Contains(b, "<h1>Sign in</h1>") || !strings.Contains(b, `<body class="auth bg-aurora corners-medium shadow-soft">`) {
+		if strings.Contains(b, "/theme/") || strings.Contains(b, "<h1") || !strings.Contains(b, `<body class="auth bg-aurora">`) {
 			t.Errorf("unthemed page:\n%s", b)
 		}
 	})
 }
 
 // The looks (theme-looks): the background as one unit, image or preset, client over default over
-// built-in; corners and shadow field by field; each a body class.
+// built-in; each a body class.
 func TestThemeLooks(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newThemedFixture(t, gdb)
@@ -499,21 +492,21 @@ func TestThemeLooks(t *testing.T) {
 			return body(f.do(t, "GET", "/login?return="+url.QueryEscape(ret), "", nil))
 		}
 		if _, err := f.dir.UpdateTheme(ctx, sys, directory.DefaultSettingsID, directory.ThemePatch{
-			Corners: s("round"), Shadow: s("strong"), BackgroundPreset: s("grid")}); err != nil {
+			BackgroundPreset: s("grid")}); err != nil {
 			t.Fatal(err)
 		}
-		if b := page("/profile/"); !strings.Contains(b, `<body class="auth accent bg-grid turn-7 corners-round shadow-strong">`) {
+		if b := page("/profile/"); !strings.Contains(b, `<body class="auth accent bg-grid turn-7">`) {
 			t.Errorf("default's looks:\n%s", b)
 		}
-		// crm: its own preset and corners; its shadow inherited.
-		if _, err := f.dir.UpdateTheme(ctx, sys, f.crm.ID, directory.ThemePatch{Corners: s("square"), BackgroundPreset: s("dots")}); err != nil {
+		// crm: its own preset.
+		if _, err := f.dir.UpdateTheme(ctx, sys, f.crm.ID, directory.ThemePatch{BackgroundPreset: s("dots")}); err != nil {
 			t.Fatal(err)
 		}
-		if b := page(crmAuth); !strings.Contains(b, `<body class="auth accent bg-dots turn-7 corners-square shadow-strong">`) {
+		if b := page(crmAuth); !strings.Contains(b, `<body class="auth accent bg-dots turn-7">`) {
 			t.Errorf("crm's looks:\n%s", b)
 		}
 		// A client's image beats the default's preset; no bg class then.
-		if b := page(authorizeURL()); !strings.Contains(b, `<body class="auth accent backdrop corners-round shadow-strong">`) {
+		if b := page(authorizeURL()); !strings.Contains(b, `<body class="auth accent backdrop">`) {
 			t.Errorf("wiki's image:\n%s", b)
 		}
 		// A preset stored removes the image, in the same audit event; an image removes the preset.
@@ -521,7 +514,7 @@ func TestThemeLooks(t *testing.T) {
 		if err != nil || st.Theme.BackgroundDigest != "" || st.Theme.BackgroundPreset != "gradient" {
 			t.Fatalf("preset over image: %v %+v", err, st.Theme)
 		}
-		if b := page(authorizeURL()); !strings.Contains(b, `bg-gradient corners-round`) || strings.Contains(b, "backdrop") {
+		if b := page(authorizeURL()); !strings.Contains(b, `bg-gradient`) || strings.Contains(b, "backdrop") {
 			t.Errorf("wiki's preset:\n%s", b)
 		}
 		var ev directory.AuditEvent
@@ -539,14 +532,14 @@ func TestThemeLooks(t *testing.T) {
 			t.Fatalf("image over preset: %v %+v", err, st.Theme)
 		}
 		// Unknown values (hand-edited rows) are left out: the built-in classes show.
-		if err := gdb.Exec("UPDATE settings SET corners = 'blob', background_preset = 'blob' WHERE id = ?", f.crm.ID).Error; err != nil {
+		if err := gdb.Exec("UPDATE settings SET background_preset = 'blob' WHERE id = ?", f.crm.ID).Error; err != nil {
 			t.Fatal(err)
 		}
-		if b := page(crmAuth); !strings.Contains(b, `bg-aurora corners-medium shadow-strong">`) {
+		if b := page(crmAuth); !strings.Contains(b, `<body class="auth accent bg-aurora">`) {
 			t.Errorf("unknown values:\n%s", b)
 		}
 		// Unknown values are refused when stored.
-		for _, p := range []directory.ThemePatch{{Corners: s("blob")}, {Shadow: s("blob")}, {BackgroundPreset: s("blob")}} {
+		for _, p := range []directory.ThemePatch{{BackgroundPreset: s("blob")}} {
 			if _, err := f.dir.UpdateTheme(ctx, sys, f.crm.ID, p); err == nil {
 				t.Errorf("stored %+v", p)
 			}

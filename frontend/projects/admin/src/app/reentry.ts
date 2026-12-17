@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, HttpResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { GO_TO } from '@idp/kit';
+import { GO_TO } from '@idp/shared';
 import { catchError, tap, throwError } from 'rxjs';
 
 /** The admin app's entry on its own origin (admin-session design). */

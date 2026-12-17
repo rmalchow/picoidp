@@ -2,7 +2,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { apiError, formatDate, language, useLanguage } from '@idp/kit';
+import { apiError, formatDate, language, useLanguage } from '@idp/shared';
 import { MeApi } from './me-api';
 import { App } from './app';
 import { t } from './i18n';

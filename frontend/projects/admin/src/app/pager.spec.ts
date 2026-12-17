@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Pager, Paging } from '@idp/kit';
+import { Pager, Paging } from '@idp/shared';
 
 async function setup(next: (c: string | undefined) => string | null) {
   const paging = new Paging<string>();
@@ -18,12 +18,12 @@ async function setup(next: (c: string | undefined) => string | null) {
 }
 
 describe('Pager', () => {
-  it('on the only page: both steps disabled, no page numbers (cursor paging, ci-ux 4.5)', async () => {
+  it('on the only page: both steps stay in place and are disabled; no page numbers (one-pager design, owner decision 2026-12-16)', async () => {
     const { el, btn } = await setup(() => null);
     expect(btn('Previous page').disabled).toBe(true);
     expect(btn('Next page').disabled).toBe(true);
-    expect(el.querySelectorAll('.num').length).toBe(0);
     expect(el.querySelector('[aria-current=page]')).toBeNull();
+    expect(el.querySelectorAll('button.slot').length).toBe(2);
   });
 
   it('pages forward and back with previous and next only', async () => {

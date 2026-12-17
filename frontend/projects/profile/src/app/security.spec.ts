@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { GO_TO } from '@idp/kit';
+import { GO_TO } from '@idp/shared';
 import type { ConsentInfo, MfaOverview, RememberedInfo, SessionInfo } from './me-api';
 import { Security } from './security';
 
@@ -140,10 +140,10 @@ describe('Security allowed apps', () => {
     expect(headings.indexOf('Allowed apps')).toBe(headings.indexOf('Sign-ins') + 1);
     const [n, w] = items();
     expect(n.querySelector('strong')!.textContent).toBe('Notes');
-    expect(n.querySelector('idp-app-logo img')!.getAttribute('src')).toBe('/client-logos/notes.png');
-    expect(w.querySelector('idp-app-logo img')).toBeNull(); // the generic application icon
-    expect(w.querySelector('idp-app-logo idp-icon')).not.toBeNull();
-    const named = (li: Element) => [...li.querySelectorAll('.scopes idp-icon[role=img]')].map((i) => i.getAttribute('aria-label'));
+    expect(n.querySelector('kit-app-logo img')!.getAttribute('src')).toBe('/client-logos/notes.png');
+    expect(w.querySelector('kit-app-logo img')).toBeNull(); // the generic application icon
+    expect(w.querySelector('kit-app-logo svg')).not.toBeNull();
+    const named = (li: Element) => [...li.querySelectorAll('.scopes kit-icon[role=img]')].map((i) => i.getAttribute('aria-label'));
     expect(named(n)).toEqual(['Name, username and picture', 'Email', 'Stay signed in while you are away']);
     expect(named(w)).toEqual(['Groups']);
     const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });

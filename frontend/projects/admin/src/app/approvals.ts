@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
-import { Icon, Pager, Paging, apiError } from '@idp/kit';
+import { Icon, Pager, Paging, apiError } from '@idp/shared';
 import { AdminApi, type ListObj, type MembershipRequest } from './admin-api';
 import { Chip } from './chip';
-import { Confirm } from './confirm';
+import { Confirm } from '@idp/shared';
 import { Action, Notices } from './notices';
 import { T, t } from './i18n';
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
+import { NoticeRow } from './page-head';
 import { can, day, displayName, fromDateInput, localTime } from './rules';
 
 /** The Approve… row of a group request: the expiry as a date input's value, and a join's note. */
@@ -24,27 +25,28 @@ interface Form {
  */
 @Component({
   selector: 'idp-approvals',
-  imports: [Chip, Confirm, Icon, PageHead, Pager, T],
+  imports: [Chip, Confirm, Icon, PageHead, NoticeRow, Pager, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-page-head>
-      <div class="page-title"><span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="inbox" /></span><h1>{{ 'admin.approvals.title' | t }}</h1></div>
-      <p class="page-sub">{{ 'admin.approvals.sub' | t }}</p>
-    </idp-page-head>
+    <kit-page-head>
+      <div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="inbox" /></span><h1>{{ 'admin.approvals.title' | t }}</h1></div>
+      <p class="kit-page-sub">{{ 'admin.approvals.sub' | t }}</p>
+      <idp-notice-row class="kit-ph-notice" />
+    </kit-page-head>
     <div class="kit-stack">
       @if (approvesSignups() || signups.items().length) {
-        <section class="kit-card flush signups">
-          <div class="kit-card-head"><h2>{{ 'admin.approvals.signups' | t }}</h2>@if (signups.items().length) { <idp-pager [paging]="signups" /> }</div>
-          @if (signups.error() ?? signupAction.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
+        <section class="kit-card signups" [attr.aria-busy]="signups.loading() || null">
+          <div class="kit-card-head"><h2>{{ 'admin.approvals.signups' | t }}</h2><div class="kit-card-actions"><idp-pager [paging]="signups" /></div></div>
+          @if (signups.error() ?? signupAction.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ text(e) }}</p> }
           <ul class="kit-rows">
             @for (u of signups.items(); track u.id) {
               <li class="kit-row">
                 <idp-chip [obj]="u" />
                 <span class="kit-row-meta when">{{ 'admin.approvals.signed_up' | t: { date: day(u.created_at) } }}</span>
                 <span class="kit-row-actions">
-                  <button type="button" class="kit-btn icon go" [attr.aria-label]="'admin.approvals.approve' | t" [title]="'admin.approvals.approve' | t" [disabled]="busy()" (click)="approveUser(u)"><idp-icon name="check" /></button>
+                  <button type="button" class="kit-btn icon go" [attr.aria-label]="'admin.approvals.approve' | t" [title]="'admin.approvals.approve' | t" [disabled]="busy()" (click)="approveUser(u)"><kit-icon name="check" /></button>
                   @if (can(u, 'delete')) {
-                    <idp-confirm [label]="'admin.approvals.reject' | t" [confirmLabel]="'admin.approvals.reject' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'admin.approvals.reject_q' | t: { name: name(u) }" (confirmed)="reject(u)" />
+                    <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [label]="'admin.approvals.reject' | t" [confirmLabel]="'admin.approvals.reject' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'admin.approvals.reject_q' | t: { name: name(u) }" (confirmed)="reject(u)" />
                   }
                 </span>
               </li>
@@ -59,9 +61,9 @@ interface Form {
           }
         </section>
       }
-      <section class="kit-card flush requests">
-        <div class="kit-card-head"><h2>{{ 'admin.approvals.requests' | t }}</h2>@if (requests.items().length) { <idp-pager [paging]="requests" /> }</div>
-        @if (requests.error() ?? requestNote(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
+      <section class="kit-card requests" [attr.aria-busy]="requests.loading() || null">
+        <div class="kit-card-head"><h2>{{ 'admin.approvals.requests' | t }}</h2><div class="kit-card-actions"><idp-pager [paging]="requests" /></div></div>
+        @if (requests.error() ?? requestNote(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ text(e) }}</p> }
         <ul class="kit-rows">
           @for (r of requests.items(); track r.id) {
             <li class="kit-row">
@@ -76,23 +78,23 @@ interface Form {
                 @if (r.reason) { <p class="reason">“{{ r.reason }}”</p> }
               </div>
               <span class="kit-row-actions">
-                <button type="button" class="kit-btn icon go" [attr.aria-label]="'admin.approvals.approve_more' | t" [title]="'admin.approvals.approve_more' | t" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><idp-icon name="check" /></button>
-                <idp-confirm [label]="'admin.approvals.decline' | t" [confirmLabel]="'admin.approvals.decline' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'admin.approvals.decline_q' | t: { label: label(r) }" (confirmed)="decline(r)" />
+                <button type="button" class="kit-btn icon go" [attr.aria-label]="'admin.approvals.approve_more' | t" [title]="'admin.approvals.approve_more' | t" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><kit-icon name="check" /></button>
+                <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [label]="'admin.approvals.decline' | t" [confirmLabel]="'admin.approvals.decline' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'admin.approvals.decline_q' | t: { label: label(r) }" (confirmed)="decline(r)" />
               </span>
             </li>
             @if (form()?.id === r.id) {
               <li class="renew-edit" (keydown.escape)="cancel()">
-                <div class="inline-form" role="group" [attr.aria-label]="'admin.approvals.approve_of' | t: { label: label(r) }">
-                  <div class="form-row">
+                <div class="kit-inline-form" role="group" [attr.aria-label]="'admin.approvals.approve_of' | t: { label: label(r) }">
+                  <div class="kit-form-row">
                     <div class="grow"><label [for]="id + '-exp'">{{ 'admin.rel.expires_optional' | t }}</label><input [id]="id + '-exp'" type="date" [value]="form()!.expires" (input)="patch({ expires: value($event) })" /></div>
                     @if (r.kind === 'join') {
                       <div class="grow2"><label [for]="id + '-note'">{{ 'admin.rel.note_optional' | t }}</label><input [id]="id + '-note'" [value]="form()!.note" (input)="patch({ note: value($event) })" /></div>
                     }
                   </div>
-                  <div class="form-foot">
+                  <div class="kit-form-foot">
                     @if (rowError()?.id === r.id) { <p class="kit-field-error">{{ rowError()!.message }}</p> }
                     <button type="button" class="kit-btn ghost" (click)="cancel()">{{ 'admin.common.cancel' | t }}</button>
-                    <button type="button" class="kit-btn primary" [disabled]="busy()" (click)="approve(r)"><idp-icon name="check" /> {{ 'admin.approvals.approve' | t }}</button>
+                    <button type="button" class="kit-btn primary" [disabled]="busy()" (click)="approve(r)"><kit-icon name="check" /> {{ 'admin.approvals.approve' | t }}</button>
                   </div>
                 </div>
               </li>
@@ -110,7 +112,6 @@ interface Form {
     </div>
   `,
   styles: `
-    .kit-card-head idp-pager { padding-left: 0; }
     /* A request: who asks what on the left, when on the right, the reason below, under the user's name. */
     .request {
       flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto;
@@ -138,6 +139,10 @@ interface Form {
   `,
 })
 export class Approvals {
+  /** An error of the paging (an ApiError) or of an action (its text). */
+  protected text(e: unknown): string {
+    return typeof e === 'string' ? e : apiError(e).message;
+  }
   private static seq = 0;
   private readonly api = inject(AdminApi);
   private readonly notices = inject(Notices);

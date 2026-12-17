@@ -539,15 +539,15 @@ func TestChoiceNoMarkFromAuthorize(t *testing.T) {
 	})
 }
 
-// TestChoiceThemed: the account choice under a theme with a message: its heading, accent and
-// logo as on /login, under the same Content-Security-Policy, and not the message.
+// TestChoiceThemed: the account choice under a theme: its wordmark, accent and logo as on /login,
+// under the same Content-Security-Policy.
 func TestChoiceThemed(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := newOIDCFixture(t, gdb)
 		withHarbor(t, f)
 		s := func(v string) *string { return &v }
 		if _, err := f.dir.UpdateTheme(context.Background(), directory.System, directory.DefaultSettingsID, directory.ThemePatch{
-			Heading: s("Sign in to ACME"), Message: s("Use your company account."), Accent: s("#0b5cad")}); err != nil {
+			Wordmark: s("ACME"), Accent: s("#0b5cad")}); err != nil {
 			t.Fatal(err)
 		}
 		b := f.browser(t)
@@ -557,9 +557,7 @@ func TestChoiceThemed(t *testing.T) {
 		page := body(resp)
 		isChoice(t, page, ret)
 		plain := f.browser(t).send("GET", "/login?return=%2Fprofile%2F", nil)
-		plainPage := body(plain)
-		if !strings.Contains(page, "<h1>Sign in to ACME</h1>") || strings.Contains(page, "Use your company account.") ||
-			!strings.Contains(plainPage, "Use your company account.") || !strings.Contains(page, `href="/theme/`) ||
+		if !strings.Contains(page, `<body class="auth accent`) || !strings.Contains(page, `href="/theme/`) ||
 			resp.Header.Get("Content-Security-Policy") != plain.Header.Get("Content-Security-Policy") {
 			t.Errorf("themed choice: %s", page)
 		}

@@ -1,0 +1,451 @@
+/*
+ * Native form controls, buttons and form layout of the kit (ci-ux 2.8: one definition per component).
+ * Element rules sit in :where() inside the kit layer; a component's own classes win over them.
+ */
+@layer kit {
+  :where(label) {
+    display: block;
+    margin-bottom: var(--space-1);
+    font-size: var(--font-size-s);
+    font-weight: 500;
+    color: var(--color-text-muted);
+  }
+
+  :where(input:not([type='checkbox'], [type='radio'], [type='file'])) {
+    display: block;
+    width: 100%;
+    height: var(--control-height);
+    margin: 0;
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-m);
+    line-height: calc(var(--control-height) - 2px);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-m);
+    transition:
+      border-color var(--transition-fast),
+      box-shadow var(--transition-fast);
+  }
+  :where(label > input) {
+    margin-top: var(--space-1);
+  }
+  /* Placeholders: full colour, no opacity (6.1.3). */
+  :where(input)::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+  }
+  /* Selects and native date inputs differ in intrinsic height: every control gets the same explicit one. */
+  :where(select) {
+    box-sizing: border-box;
+    height: var(--control-height);
+    margin: 0;
+    padding: 0 var(--space-2);
+    font: inherit;
+    font-size: var(--font-size-m);
+    line-height: 1;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-m);
+  }
+  :where(input, select):focus-visible {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent);
+  }
+  :where(input):read-only {
+    background-color: var(--color-surface-sunken);
+    color: var(--color-text-muted);
+  }
+  /* Disabled: "off", plainly apart from enabled and from read-only values (which keep full-strength text). */
+  :where(input:disabled, select:disabled, textarea:disabled) {
+    color: var(--color-disabled-text);
+    -webkit-text-fill-color: var(--color-disabled-text);
+    background-color: var(--color-disabled-bg);
+    border-color: var(--color-disabled-border);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+  :where([aria-invalid='true']) {
+    border-color: var(--color-danger);
+  }
+
+  /* Buttons: the element default, then the kit's modifiers (2.2.2). */
+  :where(button),
+  .kit-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-m);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-m);
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      box-shadow var(--transition-fast);
+  }
+  :where(button:hover),
+  .kit-btn:hover {
+    background: var(--color-surface-hover);
+    color: var(--color-text);
+  }
+  :where(button:disabled),
+  .kit-btn:disabled {
+    color: var(--color-disabled-text);
+    border-color: var(--color-disabled-border);
+    cursor: not-allowed;
+  }
+  /* Operable-disabled (aria-disabled, focusable): its text stays readable (F1, 6.1.2). */
+  .kit-btn[aria-disabled='true'] {
+    color: var(--color-text-muted);
+    border-color: var(--color-disabled-border);
+    cursor: not-allowed;
+  }
+  .kit-btn.primary {
+    color: var(--color-on-primary);
+    background: var(--color-primary-fill);
+    border-color: var(--color-primary-fill);
+  }
+  .kit-btn.primary:hover {
+    color: var(--color-on-primary);
+    background: var(--color-primary-fill-hover);
+    border-color: var(--color-primary-fill-hover);
+  }
+  .kit-btn.primary:is(:disabled, [aria-disabled='true']) {
+    color: var(--color-disabled-text);
+    background: var(--color-disabled-bg);
+    border-color: var(--color-disabled-border);
+  }
+  .kit-btn.danger {
+    color: var(--color-danger);
+  }
+  .kit-btn.danger:hover {
+    background: var(--color-danger-subtle);
+  }
+  /* A confirm: the question inline and a red outlined button (the one confirm pattern). */
+  .kit-btn.danger.confirm {
+    border-color: var(--color-danger);
+    background: transparent;
+  }
+  .kit-btn.ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+  .kit-btn.ghost:hover:not(:disabled) {
+    background: var(--color-surface-hover);
+  }
+  /* A quiet icon button: square, one size (F12: at least 24px). */
+  .kit-btn.icon {
+    width: var(--control-height);
+    min-height: var(--control-height);
+    padding: 0;
+    flex: none;
+    color: var(--color-text-muted);
+    background: transparent;
+    border-color: transparent;
+    border-radius: var(--radius-m);
+  }
+  .kit-btn.icon:hover {
+    color: var(--color-text);
+    background: var(--color-surface-hover);
+  }
+  .kit-btn.icon.danger:hover {
+    color: var(--color-danger);
+    background: var(--color-danger-subtle);
+  }
+  /* A text button in a link's look (an action that is not navigation). */
+  .kit-btn.link {
+    min-height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-link);
+    font-weight: 500;
+  }
+  .kit-btn.link:hover {
+    background: transparent;
+    text-decoration: underline;
+  }
+  /* A file picker as a button: a label around a visually hidden file input. */
+  label.kit-btn {
+    display: inline-flex;
+    margin: 0;
+    cursor: pointer;
+  }
+  label.kit-btn:has(input:focus-visible) {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent);
+  }
+  label.kit-btn:has(input:disabled) {
+    color: var(--color-disabled-text);
+    border-color: var(--color-disabled-border);
+    cursor: not-allowed;
+  }
+
+  /* A search field: the magnifier (its first kit-icon) at the start and a key hint at the end, in the kit's rectangular field
+     shape (ui.md 4.4.6: a search is a field, not a pill). A combobox (kit-combobox) is a kit-search without a magnifier. */
+  .kit-search {
+    position: relative;
+    > kit-icon {
+      position: absolute;
+      left: var(--space-3);
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--color-text-muted);
+      pointer-events: none;
+    }
+    &:has(> kit-icon) > input {
+      padding-left: 2.25rem;
+      border-radius: var(--radius-m);
+      background: var(--color-surface-sunken);
+      border-color: var(--color-border);
+    }
+    > .kit-key {
+      position: absolute;
+      right: var(--space-3);
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+    > input:focus ~ .kit-key,
+    > input:not(:placeholder-shown) ~ .kit-key {
+      display: none;
+    }
+  }
+
+  /* The "/" hint of a search field, and the room it needs in the input (the key is shown when the field is empty and unfocused). */
+  @media (hover: hover) and (min-width: 30.0625rem) {
+    .kit-search > input:placeholder-shown:not(:focus) {
+      padding-right: 2.5rem;
+    }
+  }
+  @media (max-width: 30rem) {
+    .kit-search > .kit-key {
+      display: none;
+    }
+  }
+
+  /* A combobox's list (kit-combobox): under its field, one row per match, the active row shaded. The host has position: relative. */
+  .kit-listbox {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+    right: 0;
+    z-index: var(--z-menu);
+    min-width: 20rem;
+    max-height: 28rem;
+    overflow: auto;
+    margin: 0;
+    padding: var(--space-1);
+    list-style: none;
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-l);
+    box-shadow: var(--shadow-pop);
+  }
+  .kit-listbox > li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-m);
+    cursor: pointer;
+  }
+  .kit-listbox > li.is-active {
+    background: var(--color-surface-hover);
+  }
+  .kit-listbox > .kit-listbox-footer {
+    border-top: 1px solid var(--color-border);
+    color: var(--color-link);
+  }
+  .kit-listbox > .kit-listbox-empty,
+  .kit-listbox > .kit-listbox-error {
+    font-size: var(--font-size-s);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: default;
+  }
+  .kit-listbox > .kit-listbox-error {
+    color: var(--tone-bad);
+  }
+
+  .kit-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: var(--card-narrow);
+  }
+  .kit-field-error {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-s);
+    color: var(--color-danger);
+  }
+  .kit-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  /* The confirm pattern: the question inline; its danger button is outlined, not filled. */
+  .kit-ask .kit-btn.danger {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+    background: transparent;
+  }
+  .kit-ask .kit-btn.danger:hover {
+    background: var(--color-danger-subtle);
+  }
+
+  /* A note under a value or a chart: small, muted, in italics. */
+  .kit-note {
+    font-style: italic;
+  }
+}
+
+/* ---- attribute grid ------------------------------------------------------------------------------- */
+.kit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+.kit-fields > .wide,
+.kit-fields > .split {
+  grid-column: 1 / -1;
+}
+/* Lists, links and choices: the label on the left, the values on the right, one row each. */
+.kit-fields > .split {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  column-gap: var(--space-5);
+  align-items: start;
+}
+.kit-fields > .split > .kit-label {
+  margin: 0;
+  line-height: var(--control-height);
+}
+@media (max-width: 40rem) {
+  .kit-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kit-fields > .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kit-group {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.kit-label {
+  display: block;
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--color-text-muted);
+}
+/* A state of the value beside its label (an email not verified): no taller than the label's line. */
+.kit-label .kit-pill.mark {
+  margin-left: var(--space-2);
+  padding-block: 0;
+  line-height: inherit;
+  letter-spacing: normal;
+}
+/* A value shown where its input goes when editing: the same box, borderless, one line. */
+.kit-box {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-m);
+  font-size: var(--font-size-m);
+}
+.kit-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A read-only value: a faint outline where its input sits when editing (a 1px hairline, 2.5.2). */
+.kit-box.out {
+  border-color: color-mix(in srgb, var(--color-border) 60%, transparent);
+}
+.kit-req {
+  margin-left: 0.15rem;
+  color: var(--color-danger);
+}
+.kit-nowrap {
+  white-space: nowrap;
+}
+.kit-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.kit-form-row > * {
+  min-width: 0;
+}
+.kit-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 var(--space-5) var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+}
+
+/* ---- add rows: the last row of a list. First only the pick; once picked, the rest of the form. ----- */
+.kit-add-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+.kit-add-row > .kit-search-field,
+.kit-add-row > select {
+  max-width: var(--card-narrow);
+}
+.kit-form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.kit-form-foot > .kit-field-error {
+  flex: 1 1 100%;
+  margin: 0;
+  text-align: right;
+}
+
+@media (max-width: 48rem) {
+  .kit-inline-form {
+    margin: 0 var(--space-4) var(--space-4);
+  }
+  .kit-add-row {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+}

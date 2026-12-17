@@ -69,7 +69,6 @@
   "login.another": "其他账户",
   "login.continue_as": "以 {name} 身份继续",
   "login.forget": "在此浏览器上忘记 {name}",
-  "login.heading": "登录",
   "login.name_label": "用户名或电子邮件",
   "login.other": "使用其他账户",
   "login.wish_password": "更改密码",

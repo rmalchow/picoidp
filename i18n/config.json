@@ -8,20 +8,20 @@
   "kit": {
     "file": "kit.json",
     "prefixes": ["lang", "menu", "footer", "pager", "apps", "digits", "api", "field"],
-    "ts": "frontend/projects/kit/src/messages.generated.ts",
+    "ts": "frontend/projects/idp-shared/src/messages.generated.ts",
     "import": "./i18n"
   },
   "apps": [
-    { "area": "profile", "file": "app/profile.json", "ts": "frontend/projects/profile/src/app/messages.generated.ts", "import": "@idp/kit" },
-    { "area": "admin", "file": "app/admin.json", "ts": "frontend/projects/admin/src/app/messages.generated.ts", "import": "@idp/kit" }
+    { "area": "profile", "file": "app/profile.json", "ts": "frontend/projects/profile/src/app/messages.generated.ts", "import": "@idp/shared" },
+    { "area": "admin", "file": "app/admin.json", "ts": "frontend/projects/admin/src/app/messages.generated.ts", "import": "@idp/shared" }
   ],
   "mail": "backend/internal/mail/templates/<tag>/",
   "languages": {
     "go": "backend/internal/i18n/languages.go",
-    "ts": "frontend/projects/kit/src/languages.generated.ts"
+    "ts": "frontend/projects/idp-shared/src/languages.generated.ts"
   },
   "templates": {
-    "angular": ["frontend/projects/kit/src", "frontend/projects/profile/src", "frontend/projects/admin/src"],
+    "angular": ["frontend/projects/idp-shared/src", "frontend/projects/profile/src", "frontend/projects/admin/src"],
     "go": "backend/internal/web/templates"
   },
   "allow": "i18n/allow.txt"

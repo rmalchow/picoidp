@@ -2,7 +2,7 @@ import type { ServerRequirement } from './admin-api';
 import type { Field } from './attr-form';
 import { type Key, t } from './i18n';
 import { UNVERIFIED, day, unverified } from './rules';
-import { listOf } from '@idp/kit';
+import { listOf } from '@idp/shared';
 
 // Labels, hints and texts are keys (attr-form.ts translates them where shown); the reasons are computed
 // when shown, so in the current language.

@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { TopBar, language, useLanguage } from '@idp/kit';
+import { LangMenu, language, useLanguage } from '@idp/shared';
 import { AdminApi, type DirObject } from './admin-api';
 import { t } from './i18n';
 import { PERMISSIONS, STEPS, TITLE, factorWords, scopeSentence } from './rules';
@@ -36,12 +36,12 @@ describe('The admin app in German', () => {
 
   it('stores a choice through PATCH /api/session', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
-    const fixture = TestBed.createComponent(TopBar);
-    fixture.componentRef.setInput('href', '/admin/');
-    fixture.componentRef.setInput('languageSave', '/api/session');
+    // The language menu is the app's own top-bar element (app.ts: <idp-lang-menu end save="/api/session" />).
+    const fixture = TestBed.createComponent(LangMenu);
+    fixture.componentRef.setInput('save', '/api/session');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    el.querySelector<HTMLButtonElement>('idp-lang-menu button')!.click();
+    el.querySelector<HTMLButtonElement>('button')!.click();
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('[role=menuitemradio][lang=de]')!.click();
     const req = TestBed.inject(HttpTestingController).expectOne({ method: 'PATCH', url: '/api/session' });

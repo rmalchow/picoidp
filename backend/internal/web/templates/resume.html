@@ -4,7 +4,6 @@
      at once, hiding its button; without scripts the button posts it unsigned, which leads to the password page.
      Served again after a stale challenge (data-manual), the script waits for the button. */}}
 {{define "content"}}
-<h1>{{text .Theme.Heading}}</h1>
 {{- with .Card}}
 <p class="who">{{template "card-face" .}}</p>
 {{- end}}

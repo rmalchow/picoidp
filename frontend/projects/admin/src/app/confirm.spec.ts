@@ -1,10 +1,10 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Confirm } from './confirm';
+import { Confirm } from '@idp/shared';
 
 @Component({
   imports: [Confirm],
-  template: `<idp-confirm label="Decline" confirmLabel="Decline" icon="x" [iconOnly]="true" question="Decline it?" (confirmed)="done = true" />`,
+  template: `<kit-confirm label="Decline" confirmLabel="Decline" cancelLabel="Cancel" icon="x" [iconOnly]="true" question="Decline it?" (confirmed)="done = true" />`,
 })
 class Host {
   done = false;
@@ -30,10 +30,10 @@ describe('Confirm', () => {
 
   it('closes on Escape and gives the focus back to its button', async () => {
     const { fixture, el } = await open();
-    el.querySelector('.idp-ask')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    el.querySelector('.kit-ask')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(el.querySelector('.idp-ask')).toBeNull();
+    expect(el.querySelector('.kit-ask')).toBeNull();
     expect(document.activeElement).toBe(el.querySelector('button[aria-label="Decline"]'));
     expect(fixture.componentInstance.done).toBe(false);
   });

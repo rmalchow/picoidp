@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
+import { type ApiError, Icon, Toggle, apiError } from '@idp/shared';
 import { AdminApi, type DirObject } from './admin-api';
 import { type Key, T, t } from './i18n';
 import { Notices } from './notices';
@@ -126,12 +126,12 @@ function toApi(f: Field, v: FormValue): unknown {
       @if (editable()) {
         <div class="kit-form-actions">
           @if (editing()) {
-            <button type="submit" [attr.form]="formId" class="kit-btn primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'admin.common.save' | t }}</button>
+            <button type="submit" [attr.form]="formId" class="kit-btn primary" [disabled]="busy()"><kit-icon name="check" /> {{ 'admin.common.save' | t }}</button>
             <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'admin.common.cancel' | t }}</button>
           } @else {
             <!-- The owner's extra header actions (a user's Approve…), left of Edit and hidden while editing. -->
             <ng-content />
-            <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
+            <button type="button" (click)="edit()"><kit-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
           }
         </div>
       }
@@ -140,28 +140,28 @@ function toApi(f: Field, v: FormValue): unknown {
     <!-- One layout in both modes: every field keeps its cell, its label and a box of the same height;
          editing swaps the box's content for a control, nothing moves. -->
     <!-- An owner's lead column beside the fields (a user's picture), as My profile lays it out. -->
-    <div class="body">
+    <div class="body kit-card-body">
       <div class="lead"><ng-content select="[lead]" /></div>
       <form [id]="formId" novalidate (submit)="save($event)">
         @for (g of groups(); track $index) {
-          @if (g.name; as n) { <h3 class="adm-group">{{ n | t }}</h3> }
-          <div class="adm-fields">
+          @if (g.name; as n) { <h3 class="kit-group">{{ n | t }}</h3> }
+          <div class="kit-fields">
             @for (f of shownFields(g.fields); track f.key) {
               @let edit = editing() && !f.readonly;
               @let split = f.type === 'lines' || f.type === 'multi' || !!f.link || !!f.pair || !!f.beside;
               <div [class.split]="split" [class.wide]="!!f.wide">
-                <label class="adm-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label | t }}@if (f.required && editing()) {<span class="idp-req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'kit-pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
+                <label class="kit-label" [attr.for]="edit && f.type !== 'multi' && f.type !== 'lines' ? formId + f.key : null">{{ f.label | t }}@if (f.required && editing()) {<span class="idp-req" aria-hidden="true">*</span>}@if (f.mark?.(values()); as m) { <span [class]="'kit-pill mark ' + m.tone" [attr.title]="m.why">{{ m.text }}</span>}</label>
                 <div class="adm-ctl">
                   @if (edit) {
                     @switch (f.type) {
                       @case ('toggle') {
                         <div class="adm-pair">
                           @if (f.forced?.(ctx()); as w) {
-                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="kit-box" [attr.title]="w.why"><kit-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</kit-toggle></div>
                           } @else if (following(f)) {
-                            <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('admin.field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="kit-box dim" [title]="'admin.field.server_value' | t"><kit-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('admin.field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</kit-toggle></div>
                           } @else {
-                            <div class="adm-box"><idp-toggle [checked]="!!form()[f.key]" [label]="(f.toggleLabel ?? f.label) | t" (changed)="setFlag(f.key, $event)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="kit-box"><kit-toggle [checked]="!!form()[f.key]" [label]="(f.toggleLabel ?? f.label) | t" (changed)="setFlag(f.key, $event)">{{ f.toggleText ? (f.toggleText | t) : '' }}</kit-toggle></div>
                           }
                           @if (pairOf(f); as c) {
                             <select [id]="formId + c.key" [attr.aria-label]="c.label | t" [value]="form()[c.key]" [disabled]="!!c.disabled?.(form())" (change)="setText(c.key, $event)">
@@ -174,13 +174,13 @@ function toApi(f: Field, v: FormValue): unknown {
                         @for (l of asList(form()[f.key]); track $index; let i = $index) {
                           <div class="adm-line">
                             <input type="text" [value]="l" [attr.aria-label]="(f.label | t) + ' ' + (i + 1)" (input)="setLine(f.key, i, $event)" />
-                            <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.attr.remove_line' | t: { line: l }" [title]="'admin.common.remove' | t" (click)="removeLine(f.key, i)"><idp-icon name="x" /></button>
+                            <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.attr.remove_line' | t: { line: l }" [title]="'admin.common.remove' | t" (click)="removeLine(f.key, i)"><kit-icon name="x" /></button>
                           </div>
                         }
                         <div class="adm-line">
                           <input type="text" [id]="formId + f.key" [placeholder]="'admin.attr.add_placeholder' | t" [attr.aria-label]="'admin.attr.add_to' | t: { label: (f.label | t) }" [value]="pending()[f.key] ?? ''"
                             [attr.aria-invalid]="fieldError(f.key) ? true : null" (input)="setPending(f.key, $event)" (keydown.enter)="$event.preventDefault(); addLine(f.key)" />
-                          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.attr.add_to' | t: { label: (f.label | t) }" [title]="'admin.common.add' | t" (click)="addLine(f.key)"><idp-icon name="plus" /></button>
+                          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.attr.add_to' | t: { label: (f.label | t) }" [title]="'admin.common.add' | t" (click)="addLine(f.key)"><kit-icon name="plus" /></button>
                         </div>
                       }
                       @case ('select') {
@@ -192,11 +192,11 @@ function toApi(f: Field, v: FormValue): unknown {
                         <div class="adm-checks" role="group" [attr.aria-label]="f.label | t">
                           @for (o of f.options; track o.value) {
                             @if (o.off?.(ctx()); as why) {
-                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
+                              <div class="kit-box" [attr.title]="why"><kit-toggle [checked]="has(f.key, o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</kit-toggle></div>
                             } @else if (following(f)) {
-                              <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('admin.field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
+                              <div class="kit-box dim" [title]="'admin.field.server_value' | t"><kit-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('admin.field.server_value' | t)">{{ o.label | t }}</kit-toggle></div>
                             } @else {
-                              <div class="adm-box"><idp-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label | t }}</idp-toggle></div>
+                              <div class="kit-box"><kit-toggle [checked]="has(f.key, o.value)" (changed)="toggle(f.key, o.value, $event)">{{ o.label | t }}</kit-toggle></div>
                             }
                           }
                         </div>
@@ -218,47 +218,47 @@ function toApi(f: Field, v: FormValue): unknown {
                       @case ('toggle') {
                         <div class="adm-pair">
                           @if (f.forced?.(ctx()); as w) {
-                            <div class="adm-box" [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="kit-box" [attr.title]="w.why"><kit-toggle [checked]="w.on" [disabled]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + w.why">{{ f.toggleText ? (f.toggleText | t) : '' }}</kit-toggle></div>
                           } @else if (following(f)) {
-                            <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('admin.field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="kit-box dim" [title]="'admin.field.server_value' | t"><kit-toggle [checked]="!!inherited(f)" [readonly]="true" [label]="((f.toggleLabel ?? f.label) | t) + ': ' + ('admin.field.server_value' | t)">{{ f.toggleText ? (f.toggleText | t) : '' }}</kit-toggle></div>
                           } @else {
-                            <div class="adm-box"><idp-toggle [checked]="!!(f.local ? form()[f.key] : value(f))" [readonly]="true" [label]="(f.toggleLabel ?? f.label) | t">{{ f.toggleText ? (f.toggleText | t) : '' }}</idp-toggle></div>
+                            <div class="kit-box"><kit-toggle [checked]="!!(f.local ? form()[f.key] : value(f))" [readonly]="true" [label]="(f.toggleLabel ?? f.label) | t">{{ f.toggleText ? (f.toggleText | t) : '' }}</kit-toggle></div>
                           }
                           @if (pairOf(f); as c) {
-                            <div class="adm-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label | t"><span class="adm-text">{{ optionLabel(c) }}</span></div>
+                            <div class="kit-box out" [class.dim]="!!c.disabled?.(form())" [attr.aria-label]="c.label | t"><span class="kit-text">{{ optionLabel(c) }}</span></div>
                           }
                         </div>
                       }
                       @case ('state') {
                         @let s = state(f);
-                        <div class="adm-box"><span [class]="'kit-pill ' + s.tone" [attr.title]="s.why">{{ s.text }}</span></div>
+                        <div class="kit-box"><span [class]="'kit-pill ' + s.tone" [attr.title]="s.why">{{ s.text }}</span></div>
                       }
                       @case ('lines') {
                         @for (l of asList(value(f)); track $index) {
-                          <div class="adm-line"><div class="adm-box out" [attr.title]="l"><span class="adm-text">{{ l }}</span></div></div>
+                          <div class="adm-line"><div class="kit-box out" [attr.title]="l"><span class="kit-text">{{ l }}</span></div></div>
                         } @empty {
-                          <div class="adm-line"><div class="adm-box out">—</div></div>
+                          <div class="adm-line"><div class="kit-box out">—</div></div>
                         }
                       }
                       @case ('multi') {
                         <div class="adm-checks" role="group" [attr.aria-label]="f.label | t">
                           @for (o of f.options; track o.value) {
                             @if (o.off?.(ctx()); as why) {
-                              <div class="adm-box" [attr.title]="why"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</idp-toggle></div>
+                              <div class="kit-box" [attr.title]="why"><kit-toggle [checked]="asList(value(f)).includes(o.value)" [disabled]="true" [label]="(o.label | t) + ': ' + why">{{ o.label | t }}</kit-toggle></div>
                             } @else if (following(f)) {
-                              <div class="adm-box dim" [title]="'admin.field.server_value' | t"><idp-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('admin.field.server_value' | t)">{{ o.label | t }}</idp-toggle></div>
+                              <div class="kit-box dim" [title]="'admin.field.server_value' | t"><kit-toggle [checked]="inheritedHas(f, o.value)" [readonly]="true" [label]="(o.label | t) + ': ' + ('admin.field.server_value' | t)">{{ o.label | t }}</kit-toggle></div>
                             } @else {
-                              <div class="adm-box"><idp-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label | t }}</idp-toggle></div>
+                              <div class="kit-box"><kit-toggle [checked]="asList(value(f)).includes(o.value)" [readonly]="true">{{ o.label | t }}</kit-toggle></div>
                             }
                           }
                         </div>
                       }
                       @default {
-                        <div class="adm-box out" [class.dim]="!!f.disabled?.(form())" [attr.title]="text(f)">
+                        <div class="kit-box out" [class.dim]="!!f.disabled?.(form())" [attr.title]="text(f)">
                           @if (f.link && value(f)) {
-                            <a class="ext adm-text" [href]="asString(value(f))" target="_blank" rel="noopener noreferrer">{{ value(f) }} <idp-icon name="external-link" /></a>
+                            <a class="ext kit-text" [href]="asString(value(f))" target="_blank" rel="noopener noreferrer">{{ value(f) }} <kit-icon name="external-link" /></a>
                           } @else {
-                            <span class="adm-text">{{ text(f) }}</span>
+                            <span class="kit-text">{{ text(f) }}</span>
                           }
                         </div>
                       }
@@ -276,6 +276,8 @@ function toApi(f: Field, v: FormValue): unknown {
     </div>
   `,
   styles: `
+    /* A block, so the card's body inset applies to it (an inline host ignores side margins). */
+    :host { display: block; }
     /* Colours, border and the disabled look come from the kit (_forms.scss); here only the width. */
     select { display: block; width: 100%; padding: 0 var(--space-3); }
     .hint { font-size: var(--font-size-xs); margin-top: var(--space-1); }
@@ -311,7 +313,7 @@ function toApi(f: Field, v: FormValue): unknown {
     .adm-checks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding-inline: var(--space-3); }
     .adm-checks > .adm-box { padding-inline: 0; }
     .ext { display: inline-flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
-    .ext idp-icon { width: 0.9em; height: 0.9em; }
+    .ext kit-icon { width: 0.9em; height: 0.9em; }
   `,
 })
 export class AttrForm {

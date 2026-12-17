@@ -1,5 +1,5 @@
 import { Pipe, type PipeTransform } from '@angular/core';
-import { type Params, translator } from '@idp/kit';
+import { type Params, translator } from '@idp/shared';
 import { catalogs, type en } from './messages.generated';
 
 /**

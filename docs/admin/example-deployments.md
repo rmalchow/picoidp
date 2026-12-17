@@ -160,9 +160,6 @@ deploy/
 # settings.yaml
 default:
   wordmark: Example
-  heading: Sign in to Example
-  message: |
-    Use your Example account. Problems? Write to it@example.com.
   accent: "#0b5cad"
   logo: /config/branding/logo.png
   background: /config/branding/background.jpg
@@ -175,7 +172,6 @@ default:
 
 clients:
   wiki:                          # per client: theme fields only
-    heading: Sign in to the wiki
     logo: /config/branding/wiki-logo.png
 ```
 
@@ -243,10 +239,6 @@ default:
   second_factor_required: false  # the floor: members get in on a password
   second_factor_methods: [totp, passkey]  # but may set up a second factor, then always asked
   passkey_first_factor: true     # members may sign in with a passkey alone
-
-clients:
-  forum:
-    heading: Join the forum
 ```
 
 ```yaml

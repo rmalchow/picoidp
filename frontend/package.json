@@ -8,7 +8,7 @@
     "build": "ng build profile && ng build admin",
     "test": "ng test profile --watch=false && ng test admin --watch=false",
     "fonts": "node scripts/fonts.mjs ../backend/internal/web/static/fonts",
-    "i18n": "node scripts/i18n.mjs"
+    "i18n": "node shared-ui/i18n/i18n.mjs"
   },
   "dependencies": {
     "@angular/common": "~22.3.0",

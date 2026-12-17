@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { AppLogo, GO_TO, Icon, type IconName, When, apiError } from '@idp/kit';
+import { AppLogo, GO_TO, Icon, type IconName, PageHead, When, apiError } from '@idp/shared';
 import { type ConsentInfo, MeApi, type RememberedInfo, type SessionInfo } from './me-api';
 import { Mfa } from './mfa';
 import { type Key, T } from './i18n';
@@ -20,11 +20,11 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
  */
 @Component({
   selector: 'idp-security',
-  imports: [AppLogo, Icon, Mfa, T, When],
+  imports: [AppLogo, Icon, Mfa, PageHead, T, When],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">{{ 'profile.nav.security' | t }}</h1>
+    <kit-page-head><div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="shield" /></span><h1>{{ 'profile.nav.security' | t }}</h1></div></kit-page-head>
     <idp-mfa (changed)="loadSessions()" />
 
     <section class="kit-card">
@@ -39,7 +39,7 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
               <div>{{ describe(r.user_agent) }}</div>
               <div class="muted small">{{ r.ip }} · {{ 'profile.security.until' | t: { date: (r.expires_at | when) } }}</div>
             </div>
-            <button type="button" (click)="forget(r)" [disabled]="busy()"><idp-icon name="x" /> {{ (r.this_browser ? 'profile.security.forget_this' : 'profile.security.forget') | t }}</button>
+            <button type="button" (click)="forget(r)" [disabled]="busy()"><kit-icon name="x" /> {{ (r.this_browser ? 'profile.security.forget_this' : 'profile.security.forget') | t }}</button>
           </li>
         }
         @for (s of sessions(); track s.id) {
@@ -50,7 +50,7 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
               <div>{{ describe(s.user_agent) }}</div>
               <div class="muted small">{{ s.ip }} · {{ 'profile.security.signed_in' | t: { date: (s.auth_time | when: 'datetime') } }} · {{ 'profile.security.last_seen' | t: { date: (s.last_seen_at | when: 'datetime') } }}</div>
             </div>
-            <button type="button" (click)="end(s)" [disabled]="busy()"><idp-icon name="x" /> {{ 'profile.security.end' | t }}</button>
+            <button type="button" (click)="end(s)" [disabled]="busy()"><kit-icon name="x" /> {{ 'profile.security.end' | t }}</button>
           </li>
         }
       </ul>
@@ -64,22 +64,22 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
           <ul class="sessions consents">
             @for (c of list; track c.id) {
               <li>
-                <idp-app-logo [src]="c.logo_url" />
+                <kit-app-logo [src]="c.logo_url" />
                 <strong class="name">{{ c.name }}</strong>
                 <span class="scopes">
-                  @for (s of scopeIcons(c.scopes); track s.scope) { <idp-icon [name]="s.icon" [label]="s.label | t" /> }
+                  @for (s of scopeIcons(c.scopes); track s.scope) { <kit-icon [name]="s.icon" [label]="s.label | t" /> }
                 </span>
                 <span class="muted small">{{ 'profile.security.since' | t: { date: (c.granted_at | when) } }}</span>
                 @if (revoking() === c.id) {
                   <div class="confirm" role="group" [attr.aria-label]="'profile.security.revoke_q' | t: { name: c.name }">
                     <span>{{ 'profile.security.revoke_q' | t: { name: c.name } }}</span>
                     <div class="kit-form-actions">
-                      <button type="button" class="kit-btn danger" (click)="revoke(c)" [disabled]="busy()"><idp-icon name="x" /> {{ 'profile.security.revoke' | t }}</button>
+                      <button type="button" class="kit-btn danger" (click)="revoke(c)" [disabled]="busy()"><kit-icon name="x" /> {{ 'profile.security.revoke' | t }}</button>
                       <button type="button" (click)="revoking.set(null)">{{ 'profile.common.cancel' | t }}</button>
                     </div>
                   </div>
                 } @else {
-                  <button type="button" (click)="revoking.set(c.id)" [disabled]="busy()"><idp-icon name="x" /> {{ 'profile.security.revoke' | t }}</button>
+                  <button type="button" (click)="revoking.set(c.id)" [disabled]="busy()"><kit-icon name="x" /> {{ 'profile.security.revoke' | t }}</button>
                 }
               </li>
             }

@@ -11,7 +11,7 @@ Guideline: picorules/ci-ux.md, sections 1-10 (section 8.2 is the picoidp change 
 - Notices (8.2 item 10, D13): the success notice is persistent until dismissed, navigation or the next action. NOTICE_MS removed. role=status kept.
 - Pager (8.2 item 11): page numbers dropped (cursor paging, section 4.5).
 - Theme (section 12): idp.theme kept; ?theme= hand-off kept; external ../static/scheme.js in the head of both app index.html files (CSP is script-src 'self').
-- i18n (8.2 items 12-19): generator literal-text check (C12) with allow.txt; markup check (C13) and area-prefix check (C14) for all catalogues; API errors are codes plus reason (kit/src/messages.ts no longer holds English text); shell.reentry_* replaced by one key per state with {link}; signin.json renamed server.json, profile and admin moved under app/; Intl.ListFormat for lists; language names from Intl.DisplayNames.
+- i18n (8.2 items 12-19): generator literal-text check (C12) with allow.txt; markup check (C13) and area-prefix check (C14) for all catalogues; API errors are codes plus reason (idp-shared/src/messages.ts no longer holds English text); shell.reentry_* replaced by one key per state with {link}; signin.json renamed server.json, profile and admin moved under app/; Intl.ListFormat for lists; language names from Intl.DisplayNames.
 - CSS check (9): frontend/scripts/check-css.mjs (Node built-ins only), wired into frontend/scripts/check.sh after the i18n step. Rules: hex, rgb/hsl, px font-size outside tokens.css; undefined var().
 
 ## Decisions applied (section 10, provisional default used)

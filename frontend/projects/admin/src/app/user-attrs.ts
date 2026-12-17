@@ -1,9 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { Avatar, Icon } from '@idp/kit';
+import { Avatar, Icon } from '@idp/shared';
 import { AdminApi, type DirObject, type UserObj } from './admin-api';
 import { AttrForm } from './attr-form';
-import { Confirm } from './confirm';
+import { Confirm } from '@idp/shared';
 import type { Field } from './attr-form';
 import { USER_FIELDS } from './fields';
 import { T, t } from './i18n';
@@ -21,12 +21,12 @@ import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
     <section class="kit-card">
       <idp-attr-form #form [title]="'admin.kind.user' | t" [obj]="obj()" [fields]="fields()" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)">
         @if (obj().approved_at === null) {
-          <button type="button" class="kit-btn primary" (click)="approve.emit()"><idp-icon name="check" /> {{ 'admin.user.approve' | t }}</button>
+          <button type="button" class="kit-btn primary" (click)="approve.emit()"><kit-icon name="check" /> {{ 'admin.user.approve' | t }}</button>
         }
         <div lead class="picture">
-          <idp-avatar class="avatar" [name]="obj().display_name || obj().name" [src]="obj().avatar_url" [alt]="'admin.user.picture_of' | t: { name: obj().name }" />
+          <kit-avatar class="avatar" [name]="obj().display_name || obj().name" [src]="obj().avatar_url" [alt]="'admin.user.picture_of' | t: { name: obj().name }" />
           @if (obj().avatar_url && form.editing()) {
-            <idp-confirm [label]="'admin.user.remove_picture' | t" icon="delete" [busy]="busy()" [question]="'admin.user.remove_picture_q' | t: { name: obj().name }" (confirmed)="removeAvatar()" />
+            <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [label]="'admin.user.remove_picture' | t" [confirmLabel]="'admin.confirm.confirm' | t" icon="delete" [busy]="busy()" [question]="'admin.user.remove_picture_q' | t: { name: obj().name }" (confirmed)="removeAvatar()" />
           }
         </div>
       </idp-attr-form>
@@ -34,52 +34,54 @@ import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
     <section class="kit-card">
       <div class="kit-card-head"><h2>{{ 'admin.user.signin' | t }}</h2></div>
       @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
-      <ul class="signin">
-        <li>
-          <span class="what">{{ 'admin.user.last_signin' | t }}</span>
-          <span class="state">@if (obj().last_sign_in_at; as t) { <time [attr.datetime]="t">{{ localTime(t) }}</time> } @else { <em class="muted">{{ 'admin.user.never' | t }}</em> }</span>
-        </li>
-        <li>
-          <span class="what">{{ 'admin.field.email' | t }}</span>
-          <span class="state">
-            {{ obj().email }}
-            @if (!obj().email_verified) {
-              <span class="kit-pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span>
-              @if (window(); as w) { <span class="muted">{{ 'admin.user.codes_until' | t: { date: (w | date: 'MM-dd') ?? '' } }}</span> }
-            }
-          </span>
-        </li>
-        @if (obj().has_password !== undefined) {
+      <div class="kit-card-body">
+        <ul class="signin">
           <li>
-            <span class="what">{{ 'admin.user.password' | t }}</span>
-            <span class="state">@if (obj().has_password) { <span class="kit-pill ok">{{ 'admin.user.password_set' | t }}</span> } @else { <em class="muted">{{ 'admin.user.no_password' | t }}</em> }</span>
-            @if (obj().has_password && can(obj(), 'credentials') && !self()) {
-              <idp-confirm [label]="'admin.user.delete_password' | t" icon="delete" [confirmLabel]="'admin.common.delete' | t" [busy]="busy()" [question]="'admin.user.delete_password_q' | t: { name: obj().name }" (confirmed)="deletePassword()" />
-            }
+            <span class="what">{{ 'admin.user.last_signin' | t }}</span>
+            <span class="state">@if (obj().last_sign_in_at; as t) { <time [attr.datetime]="t">{{ localTime(t) }}</time> } @else { <em class="muted">{{ 'admin.user.never' | t }}</em> }</span>
           </li>
-        }
-        <li>
-          <span class="what">{{ 'admin.user.second_factors' | t }}</span>
-          <span class="state">
-            @if (obj().second_factor) {
-              @for (p of factorPills(obj()); track p) { <span class="kit-pill ok">{{ p }}</span> }
-              {{ factorWords(obj()) }}
-            } @else {
-              <em class="muted">{{ 'admin.user.no_factors' | t }}</em>
-            }
-          </span>
-          @if (can(obj(), 'credentials') && obj().second_factor) {
-            <idp-confirm [label]="'admin.user.remove_mfa' | t" icon="shield" [confirmLabel]="'admin.common.remove' | t" [busy]="busy()" [question]="'admin.user.remove_mfa_q' | t: { name: obj().name }" (confirmed)="removeMfa()" />
+          <li>
+            <span class="what">{{ 'admin.field.email' | t }}</span>
+            <span class="state">
+              {{ obj().email }}
+              @if (!obj().email_verified) {
+                <span class="kit-pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span>
+                @if (window(); as w) { <span class="muted">{{ 'admin.user.codes_until' | t: { date: (w | date: 'MM-dd') ?? '' } }}</span> }
+              }
+            </span>
+          </li>
+          @if (obj().has_password !== undefined) {
+            <li>
+              <span class="what">{{ 'admin.user.password' | t }}</span>
+              <span class="state">@if (obj().has_password) { <span class="kit-pill ok">{{ 'admin.user.password_set' | t }}</span> } @else { <em class="muted">{{ 'admin.user.no_password' | t }}</em> }</span>
+              @if (obj().has_password && can(obj(), 'credentials') && !self()) {
+                <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [label]="'admin.user.delete_password' | t" icon="delete" [confirmLabel]="'admin.common.delete' | t" [busy]="busy()" [question]="'admin.user.delete_password_q' | t: { name: obj().name }" (confirmed)="deletePassword()" />
+              }
+            </li>
           }
-        </li>
-        @if (can(obj(), 'credentials') && obj().has_password === false) {
           <li>
-            <span class="what">{{ 'admin.user.send_signin' | t }}</span>
-            <span class="state muted">{{ 'admin.user.send_signin_hint' | t }}</span>
-            <button type="button" [disabled]="busy()" (click)="sendSignIn()"><idp-icon name="key" /> {{ 'admin.user.send' | t }}</button>
+            <span class="what">{{ 'admin.user.second_factors' | t }}</span>
+            <span class="state">
+              @if (obj().second_factor) {
+                @for (p of factorPills(obj()); track p) { <span class="kit-pill ok">{{ p }}</span> }
+                {{ factorWords(obj()) }}
+              } @else {
+                <em class="muted">{{ 'admin.user.no_factors' | t }}</em>
+              }
+            </span>
+            @if (can(obj(), 'credentials') && obj().second_factor) {
+              <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [label]="'admin.user.remove_mfa' | t" icon="shield" [confirmLabel]="'admin.common.remove' | t" [busy]="busy()" [question]="'admin.user.remove_mfa_q' | t: { name: obj().name }" (confirmed)="removeMfa()" />
+            }
           </li>
-        }
-      </ul>
+          @if (can(obj(), 'credentials') && obj().has_password === false) {
+            <li>
+              <span class="what">{{ 'admin.user.send_signin' | t }}</span>
+              <span class="state muted">{{ 'admin.user.send_signin_hint' | t }}</span>
+              <button type="button" [disabled]="busy()" (click)="sendSignIn()"><kit-icon name="key" /> {{ 'admin.user.send' | t }}</button>
+            </li>
+          }
+        </ul>
+      </div>
     </section>
     <idp-relations mode="memberships" [obj]="obj()" />
   `,

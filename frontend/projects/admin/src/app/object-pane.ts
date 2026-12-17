@@ -1,7 +1,8 @@
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
+import { NoticeRow } from './page-head';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { AppLogo, Avatar, Icon, apiError } from '@idp/kit';
+import { AppLogo, Avatar, Icon, apiError } from '@idp/shared';
 import { Access } from './access';
 import { AdminApi, type DirObject } from './admin-api';
 import { AuditList } from './audit-list';
@@ -24,41 +25,38 @@ const LABEL: Record<Tab, Key> = { attributes: 'admin.pane.attributes', access: '
  */
 @Component({
   selector: 'idp-object-pane',
-  imports: [Access, AppLogo, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, RouterLink, T, ThemeEditor, UserAttrs],
+  imports: [Access, AppLogo, AuditList, Avatar, ClientEditor, FolderAttrs, GroupAttrs, Icon, ObjectActions, PageHead, NoticeRow, RouterLink, T, ThemeEditor, UserAttrs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="content">
-      <idp-page-head>
-        @if (shown(); as o) {
-          <nav class="adm-crumbs" [attr.aria-label]="'admin.list.location' | t">
-            @for (p of o.path ?? []; track p.id) {
-              <a [routerLink]="['/objects', p.id, 'attributes']">{{ name(p) }}</a>
-              <idp-icon class="sep" name="chevron-right" />
-            }
-            <span aria-current="page">{{ name(o) }}</span>
-          </nav>
-        }
-        @if (shown(); as o) {
-          <div class="page-title">
+      <kit-page-head>
+        <nav class="kit-crumbs" [attr.aria-label]="'admin.list.location' | t">@if (shown(); as o) {
+            <ol>
+              @for (p of o.path ?? []; track p.id) {
+                <li><a [routerLink]="['/objects', p.id, 'attributes']">{{ name(p) }}</a></li>
+              }
+              <li aria-current="page">{{ name(o) }}</li>
+            </ol>
+          }</nav>
+        <div class="kit-page-heading">@if (shown(); as o) {
             @if (o.kind === 'client') {
-              <idp-app-logo [src]="o.logo_url ?? null" />
+              <kit-app-logo [src]="o.logo_url ?? null" />
             } @else {
-              <span class="idp-big-ico" [class]="'big-ico k-' + o.kind" aria-hidden="true">
+              <span class="kit-big-ico" [class]="'kit-k-' + o.kind" aria-hidden="true">
                 @if (o.kind === 'user') {
-                  <idp-avatar [name]="o.display_name || o.name" [src]="o.avatar_url" />
+                  <kit-avatar [name]="o.display_name || o.name" [src]="o.avatar_url" />
                 } @else {
-                  <idp-icon [name]="icon()" />
+                  <kit-icon [name]="icon()" />
                 }
               </span>
             }
             <h1>{{ name(o) }}</h1>
-            @if (o.kind === 'client' && o.display_name) { <span class="muted sub">{{ o.display_name }}</span> }
             @for (m of marks(); track m.text) {
-              <span class="kit-pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <idp-icon name="clock" /> }{{ m.text }}</span>
+              <span class="kit-pill" [class]="'pill ' + m.tone">@if (m.tone === 'warn') { <kit-icon name="clock" /> }{{ m.text }}</span>
             }
             @if (o.kind === 'user') {
               @if (o.second_factor) {
-                <span class="kit-pill ok" [title]="'admin.pane.2fa_why' | t"><idp-icon name="shield" /> {{ 'admin.pane.2fa' | t }}</span>
+                <span class="kit-pill ok" [title]="'admin.pane.2fa_why' | t"><kit-icon name="shield" /> {{ 'admin.pane.2fa' | t }}</span>
                 @for (p of factorPills(o); track p) { <span class="kit-pill ok">{{ p }}</span> }
               }
               @else { <span class="kit-pill" [title]="'admin.pane.no_2fa_why' | t">{{ 'admin.pane.no_2fa' | t }}</span> }
@@ -67,20 +65,20 @@ const LABEL: Record<Tab, Key> = { attributes: 'admin.pane.attributes', access: '
             @if (o.kind === 'user' && !o.enabled && canWrite()) {
               <button type="button" class="kit-btn link" (click)="actions()?.open('enable')">{{ 'admin.pane.enable' | t }}</button>
             }
-            <span class="grow"></span>
-            <idp-object-actions [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
-          </div>
-        }
+          }</div>
         @if (shown(); as o) {
-          <nav class="kit-tabs" [attr.aria-label]="'admin.shell.sections' | t">
+          <idp-object-actions class="kit-ph-actions" [obj]="o" (changed)="updated($event)" (deleted)="deleted()" />
+        }
+        <p class="kit-page-sub">@if (shown(); as o) { @if (o.kind === 'client' && o.display_name) { {{ o.display_name }} } }</p>
+        <nav class="kit-tabs" [attr.aria-label]="'admin.shell.sections' | t">@if (shown(); as o) {
             @for (t of tabs(); track t) {
               <a [routerLink]="['/objects', o.id, t]" [class.is-active]="t === current()" [attr.aria-current]="t === current() ? 'page' : null">{{ label[t] | t }}</a>
             }
-          </nav>
-        }
-      </idp-page-head>
+          }</nav>
+        <idp-notice-row class="kit-ph-notice" />
+    </kit-page-head>
       @if (missing()) {
-        <div class="kit-card kit-empty"><p>{{ 'admin.pane.missing' | t }}</p></div>
+        <div class="kit-card kit-card-vpadded kit-card-hpadded kit-empty"><p>{{ 'admin.pane.missing' | t }}</p></div>
       } @else if (loadError(); as e) {
         <p class="kit-notice bad" role="alert">{{ e }}</p>
       } @else if (obj(); as o) {
@@ -96,17 +94,16 @@ const LABEL: Record<Tab, Key> = { attributes: 'admin.pane.attributes', access: '
           @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" /> } }
           @case ('theming') {
             @if (o.kind === 'client') {
-              <section class="kit-card"><idp-theme-editor [client]="$any(o)" [editable]="canWrite()" /></section>
+              <idp-theme-editor class="kit-card kit-card-vpadded kit-card-hpadded" [client]="$any(o)" [editable]="canWrite()" />
             }
           }
-          @case ('audit') { <section class="kit-card flush"><idp-audit-list [object]="o.id" /></section> }
+          @case ('audit') { <section class="kit-card"><idp-audit-list [object]="o.id" /></section> }
         }
       }
     </div>
   `,
   styles: `
     .content { min-width: 0; }
-    .sub { font-size: var(--font-size-l); }
   `,
 })
 export class ObjectPane {

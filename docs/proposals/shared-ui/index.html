@@ -19,7 +19,7 @@
 
 <p>
   Terms used on this page. The <strong>kit</strong> is the set of shared styles and components that the
-  Angular apps import today, in <code>frontend/projects/kit/</code>. <strong>Shared UI</strong> is the new
+  Angular apps import today, in <code>frontend/projects/idp-shared/</code>. <strong>Shared UI</strong> is the new
   home for the parts of that kit, and of the sign-in pages, that more than one app or rendering path needs.
   A <strong>field test</strong> is running the shared UI inside picoidp, with its real screens, before any
   of it leaves this repository. The <strong>look</strong> is the visual result: spacing, colours, type,
@@ -36,9 +36,9 @@
     menu (avatar and name), the language menu, page headers, lists and pagination, the combobox, menus, dialogs,
     notices, icons, and the i18n plumbing (the generator, its checks, the language list and the <code>kit.*</code>
     catalogue). Picoidp-specific parts stay where they are.</li>
-  <li><strong>Field-tested here first.</strong> Shared UI lives in <code>shared-ui/</code> inside this repository and
+  <li><strong>Field-tested here first.</strong> Shared UI lives in <code>frontend/shared-ui/</code> inside this repository and
     only later becomes its own repository (a git subtree split, decided in the earlier discussion, not in this
-    proposal). Nothing in <code>shared-ui/</code> may import from picoidp.</li>
+    proposal). Nothing in <code>frontend/shared-ui/</code> may import from picoidp.</li>
   <li><strong>Provable, not assumed.</strong> A reference page renders every shared component, and a screenshot
     check compares it with the design pages in <code>picorules/ci-ux/</code>. The sign-in pages and the apps must
     match the same reference.</li>
@@ -47,7 +47,7 @@
 <h2>Affected services</h2>
 <ul>
   <li><strong>Components (backend binaries, ui, cli, mcp):</strong></li>
-  <li>Angular: <code>frontend/projects/kit</code> (the parts that move out), <code>frontend/projects/profile</code>
+  <li>Angular: <code>frontend/projects/idp-shared</code> (the parts that move out), <code>frontend/projects/profile</code>
     and <code>frontend/projects/admin</code> (their shell and screens switch to the shared parts),
     <code>frontend/tsconfig.json</code> and <code>frontend/angular.json</code> (paths, styles).</li>
   <li>Server-rendered: <code>backend/internal/web/templates/layout.html</code> and the sign-in pages,
@@ -70,7 +70,7 @@
     <ul>
       <li>The component API of the Angular shared UI: the selectors and inputs that exist today, renamed from
         <code>idp-*</code> to <code>kit-*</code> where the component is generic (<code>ui.md</code> 2.2).</li>
-      <li>The markup and class-name contract, written once in <code>shared-ui/reference/</code>. A component's HTML
+      <li>The markup and class-name contract, written once in <code>frontend/shared-ui/reference/</code>. A component's HTML
         shape is the same whether Angular or Go writes it.</li>
       <li>The Go template partials (invoked as <code>{{ template "kit-lang-menu" . }}</code>) for the same
         components on the server side, with the same class names.</li>
@@ -86,21 +86,21 @@
 
 <h2>Integration tasks</h2>
 <ul>
-  <li><strong>Build context:</strong> <code>deploy/Dockerfile.dockerignore</code> must allow <code>shared-ui/</code>,
+  <li><strong>Build context:</strong> <code>deploy/Dockerfile.dockerignore</code> must allow <code>frontend/shared-ui/</code>,
     and the <code>uibuild</code> stage must copy it next to <code>frontend/</code> before <code>ng build</code>.</li>
-  <li><strong>Angular paths:</strong> a <code>@shared-ui/*</code> alias in <code>frontend/tsconfig.json</code>, and
+  <li><strong>Angular paths:</strong> a <code>@frontend/shared-ui/*</code> alias in <code>frontend/tsconfig.json</code>, and
     the CSS files listed under <code>styles</code> in <code>frontend/angular.json</code> (today they point at
-    <code>projects/kit/src/styles/</code>).</li>
+    <code>projects/idp-shared/src/styles/</code>).</li>
   <li><strong>Go embedding:</strong> <code>go:embed</code> cannot reach outside the <code>backend/</code> module, so
     the shared CSS is copied into <code>backend/internal/web/static/</code> by a build step, and a check fails when
-    the copy differs from <code>shared-ui/styles/</code>. (The same reason applies to picotoot later.)</li>
+    the copy differs from <code>frontend/shared-ui/styles/</code>. (The same reason applies to picotoot later.)</li>
   <li><strong>i18n:</strong> <code>i18n/config.json</code> gets the shared-ui paths, so the generator reads the
     <code>kit</code> area from the shared-ui sources. The generator checks (keys, placeholders, no literal text in
     templates, no markup in catalogue entries) run on the shared-ui files too.</li>
-  <li><strong>Boundary check:</strong> a check script fails when a file under <code>shared-ui/</code> imports from
+  <li><strong>Boundary check:</strong> a check script fails when a file under <code>frontend/shared-ui/</code> imports from
     <code>frontend/projects/profile</code>, <code>admin</code>, or <code>backend/</code>, or names a picoidp route,
     role or domain object.</li>
-  <li><strong>Reference page and screenshot check:</strong> <code>shared-ui/reference/</code> renders each
+  <li><strong>Reference page and screenshot check:</strong> <code>frontend/shared-ui/reference/</code> renders each
     component with fixed data, in both themes, at the widths of <code>ci-ux</code> (320, 768 and 1280 px). Its
     screenshots are compared with the design pages. The tool is decided in the field test; the picogit check
     (<code>development/e2e/shots.py</code>) is the model.</li>
@@ -116,15 +116,15 @@
 <table>
   <tr><th>Layer</th><th>What it holds</th><th>Where</th><th>Checked by</th></tr>
   <tr><td>Styles</td><td>Design tokens (the colour, spacing, type and radius values, as CSS custom properties), base
-    rules, one CSS file per component family</td><td><code>shared-ui/styles/</code></td><td>the copy check
+    rules, one CSS file per component family</td><td><code>frontend/shared-ui/styles/</code></td><td>the copy check
     (the server copy equals the source), the reference screenshots</td></tr>
   <tr><td>Angular components</td><td>Behaviour and markup for the apps: the shell, the account menu, the language menu,
-    the page head, the pager, the combobox, menus, dialogs, notices, icons</td><td><code>shared-ui/angular/</code></td>
+    the page head, the pager, the combobox, menus, dialogs, notices, icons</td><td><code>frontend/shared-ui/angular/</code></td>
     <td>unit specs (moved with the components), the reference screenshots</td></tr>
   <tr><td>Server templates</td><td>The same markup as Go partials, used by the sign-in pages, with no script</td>
     <td><code>backend/internal/web/templates/kit/</code>, copied from the shared markup</td><td>a test that renders each
     partial and compares its class names with the reference page</td></tr>
-  <tr><td>Texts</td><td>The <code>kit.*</code> keys, the language list, the generator</td><td><code>shared-ui/i18n/</code>
+  <tr><td>Texts</td><td>The <code>kit.*</code> keys, the language list, the generator</td><td><code>frontend/shared-ui/i18n/</code>
     (the generator) and <code>i18n/en/kit.json</code> and the other languages</td><td>the generator's checks</td></tr>
 </table>
 
@@ -140,7 +140,7 @@
   <li><strong>It imports nothing from picoidp</strong>, enforced by the boundary check.</li>
 </ol>
 <p>
-  A part that fails only the third rule is a <em>candidate</em>: it stays in <code>frontend/projects/kit/</code> until a
+  A part that fails only the third rule is a <em>candidate</em>: it stays in <code>frontend/projects/idp-shared/</code> until a
   second app or page needs it. Nothing moves speculatively.
 </p>
 
@@ -150,7 +150,7 @@
   implementations:
 </p>
 <ul>
-  <li><strong>Angular</strong>: <code>frontend/projects/kit/src/lang-menu.ts</code> (120 lines), the component
+  <li><strong>Angular</strong>: <code>frontend/projects/idp-shared/src/lang-menu.ts</code> (120 lines), the component
     <code>&lt;idp-lang-menu save="/api/me" /&gt;</code>. A choice switches the app at once and sends
     <code>{ locale }</code> with a PATCH to <code>/api/me</code>, which stores it.</li>
   <li><strong>Sign-in pages</strong>: <code>backend/internal/web/templates/layout.html</code>, a
@@ -161,7 +161,7 @@
   Both show the current language in its own name, list every offered language, each in its own name, and mark the
   current one. Today the two are written separately, and their class names are different.
 </p>
-<p>After the move, one markup shape is written in <code>shared-ui/reference/</code> and used by both:</p>
+<p>After the move, one markup shape is written in <code>frontend/shared-ui/reference/</code> and used by both:</p>
 <table>
   <tr><th>Part</th><th>Shape (illustrative, the field test fixes the exact names)</th></tr>
   <tr><td>Trigger</td><td><code>&lt;summary class="kit-lang-trigger"&gt;</code> with the name in its own language, and the
@@ -206,7 +206,7 @@
   The generator (<code>frontend/scripts/i18n.mjs</code>) checks the catalogue and writes the two generated files the
   code reads: <code>messages.generated.ts</code> (the Angular side, 811 lines) and the Go catalogue. It is app-specific
   today only in its paths, which already live in <code>i18n/config.json</code>. So the generator moves into
-  <code>shared-ui/i18n/</code> and each app keeps only its config. The rule in <code>picorules/i18n.md</code> (one
+  <code>frontend/shared-ui/i18n/</code> and each app keeps only its config. The rule in <code>picorules/i18n.md</code> (one
   canonical generator, vendored and compared by check C16) is then met by construction: there is one generator
   file, not a copy.
 </p>
@@ -241,7 +241,7 @@
   <tr><td>4 · i18n plumbing</td><td>The generator moves into shared-ui; the <code>kit.*</code> area is owned by shared-ui;
     the boundary and text checks cover it</td><td>The generator check passes on both sides; the vendored-copy check
     (C16) has nothing left to compare</td></tr>
-  <tr><td>5 · Extraction</td><td>A git subtree split of <code>shared-ui/</code> into its own repository. The four apps adopt
+  <tr><td>5 · Extraction</td><td>A git subtree split of <code>frontend/shared-ui/</code> into its own repository. The four apps adopt
     it through the submodule plan from the earlier discussion. A separate proposal</td><td>Out of scope here</td></tr>
 </table>
 
@@ -270,7 +270,7 @@
   <li>Both themes render the shell and the sign-in layout with no difference from the reference, at 320, 768 and 1280 px.</li>
   <li>The language menu works with script (Angular) and without script (sign-in), with the same markup.</li>
   <li>The boundary check fails when a picoidp word is added to a shared file, which is shown with a test file, not assumed.</li>
-  <li>The Docker image builds from a clean checkout with <code>shared-ui/</code> in the build context.</li>
+  <li>The Docker image builds from a clean checkout with <code>frontend/shared-ui/</code> in the build context.</li>
 </ul>
 
 <div class="open">

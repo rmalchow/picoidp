@@ -351,9 +351,9 @@ the fold with `TestBaselineFold` on all three databases.
 ## The frontend
 
 `frontend/` is one Angular workspace (`angular.json`) with the apps `profile` and `admin` and a kit in
-`projects/kit/src` (tokens, base and form styles, tabs, theme, lucide icons, the top bar, avatar, the
+`projects/idp-shared/src` (tokens, base and form styles, tabs, theme, lucide icons, the top bar, avatar, the
 401 interceptor and the API error shape),
-trimmed from katalog's and compiled into each app through the `@idp/kit` path alias and the SCSS
+trimmed from katalog's and compiled into each app through the `@idp/shared` path alias and the SCSS
 include path; it is source, not a library.
 
 - **Dev loop.** `dev up` starts `profile-ui` (`node:24-bookworm-slim`, `ng serve profile` on 4420)
@@ -380,10 +380,13 @@ include path; it is source, not a library.
   committed, so a binary built without Node still has its fonts; run it after bumping a font package.
   `ui-check` fails when the directory differs from a fresh generation.
 - **Translations.** Every text of the sign-in pages, the emails and both apps lives in `i18n/<language>/`
-  at the repository root (`i18n/README.md`). `npm run i18n` (in `frontend/`, `scripts/i18n.mjs`, no
+  at the repository root (`i18n/README.md`). `npm run i18n` (in `frontend/`, `frontend/shared-ui/i18n/i18n.mjs`, no
   dependency) checks it and writes the files the code reads: the backend's catalogs, mail templates
   and `languages.go`, and each app's `messages.generated.ts`. They are committed, so the Go build needs
   no Node; `ui-check` fails when one differs from a fresh generation.
+- **Reference page.** Not in the stack: `cd frontend && npx ng serve reference` (port 4440) serves the shared components
+  with fixed sample data (`frontend/projects/reference/`). `development/dev ui-check` screenshots that running page, so
+  start it first. It is never built into the apps.
 - **Checks.** `development/dev ui-check` runs `frontend/scripts/check.sh` (`npm ci` when needed, the translations' and the fonts' freshness,
   `ng build` and `ng test --watch=false` (vitest) of both apps) in the profile-ui image; CI's
   `frontend:check` job runs the same script.

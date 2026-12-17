@@ -69,7 +69,6 @@
   "login.another": "Un autre compte",
   "login.continue_as": "Continuer en tant que {name}",
   "login.forget": "Oublier {name} sur ce navigateur",
-  "login.heading": "Se connecter",
   "login.name_label": "Nom d'utilisateur ou e-mail",
   "login.other": "Utiliser un autre compte",
   "login.wish_password": "Changer votre mot de passe",

@@ -137,7 +137,12 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  wordmark: !!str ACME\n", []string{"line 2: default.wordmark: tags are not supported"}},
 		{"default:\n  wordmark: !secret ACME\n", []string{"default.wordmark: tags are not supported"}},
 		{"default:\n  second_factor_methods:\n", []string{"line 2: default.second_factor_methods: no value", `quote a value starting with "#"`}},
-		{"default:\n  heading: ~\n", []string{"default.heading: no value"}},
+		{"default:\n  heading: Sign in\n", []string{"line 2: default.heading: unknown setting"}},
+		{"default:\n  message: Hello\n", []string{"line 2: default.message: unknown setting"}},
+		{"default:\n  font: noto-sans\n", []string{"line 2: default.font: unknown setting"}},
+		{"default:\n  corners: round\n", []string{"line 2: default.corners: unknown setting"}},
+		{"default:\n  shadow: strong\n", []string{"line 2: default.shadow: unknown setting"}},
+		{"default:\n  logo_plate: true\n", []string{"line 2: default.logo_plate: unknown setting"}},
 		{"default:\n  accent: #0b5cad\n", []string{"line 2: default.accent: no value", `"#"`}},
 		{"default:\n  allow_signup: yes\n", []string{"line 2: default.allow_signup: must be true or false"}},
 		{"default:\n  passkey_first_factor: \"true\"\n", []string{"default.passkey_first_factor: must be true or false"}},
@@ -150,7 +155,6 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  admin_second_factor_methods: passkey\n", []string{"default.admin_second_factor_methods: must be a list of methods, like [passkey]; [] for the server's"}},
 		{"default:\n  sign_in: passkey\n", []string{"line 2: default.sign_in: unknown setting"}},
 		{"default:\n  wordmark: 2026\n", []string{"line 2: default.wordmark: must be a text"}},
-		{"default:\n  heading: true\n", []string{"default.heading: must be a text"}},
 		{"clients:\n  crm:\n    second_factor_methods: []\n", []string{"line 3: clients.crm.second_factor_methods: server-wide: set it under default"}},
 		{"clients:\n  crm:\n    passkey_first_factor: true\n", []string{"line 3: clients.crm.passkey_first_factor: server-wide: set it under default"}},
 		{"clients:\n  crm:\n    admin_require_second_factor: false\n", []string{"line 3: clients.crm.admin_require_second_factor: server-wide: set it under default"}},
@@ -161,9 +165,9 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  require_passkey: true\n", []string{"default.require_passkey: unknown setting"}},
 		{"default:\n  overridable: [allow_signup]\n", []string{"default.overridable: unknown setting"}},
 		{"default:\n  passkey_key_uv: sign-in\n", []string{"default.passkey_key_uv: unknown setting"}},
-		{"clients:\n  idp-admin:\n    heading: x\n", []string{"line 2: clients.idp-admin: the built-in admin client"}},
-		{"clients:\n  CRM:\n    heading: x\n", []string{"line 2: clients.CRM: not a valid client id"}},
-		{"clients:\n  crm portal:\n    heading: x\n", []string{"clients.crm portal: not a valid client id"}},
+		{"clients:\n  idp-admin:\n    wordmark: x\n", []string{"line 2: clients.idp-admin: the built-in admin client"}},
+		{"clients:\n  CRM:\n    wordmark: x\n", []string{"line 2: clients.CRM: not a valid client id"}},
+		{"clients:\n  crm portal:\n    wordmark: x\n", []string{"clients.crm portal: not a valid client id"}},
 		{"default:\n  signup_folder: people/signups\n", []string{"line 2: default.signup_folder: must be a folder path"}},
 		{"default:\n  signup_folder: /people//signups\n", []string{"default.signup_folder: must be a folder path without empty segments"}},
 		{"default:\n  signup_folder: /people/signups/\n", []string{"default.signup_folder: must be a folder path without empty segments"}},
@@ -171,7 +175,7 @@ func TestSettingsStrictness(t *testing.T) {
 		{"default:\n  logo: logo.png\n", []string{"line 2: default.logo: must be an absolute path"}},
 		{"default:\n  logo: \"\"\n", []string{"default.logo: must be an absolute path"}},
 		{"default:\n  accent: \"#f59e0\"\n", []string{"line 2: default.accent: must be # followed by six hexadecimal digits"}},
-		{"default:\n  heading: \"Sign in\\nnow\"\n", []string{"default.heading: must be one line"}},
+		{"default:\n  wordmark: \"Sign in\\nnow\"\n", []string{"default.wordmark: must be one line"}},
 		{"default:\n  wordmark: " + strings.Repeat("x", 41) + "\n", []string{"default.wordmark: must be at most 40 characters"}},
 		{"default: [a]\n", []string{"line 1: default: must be a mapping"}},
 	} {
@@ -186,10 +190,6 @@ func TestSettingsStrictness(t *testing.T) {
 func TestSettingsValues(t *testing.T) {
 	c, err := loadFile(t, `default:
   wordmark: ACME
-  heading: ""
-  message: |
-    Use your
-    company account.
   accent: "#0B5CAD"
   second_factor_methods: [passkey, totp]
   second_factor_required: false
@@ -205,9 +205,9 @@ func TestSettingsValues(t *testing.T) {
   signup_folder: /people/signups
 clients:
   123:
-    heading: Numbers
+    wordmark: Numbers
   crm:
-    heading: CRM
+    wordmark: CRM
     accent: "#c2410c"
   empty:
 `)
@@ -216,7 +216,7 @@ clients:
 	}
 	s := c.Settings
 	d := s.Default
-	if d.Settings.Theme.Wordmark != "ACME" || d.Settings.Theme.Heading != "" || d.Settings.Theme.Message != "Use your\ncompany account." ||
+	if d.Settings.Theme.Wordmark != "ACME" ||
 		d.Settings.Theme.Accent != "#0b5cad" || *d.Settings.Policy.SecondFactorMethods != "totp,passkey" || !*d.Settings.Policy.PasskeyFirstFactor ||
 		*d.Settings.Policy.SecondFactorRequired || !*d.Settings.Policy.SecondFactorUserVerification || !*d.Settings.Policy.MailFallback ||
 		*d.Settings.Policy.AdminRequireSecondFactor || *d.Settings.Policy.AdminSecondFactorMethods != "passkey" ||
@@ -224,7 +224,7 @@ clients:
 		*d.Settings.Policy.AllowSignup != false || d.SignupFolder != "/people/signups" {
 		t.Errorf("default: %+v", d)
 	}
-	want := map[string]string{"wordmark": "IDP_SETTINGS_FILE", "heading": "IDP_SETTINGS_FILE", "message": "IDP_SETTINGS_FILE",
+	want := map[string]string{"wordmark": "IDP_SETTINGS_FILE",
 		"accent": "IDP_SETTINGS_FILE", "second_factor_methods": "IDP_SETTINGS_FILE", "passkey_first_factor": "IDP_SETTINGS_FILE",
 		"second_factor_required": "IDP_SETTINGS_FILE", "second_factor_user_verification": "IDP_SETTINGS_FILE", "mail_fallback": "IDP_SETTINGS_FILE",
 		"admin_require_second_factor": "IDP_SETTINGS_FILE", "admin_second_factor_methods": "IDP_SETTINGS_FILE",
@@ -239,10 +239,10 @@ clients:
 			t.Errorf("source of %s: %q", k, d.Source[k])
 		}
 	}
-	if n := s.Clients["123"]; n.Settings.Theme.Heading != "Numbers" {
+	if n := s.Clients["123"]; n.Settings.Theme.Wordmark != "Numbers" {
 		t.Errorf("123: %+v", n)
 	}
-	if crm := s.Clients["crm"]; crm.Settings.Theme.Heading != "CRM" || crm.Settings.Theme.Accent != "#c2410c" || !crm.Settings.Policy.IsZero() ||
+	if crm := s.Clients["crm"]; crm.Settings.Theme.Wordmark != "CRM" || crm.Settings.Theme.Accent != "#c2410c" || !crm.Settings.Policy.IsZero() ||
 		len(crm.Source) != 2 {
 		t.Errorf("crm: %+v", crm)
 	}
@@ -265,7 +265,7 @@ func TestSettingsWithOtherErrors(t *testing.T) {
 func TestSettingVariables(t *testing.T) {
 	c, err := loadFile(t, "default:\n  second_factor_methods: []\n  accent: \"#0b5cad\"\n",
 		"IDP_SETTING_SECOND_FACTOR_METHODS=[passkey, totp]", "IDP_SETTING_ACCENT=", "IDP_SETTING_Wordmark=ACME",
-		"IDP_SETTING_HEADING=Welcome", "IDP_SETTING_MESSAGE=\"Line one\\nLine two\"", "IDP_SETTING_FONT=noto-sans", "IDP_SETTING_PASSKEY_FIRST_FACTOR=false",
+		"IDP_SETTING_PASSKEY_FIRST_FACTOR=false",
 		"IDP_SETTING_SECOND_FACTOR_REQUIRED=false", "IDP_SETTING_SECOND_FACTOR_USER_VERIFICATION=true", "IDP_SETTING_MAIL_FALLBACK=true",
 		"IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR=false", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=[passkey]",
 		"IDP_SETTING_ADMIN_REQUIRE_USER_VERIFICATION=true", "IDP_SETTING_ADMIN_REFUSE_PASSKEY_ALONE=true", "IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK=true",
@@ -284,9 +284,6 @@ func TestSettingVariables(t *testing.T) {
 		d.Source["admin_require_second_factor"] != "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR" || d.Source["mail_fallback"] != "IDP_SETTING_MAIL_FALLBACK" {
 		t.Errorf("new variables: %+v", d)
 	}
-	if d.Settings.Theme.Font != "noto-sans" || d.Source["font"] != "IDP_SETTING_FONT" {
-		t.Errorf("font: %+v", d)
-	}
 	if d.Settings.Theme.Accent != "#0b5cad" || d.Source["accent"] != "IDP_SETTINGS_FILE" {
 		t.Errorf("empty variable: %+v", d)
 	}
@@ -294,7 +291,7 @@ func TestSettingVariables(t *testing.T) {
 		*c.Settings.Default.Settings.Policy.SecondFactorMethods != "" {
 		t.Errorf("none: %v", err)
 	}
-	if d.Settings.Theme.Message != "Line one\nLine two" || d.Settings.Theme.Wordmark != "ACME" || d.Settings.Theme.Heading != "Welcome" ||
+	if d.Settings.Theme.Wordmark != "ACME" ||
 		*d.Settings.Policy.PasskeyFirstFactor || !*d.Settings.Policy.AllowSignup || !*d.Settings.Policy.RequireApproval ||
 		d.SignupFolder != "/signups" || d.Source["signup_folder_id"] != "IDP_SETTING_SIGNUP_FOLDER" {
 		t.Errorf("variables: %+v", d)
@@ -313,14 +310,14 @@ func TestSettingVariables(t *testing.T) {
 		{"IDP_SETTING_SECOND_FACTOR_METHODS=none", "IDP_SETTING_SECOND_FACTOR_METHODS: must be a list of methods"},
 		{"IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS=[totp", "IDP_SETTING_ADMIN_SECOND_FACTOR_METHODS: not valid YAML"},
 		{"IDP_SETTING_WORDMARK=[ACME]", "IDP_SETTING_WORDMARK: must be a text"},
-		{"IDP_SETTING_HEADING=*a", "IDP_SETTING_HEADING: "},
+		{"IDP_SETTING_WORDMARK=*a", "IDP_SETTING_WORDMARK: "},
 		{"IDP_SETTING_SIGN_IN=passkey", "IDP_SETTING_SIGN_IN: unknown setting"},
 		{"IDP_SETTING_REQUIRE_MFA=true", "IDP_SETTING_REQUIRE_MFA: unknown setting"},
 		{"IDP_SETTING_OVERRIDABLE=allow_signup", "IDP_SETTING_OVERRIDABLE: unknown setting"},
 		{"IDP_SETTING_PASSKEY_KEY=none", "IDP_SETTING_PASSKEY_KEY: unknown setting"},
 		{"IDP_SETTING_ACCENT=\"#f59e0\"", "IDP_SETTING_ACCENT: must be # followed by six hexadecimal digits"},
 		{"IDP_SETTING_ACCENT=#f59e0b", `IDP_SETTING_ACCENT: no value; quote a value starting with "#"`},
-		{"IDP_SETTING_FONT=serif", "IDP_SETTING_FONT: must be one of roboto-condensed, noto-sans"},
+		{"IDP_SETTING_FONT=serif", "IDP_SETTING_FONT: unknown setting"},
 		{"IDP_SETTING_LOGO=logo.png", "IDP_SETTING_LOGO: must be an absolute path"},
 		{"IDP_SETTING_SIGNUP_FOLDER=signups", "IDP_SETTING_SIGNUP_FOLDER: must be a folder path"},
 	} {

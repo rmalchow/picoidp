@@ -33,13 +33,13 @@ describe('App', () => {
 
   it('shows no shell while signed out: a 401 leaves the page empty for the trip to /login', async () => {
     const el = await failWith(401);
-    expect(el.querySelector('idp-top-bar')).toBeNull();
+    expect(el.querySelector('kit-top-bar')).toBeNull();
     expect(el.querySelector('main')).toBeNull();
   });
 
   it('shows the shell when loading the profile fails otherwise', async () => {
     const el = await failWith(500);
-    expect(el.querySelector('idp-top-bar')).not.toBeNull();
+    expect(el.querySelector('kit-top-bar')).not.toBeNull();
   });
 
   it('offers the admin app in the user menu when the profile carries admin_url', async () => {
@@ -55,15 +55,15 @@ describe('App', () => {
 
   it('ends the section with PicoIDP and the version, Documentation, GitHub and Attributions', async () => {
     const el = await render();
-    expect(el.querySelector('main')!.lastElementChild!.tagName).toBe('IDP-FOOTER');
-    expect(el.querySelector('idp-footer')!.firstElementChild!.textContent!.trim()).toBe('PicoIDP v0.2.1');
-    const links = [...el.querySelectorAll<HTMLAnchorElement>('idp-footer a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(el.querySelector('main')!.lastElementChild!.tagName).toBe('KIT-FOOTER');
+    expect(el.querySelector('kit-footer')!.firstElementChild!.textContent!.trim()).toBe('PicoIDP v0.2.1');
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('kit-footer a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
     expect(links).toEqual([
       ['Documentation', '/docs/'],
       ['GitHub', 'https://github.com/rmalchow/picoidp'],
       ['Attributions', '/attributions'],
     ]);
-    const github = el.querySelector<HTMLAnchorElement>('idp-footer a[target=_blank]')!;
+    const github = el.querySelector<HTMLAnchorElement>('kit-footer a[target=_blank]')!;
     expect(github.textContent!.trim()).toBe('GitHub');
     expect(github.rel).toBe('noopener noreferrer');
   });

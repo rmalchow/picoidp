@@ -17,7 +17,7 @@ i18n/
   de/ es/ fr/ ja/ ko/ zh-Hans/   the same files in each other language
 ```
 
-The code never reads these files. `frontend/scripts/i18n.mjs` checks them and writes what the code
+The code never reads these files. `frontend/shared-ui/i18n/i18n.mjs` checks them and writes what the code
 reads; those generated files are committed (so building the binary needs no Node) and say
 "Generated … edit there" at the top. Never edit them by hand.
 

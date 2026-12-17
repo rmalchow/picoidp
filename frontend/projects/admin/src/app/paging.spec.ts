@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import type { Page } from './admin-api';
-import { PAGE_SIZE, Paging } from '@idp/kit';
+import { PAGE_SIZE, Paging } from '@idp/shared';
 
 const pages: Record<string, Page<string>> = {
   '': { items: ['a', 'b'], next: 'b', total: 5 },
@@ -58,6 +58,27 @@ describe('Paging', () => {
     gone = true;
     await p.reload();
     expect([p.page(), p.items()]).toEqual([1, ['a']]);
+  });
+
+  it('keeps the shown items during a load and replaces them when the answer arrives', async () => {
+    const p = new Paging<string>();
+    await p.load(async () => ({ items: ['a'], next: 'a', total: 3 }));
+    let release!: (v: Page<string>) => void;
+    const pending = p.load(() => new Promise<Page<string>>((r) => (release = r)));
+    expect([p.items(), p.loading(), p.page(), p.total()]).toEqual([['a'], true, 1, 3]);
+    release({ items: ['b'], next: null, total: 1 });
+    await pending;
+    expect([p.items(), p.loading(), p.total(), p.hasNext()]).toEqual([['b'], false, 1, false]);
+  });
+
+  it('clears the items when a load fails, and reports the error', async () => {
+    const p = new Paging<string>();
+    await p.load(async () => ({ items: ['a'], next: null, total: 1 }));
+    await p.load(async () => {
+      throw new Error('down');
+    });
+    expect([p.items(), p.total(), p.loading()]).toEqual([[], null, false]);
+    expect(p.error()).toBeInstanceOf(Error);
   });
 
   it('drops the answer of an earlier load', async () => {

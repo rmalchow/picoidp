@@ -29,15 +29,15 @@ describe('Apps filter', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('idp-app-logo').length).toBe(8);
+    expect(el.querySelectorAll('kit-app-logo').length).toBe(8);
     expect(el.querySelectorAll('.apps > .no-match').length).toBe(0);
-    expect(el.querySelectorAll('.apps idp-app-logo.no-match').length).toBe(0);
+    expect(el.querySelectorAll('.apps kit-app-logo.no-match').length).toBe(0);
 
     const field = el.querySelector('idp-app-filter input') as HTMLInputElement;
     field.value = 'zzz';
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(el.querySelectorAll('idp-app-logo').length).toBe(0);
+    expect(el.querySelectorAll('kit-app-logo').length).toBe(0);
     expect(el.querySelector('.apps > .no-match')?.textContent).toContain('No applications match');
   });
 });

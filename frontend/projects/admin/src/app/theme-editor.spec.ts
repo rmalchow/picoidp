@@ -6,11 +6,11 @@ import { AdminApi, type ClientObj, type LoginTheme } from './admin-api';
 import { Notices } from './notices';
 import { ThemeEditor } from './theme-editor';
 
-const empty: LoginTheme = { wordmark: '', heading: '', message: '', accent: '', font: '', corners: '', shadow: '', topbar: '', logo_plate: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
+const empty: LoginTheme = { wordmark: '', accent: '', topbar: '', background_preset: '', logo: null, background: null, updated_at: null, configured: {} };
 const acmeLogo = { url: '/theme/def/logo?v=1', content_type: 'image/png' };
 const crmLogo = { url: '/theme/crm/logo?v=2', content_type: 'image/png' };
-const DEF: LoginTheme = { ...empty, wordmark: 'ACME', heading: 'Sign in to ACME', message: 'Use your company account.', accent: '#0b5cad', logo: acmeLogo };
-const CRM: LoginTheme = { ...empty, heading: 'Sign in to Sales CRM', logo: crmLogo };
+const DEF: LoginTheme = { ...empty, wordmark: 'ACME', accent: '#0b5cad', logo: acmeLogo };
+const CRM: LoginTheme = { ...empty, logo: crmLogo };
 
 const client = (id: string, client_id = id, permissions = ['read', 'write'], more: Partial<ClientObj> = {}) =>
   ({ id, kind: 'client', name: client_id, client_id, permissions, ...more }) as unknown as ClientObj;
@@ -23,15 +23,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const ALL = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'topbar', 'logo_plate', 'logo', 'background'] as const;
+const ALL = ['wordmark', 'accent', 'topbar', 'logo', 'background'] as const;
 
 /** The answer GET would give for id: the default's with its override list, a client's with the default's values and its locks. */
 function answer(themes: Record<string, LoginTheme>, id: string | null): LoginTheme {
   const def = themes['def'] ?? empty;
   if (id === null) return structuredClone({ overridable: [...ALL], ...def });
   const own = themes[id] ?? empty;
-  const { wordmark, heading, message, accent, font, corners, shadow, topbar, logo_plate, background_preset, logo, background } = def;
-  return structuredClone({ locked: [], ...own, default: { wordmark, heading, message, accent, font, corners, shadow, topbar, logo_plate, background_preset, logo, background } });
+  const { wordmark, accent, topbar, background_preset, logo, background } = def;
+  return structuredClone({ locked: [], ...own, default: { wordmark, accent, topbar, background_preset, logo, background } });
 }
 
 async function setup(c: ClientObj | null, themes: Record<string, LoginTheme> = { def: DEF, crm: CRM }, editable = true) {
@@ -63,12 +63,12 @@ const button = (el: HTMLElement, text: string) => [...el.querySelectorAll<HTMLBu
 const rows = (el: HTMLElement) =>
   [...el.querySelectorAll('.kit-row:not(.colhead):not(.pv)')].map((r) => {
     const side = r.querySelector('.side')!;
-    const what = side.querySelector('button[title="Use the default"]') ? 'reset' : side.querySelector('idp-icon.lock') ? 'lock' : side.querySelector('idp-toggle') ? 'toggle' : '';
-    return [r.querySelector('.lbl .adm-label')!.textContent!.trim(), what];
+    const what = side.querySelector('button[title="Use the default"]') ? 'reset' : side.querySelector('kit-icon.lock') ? 'lock' : side.querySelector('kit-toggle') ? 'toggle' : '';
+    return [r.querySelector('.lbl .kit-label')!.textContent!.trim(), what];
   });
 const rowOf = (el: HTMLElement, label: string) =>
-  [...el.querySelectorAll<HTMLElement>('.kit-row:not(.colhead):not(.pv)')].find((r) => r.querySelector('.lbl .adm-label')!.textContent!.trim() === label)!;
-const field = (el: HTMLElement, k: string) => el.querySelector<HTMLInputElement>(`input[id$="-${k}"], textarea[id$="-${k}"]`)!;
+  [...el.querySelectorAll<HTMLElement>('.kit-row:not(.colhead):not(.pv)')].find((r) => r.querySelector('.lbl .kit-label')!.textContent!.trim() === label)!;
+const field = (el: HTMLElement, k: string) => el.querySelector<HTMLInputElement>(`input[id$="-${k}"]`)!;
 const switchOf = (el: HTMLElement, name: string) => el.querySelector<HTMLInputElement>(`input[role=switch][aria-label="${name}"]`)!;
 function type(el: HTMLElement, sel: string, v: string) {
   const i = el.querySelector<HTMLInputElement>(sel)!;
@@ -92,14 +92,8 @@ describe('ThemeEditor', () => {
     const before = rows(el);
     expect(before).toEqual([
       ['Wordmark', ''],
-      ['Heading', ''],
-      ['Message', ''],
       ['Accent', ''],
-      ['Font', ''],
-      ['Corners', ''],
-      ['Shadow', ''],
       ['Top bar', ''],
-      ['Logo plate', ''],
       ['Organisation logo', ''],
       ['Background', ''],
     ]);
@@ -107,34 +101,27 @@ describe('ThemeEditor', () => {
     expect(field(el, 'wordmark').classList).toContain('inh');
     expect(field(el, 'wordmark').getAttribute('aria-description')).toBe('Follows the default');
     expect(field(el, 'wordmark').readOnly).toBe(true);
-    expect(field(el, 'heading').value).toBe('Sign in to Sales CRM');
-    expect(field(el, 'heading').classList).not.toContain('inh');
+    expect(field(el, 'accent').value).toBe('#0b5cad');
     expect(el.querySelector('.swatch')!.classList).toContain('inherit');
     expect(el.querySelector('input[role=switch]')).toBeNull();
     button(el, 'Edit')!.click();
     fixture.detectChanges();
     expect(rows(el)).toEqual([
       ['Wordmark', ''],
-      ['Heading', 'reset'],
-      ['Message', ''],
       ['Accent', ''],
-      ['Font', ''],
-      ['Corners', ''],
-      ['Shadow', ''],
       ['Top bar', ''],
-      ['Logo plate', ''],
       ['Organisation logo', 'reset'],
       ['Background', ''],
     ]);
-    expect(field(el, 'heading').readOnly).toBe(false);
+    expect(field(el, 'wordmark').readOnly).toBe(false);
   });
 
   it('shows the built-in values on the default where it sets nothing, and the override column', async () => {
     const { el } = await setup(null, { def: empty });
-    expect(field(el, 'heading').value).toBe('');
-    expect(field(el, 'heading').placeholder).toBe('Sign in');
+    expect(field(el, 'wordmark').value).toBe('');
+    expect(field(el, 'wordmark').placeholder).toBe('PicoIDP');
     expect(el.querySelector('.colhead')!.textContent).toContain('Clients may override');
-    expect(rows(el).map((r) => r[1])).toEqual(Array(11).fill('toggle'));
+    expect(rows(el).map((r) => r[1])).toEqual(Array(5).fill('toggle'));
     expect(switchOf(el, 'Clients may override the organisation logo').checked).toBe(true);
     expect(switchOf(el, 'Clients may override the organisation logo').disabled).toBe(true);
   });
@@ -149,18 +136,18 @@ describe('ThemeEditor', () => {
     expect(button(el, 'Edit')).toBeTruthy();
   });
 
-  it("resetting a client's heading sends an empty string; a typed accent becomes its own", async () => {
-    const { fixture, el, api } = await setup(client('crm'));
+  it("resetting a client's wordmark sends an empty string; a typed accent becomes its own", async () => {
+    const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm: { ...CRM, wordmark: 'Sales CRM' } });
     button(el, 'Edit')!.click();
     fixture.detectChanges();
     expect(el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!.value).toBe('#0b5cad');
     type(el, 'input[aria-label="Accent hex"]', ' #C2410C ');
-    el.querySelector<HTMLButtonElement>('button[aria-label="Use the default heading"]')!.click();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Use the default wordmark"]')!.click();
     fixture.detectChanges();
-    expect(field(el, 'heading').value).toBe('Sign in to ACME');
-    expect(field(el, 'heading').classList).toContain('inh');
+    expect(field(el, 'wordmark').value).toBe('ACME');
+    expect(field(el, 'wordmark').classList).toContain('inh');
     await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith('crm', { heading: '', accent: '#c2410c' });
+    expect(api.patchTheme).toHaveBeenCalledWith('crm', { wordmark: '', accent: '#c2410c' });
   });
 
   it('saves a light accent', async () => {
@@ -179,7 +166,7 @@ describe('ThemeEditor', () => {
     api.putThemeImage.mockReturnValueOnce(put.promise);
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    type(el, 'input[id$=heading]', 'CRM sign-in');
+    type(el, 'input[id$=wordmark]', 'CRM sign-in');
     const file = new File(['x'], 'bg.jpg', { type: 'image/jpeg' });
     await pick(fixture, el, 'Upload background', file);
     expect(api.putThemeImage).not.toHaveBeenCalled();
@@ -192,7 +179,7 @@ describe('ThemeEditor', () => {
     // Someone else saved a wordmark meanwhile: the image answer carries it, the editor does not take it.
     put.resolve({ ...answer({ def: DEF, crm: CRM }, 'crm'), wordmark: 'Other', background: bg, updated_at: '2026-12-04T10:00:00Z' });
     await settle(fixture);
-    expect(api.patchTheme).toHaveBeenCalledWith('crm', { heading: 'CRM sign-in' });
+    expect(api.patchTheme).toHaveBeenCalledWith('crm', { wordmark: 'CRM sign-in' });
   });
 
   it('refuses a file of another type at once', async () => {
@@ -226,26 +213,26 @@ describe('ThemeEditor', () => {
     expect(el.querySelector('input[type=file]')).toBeNull();
     expect(el.querySelector('button[aria-label^="Remove"]')).toBeNull();
     expect(el.querySelector('button[title="Use the default"]')).toBeNull();
-    expect(field(el, 'heading').readOnly).toBe(true);
-    expect(field(el, 'heading').value).toBe('Sign in to Sales CRM');
+    expect(field(el, 'wordmark').readOnly).toBe(true);
+    expect(field(el, 'wordmark').value).toBe('ACME');
   });
 
-  it('previews the typed heading before saving', async () => {
+  it('previews the typed wordmark before saving', async () => {
     const { fixture, el } = await setup(client('crm'));
-    expect(el.querySelector('idp-theme-preview .heading')!.textContent).toBe('Sign in to Sales CRM');
+    expect(el.querySelector('idp-theme-preview .wordmark')!.textContent).toBe('ACME');
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    type(el, 'input[id$=heading]', 'CRM sign-in');
+    type(el, 'input[id$=wordmark]', 'CRM sign-in');
     fixture.detectChanges();
-    expect(el.querySelector('idp-theme-preview .heading')!.textContent).toBe('CRM sign-in');
+    expect(el.querySelector('idp-theme-preview .wordmark')!.textContent).toBe('CRM sign-in');
   });
 
   it('resets on another client and drops the late answer for the previous one', async () => {
-    const wiki: LoginTheme = { ...empty, heading: 'Wiki sign-in' };
+    const wiki: LoginTheme = { ...empty, wordmark: 'Wiki' };
     const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm: CRM, wiki });
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    type(el, 'input[id$=heading]', 'typed for crm');
+    type(el, 'input[id$=wordmark]', 'typed for crm');
     const late = deferred<LoginTheme>();
     api.theme.mockImplementationOnce(() => late.promise);
     // crm again, slowly; then wiki before that answer arrives.
@@ -253,11 +240,11 @@ describe('ThemeEditor', () => {
     fixture.detectChanges();
     fixture.componentRef.setInput('client', client('wiki'));
     await settle(fixture);
-    late.resolve({ ...answer({ def: DEF, crm: CRM }, 'crm'), heading: 'late crm' });
+    late.resolve({ ...answer({ def: DEF, crm: CRM }, 'crm'), wordmark: 'late crm' });
     await settle(fixture);
     expect(button(el, 'Edit')).toBeTruthy();
-    expect(field(el, 'heading').value).toBe('Wiki sign-in');
-    expect(field(el, 'heading').readOnly).toBe(true);
+    expect(field(el, 'wordmark').value).toBe('Wiki');
+    expect(field(el, 'wordmark').readOnly).toBe(true);
     expect(el.textContent).not.toContain('late crm');
   });
 
@@ -265,31 +252,31 @@ describe('ThemeEditor', () => {
     const { fixture, el, api } = await setup(client('crm'));
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    expect(field(el, 'wordmark').value).toBe('ACME');
-    type(el, 'input[id$=wordmark]', 'ACME C');
+    expect(field(el, 'accent').value).toBe('#0b5cad');
+    type(el, 'input[id$=accent]', '#0b5cae');
     fixture.detectChanges();
-    expect(field(el, 'wordmark').classList).not.toContain('inh');
-    expect(field(el, 'wordmark').getAttribute('aria-description')).toBeNull();
-    expect(rows(el)[0]).toEqual(['Wordmark', 'reset']);
-    type(el, 'input[id$=wordmark]', 'ACME CRM');
+    expect(field(el, 'accent').classList).not.toContain('inh');
+    expect(field(el, 'accent').getAttribute('aria-description')).toBeNull();
+    expect(rows(el)[1]).toEqual(['Accent', 'reset']);
+    type(el, 'input[id$=accent]', '#c2410c');
     await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith('crm', { wordmark: 'ACME CRM' });
+    expect(api.patchTheme).toHaveBeenCalledWith('crm', { accent: '#c2410c' });
   });
 
   it('turns an own value emptied and left back to the inherited look, saved as an empty string', async () => {
-    const { fixture, el, api } = await setup(client('crm'));
+    const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm: { ...CRM, wordmark: 'Sales CRM' } });
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    type(el, 'input[id$=heading]', '');
+    type(el, 'input[id$=wordmark]', '');
     fixture.detectChanges();
-    expect(field(el, 'heading').classList).not.toContain('inh'); // still being typed into
-    field(el, 'heading').dispatchEvent(new Event('blur'));
+    expect(field(el, 'wordmark').classList).not.toContain('inh'); // still being typed into
+    field(el, 'wordmark').dispatchEvent(new Event('blur'));
     fixture.detectChanges();
-    expect(field(el, 'heading').value).toBe('Sign in to ACME');
-    expect(field(el, 'heading').classList).toContain('inh');
-    expect(rows(el)[1]).toEqual(['Heading', '']);
+    expect(field(el, 'wordmark').value).toBe('ACME');
+    expect(field(el, 'wordmark').classList).toContain('inh');
+    expect(rows(el)[0]).toEqual(['Wordmark', '']);
     await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith('crm', { heading: '' });
+    expect(api.patchTheme).toHaveBeenCalledWith('crm', { wordmark: '' });
   });
 
   it('keeps inherited fields only focused inherited and unsent', async () => {
@@ -300,48 +287,48 @@ describe('ThemeEditor', () => {
       field(el, k).dispatchEvent(new Event('focus'));
       field(el, k).dispatchEvent(new Event('blur'));
     }
-    type(el, 'textarea[id$=message]', 'Use your CRM account.');
+    el.querySelectorAll<HTMLButtonElement>('.tiles button')[3].click();
     fixture.detectChanges();
     expect(field(el, 'wordmark').classList).toContain('inh');
     expect(field(el, 'accent').classList).toContain('inh');
     expect(el.querySelector('.swatch')!.classList).toContain('inherit');
     await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith('crm', { message: 'Use your CRM account.' });
+    expect(api.patchTheme).toHaveBeenCalledWith('crm', { background_preset: 'dots' });
   });
 
   it('shows a locked field disabled in the inherited look with a lock right of it', async () => {
     const { fixture, el } = await setup(client('crm'), { def: DEF, crm: { ...CRM, accent: '#c2410c', locked: ['accent'] } });
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    expect(rows(el)[3]).toEqual(['Accent', 'lock']);
+    expect(rows(el)[1]).toEqual(['Accent', 'lock']);
     const hex = field(el, 'accent');
     expect(hex.disabled).toBe(true);
     expect(hex.value).toBe('#0b5cad');
     expect(hex.classList).toContain('inh');
     expect(el.querySelector<HTMLButtonElement>('.swatch')!.disabled).toBe(true);
     expect(el.querySelector('.swatch')!.classList).toContain('inherit');
-    expect(rowOf(el, 'Accent').querySelector('.side idp-icon.lock')).toBeTruthy();
+    expect(rowOf(el, 'Accent').querySelector('.side kit-icon.lock')).toBeTruthy();
   });
 
   it('names a kept locked value as having no effect and does not send it with another field', async () => {
-    const crm = { ...CRM, locked: ['heading'] } as LoginTheme;
+    const crm = { ...CRM, wordmark: 'Sales CRM', locked: ['wordmark'] } as LoginTheme;
     const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm });
-    expect(field(el, 'heading').value).toBe('Sign in to ACME');
-    expect(field(el, 'heading').disabled).toBe(true);
-    expect(rowOf(el, 'Heading').querySelector('.kept')!.textContent!.replace(/\s+/g, ' ')).toContain('crm\'s own heading “Sign in to Sales CRM” has no effect');
+    expect(field(el, 'wordmark').value).toBe('ACME');
+    expect(field(el, 'wordmark').disabled).toBe(true);
+    expect(rowOf(el, 'Wordmark').querySelector('.kept')!.textContent!.replace(/\s+/g, ' ')).toContain('crm\'s own wordmark “Sales CRM” has no effect');
     button(el, 'Edit')!.click();
     fixture.detectChanges();
-    expect(el.querySelector('button[aria-label="Clear crm\'s own heading"]')).toBeTruthy();
-    type(el, 'textarea[id$=message]', 'CRM only.');
+    expect(el.querySelector('button[aria-label="Clear crm\'s own wordmark"]')).toBeTruthy();
+    type(el, 'input[id$=accent]', '#f59e0b');
     await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith('crm', { message: 'CRM only.' });
+    expect(api.patchTheme).toHaveBeenCalledWith('crm', { accent: '#f59e0b' });
   });
 
   it("shows the default's logo over a kept own logo, and clears the kept one only on Save", async () => {
     const crm = { ...CRM, locked: ['logo'] } as LoginTheme;
     const { fixture, el, api } = await setup(client('crm'), { def: DEF, crm });
     expect(el.querySelector('img.thumb.logo')!.getAttribute('src')).toBe(acmeLogo.url);
-    expect(rows(el)[9]).toEqual(['Organisation logo', 'lock']);
+    expect(rows(el)[3]).toEqual(['Organisation logo', 'lock']);
     expect(rowOf(el, 'Organisation logo').querySelector('.kept')!.textContent).toContain('crm\'s own organisation logo has no effect');
     button(el, 'Edit')!.click();
     fixture.detectChanges();
@@ -354,39 +341,6 @@ describe('ThemeEditor', () => {
     await save(fixture, el);
     expect(api.deleteThemeImage).toHaveBeenCalledWith('crm', 'logo');
     expect(api.patchTheme).not.toHaveBeenCalled();
-  });
-
-  it('chooses a font, each option drawn in its font; on the default Roboto Condensed is the built-in one', async () => {
-    const { fixture, el, api } = await setup(null, { def: empty });
-    const opts = [...el.querySelectorAll<HTMLButtonElement>('.fonts button')];
-    expect(opts.map((b) => [b.textContent!.trim(), b.getAttribute('aria-checked'), b.disabled])).toEqual([
-      ['Roboto Condensed', 'true', true],
-      ['Noto Sans', 'false', true],
-    ]);
-    expect(opts[1].style.fontFamily).toContain('Noto Sans');
-    button(el, 'Edit')!.click();
-    fixture.detectChanges();
-    opts[1].click();
-    fixture.detectChanges();
-    expect(el.querySelector('idp-theme-preview .frame')!.getAttribute('style')).toContain('font-family: Noto Sans,');
-    await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith(null, { font: 'noto-sans' });
-  });
-
-  it('offers corners and shadow as levels, the built-in one sent as empty on the default', async () => {
-    const { fixture, el, api } = await setup(null, { def: empty });
-    const corners = [...el.querySelectorAll<HTMLButtonElement>('[role=radiogroup][aria-label=Corners] button')];
-    expect(corners.map((b) => [b.textContent!.trim(), b.getAttribute('aria-checked')])).toEqual([
-      ['Square', 'false'], ['Small', 'false'], ['Medium', 'true'], ['Large', 'false'], ['Round', 'false'],
-    ]);
-    button(el, 'Edit')!.click();
-    fixture.detectChanges();
-    corners[4].click();
-    [...el.querySelectorAll<HTMLButtonElement>('[role=radiogroup][aria-label=Shadow] button')][1].click();
-    fixture.detectChanges();
-    expect(el.querySelector('idp-theme-preview .frame')!.className).toContain('corners-round');
-    await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith(null, { corners: 'round' });
   });
 
   it('chooses a background preset in place of an image, and an image in place of a preset', async () => {
@@ -415,7 +369,7 @@ describe('ThemeEditor', () => {
     logo.checked = false;
     logo.dispatchEvent(new Event('change'));
     await save(fixture, el);
-    expect(api.patchTheme).toHaveBeenCalledWith(null, { overridable: ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'topbar', 'logo_plate', 'background'] });
+    expect(api.patchTheme).toHaveBeenCalledWith(null, { overridable: ['wordmark', 'accent', 'topbar', 'background'] });
   });
 
   it('sends nothing when a picked image is cancelled, and shows the previous one', async () => {
@@ -445,20 +399,20 @@ describe('ThemeEditor', () => {
     expect(api.patchTheme).not.toHaveBeenCalled();
   });
 
-  it('stops at a refused image: the refusal at the image, the typed heading still edited and unsent', async () => {
+  it('stops at a refused image: the refusal at the image, the typed wordmark still edited and unsent', async () => {
     const { fixture, el, api } = await setup(null);
     button(el, 'Edit')!.click();
     fixture.detectChanges();
     api.putThemeImage.mockRejectedValueOnce(refusal(422, 'invalid', 'pixels', 'background'));
     await pick(fixture, el, 'Upload background', new File(['x'], 'huge.png', { type: 'image/png' }));
-    type(el, 'input[id$=heading]', 'Welcome');
+    type(el, 'input[id$=wordmark]', 'Welcome');
     await save(fixture, el);
     expect(api.putThemeImage).toHaveBeenCalledTimes(1);
     expect(api.patchTheme).not.toHaveBeenCalled();
     expect(rowOf(el, 'Background').querySelector('.kit-field-error')!.textContent).toBe('The image has too many pixels in all.');
     expect(button(el, 'Save')).toBeTruthy();
-    expect(field(el, 'heading').value).toBe('Welcome');
-    expect(field(el, 'heading').readOnly).toBe(false);
+    expect(field(el, 'wordmark').value).toBe('Welcome');
+    expect(field(el, 'wordmark').readOnly).toBe(false);
   });
 
   it('keeps what a partial save stored when the edit is then cancelled', async () => {
@@ -492,7 +446,7 @@ describe('ThemeEditor', () => {
     type(el, 'input[id$=wordmark]', 'ACME Corp');
     await save(fixture, el);
     expect(api.patchTheme).toHaveBeenCalledTimes(1);
-    for (const k of ['wordmark', 'heading', 'message', 'accent']) expect(field(el, k).readOnly).toBe(true);
+    for (const k of ['wordmark', 'accent']) expect(field(el, k).readOnly).toBe(true);
     expect(el.querySelector<HTMLButtonElement>('.swatch')!.disabled).toBe(true);
     for (const s of el.querySelectorAll<HTMLInputElement>('input[role=switch]')) expect(s.disabled).toBe(true);
     for (const f of el.querySelectorAll<HTMLInputElement>('input[type=file]')) expect(f.disabled).toBe(true);
@@ -502,20 +456,21 @@ describe('ThemeEditor', () => {
   });
 
   describe('client band in the preview', () => {
-    it("shows a client's logo and name above the heading", async () => {
+    it("shows a client's logo and name at the top of the card", async () => {
       const { el } = await setup(client('crm', 'crm', ['read', 'write'], { display_name: 'Sales CRM', logo_url: '/logos/odoo.svg' }));
       const band = el.querySelector('idp-theme-preview .card > .band')!;
       expect(band.querySelector('img')!.getAttribute('src')).toBe('/logos/odoo.svg');
       expect(band.querySelector('.name')!.textContent).toBe('Sales CRM');
-      expect(band.nextElementSibling!.classList).toContain('heading');
+      expect(band.nextElementSibling!.classList).toContain('field');
     });
 
     it('shows the generic disc for a client without logo', async () => {
       const { el } = await setup(client('crm', 'crm', ['read', 'write'], { display_name: 'Sales CRM', logo_url: null }));
       const band = el.querySelector('idp-theme-preview .band')!;
-      expect(band.querySelector('idp-app-logo')!.classList).toContain('none');
+      expect(band.querySelector('kit-app-logo')!.classList).toContain('none');
       expect(band.querySelector('img')).toBeNull();
-      expect(band.querySelector('idp-icon')).toBeTruthy();
+      // The disc is AppLogo's inline application icon (shared-ui/angular/app-logo.ts), not a kit-icon.
+      expect(band.querySelector('kit-app-logo svg')).toBeTruthy();
     });
 
     it("shows none in the default's preview", async () => {
@@ -531,8 +486,8 @@ describe('ThemeEditor', () => {
 
     it('shows a configured accent locked with its variable, never sends it, and keeps it locked after a save', async () => {
       const { fixture, el, api } = await setup(null, { def: CONF });
-      expect(pillOf(el, 3)).toBe('Set by configuration');
-      expect(el.querySelectorAll('.kit-row:not(.colhead)')[3].querySelector('.lbl idp-icon.lock')).toBeTruthy();
+      expect(pillOf(el, 1)).toBe('Set by configuration');
+      expect(el.querySelectorAll('.kit-row:not(.colhead)')[1].querySelector('.lbl kit-icon.lock')).toBeTruthy();
       button(el, 'Edit')!.click();
       fixture.detectChanges();
       expect(el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!.disabled).toBe(true);
@@ -542,28 +497,28 @@ describe('ThemeEditor', () => {
       await save(fixture, el);
       expect(api.patchTheme).toHaveBeenCalledWith(null, { wordmark: 'ACME Corp' });
       // The (stubbed) answer carries configured: the row re-renders locked.
-      expect(pillOf(el, 3)).toBe('Set by configuration');
+      expect(pillOf(el, 1)).toBe('Set by configuration');
       button(el, 'Edit')!.click();
       fixture.detectChanges();
       expect(el.querySelector<HTMLInputElement>('input[aria-label="Accent hex"]')!.disabled).toBe(true);
     });
 
-    it('shows a configured client heading from the settings file without a control to empty it', async () => {
-      const crm: LoginTheme = { ...CRM, configured: { heading: 'IDP_SETTINGS_FILE' } };
+    it('shows a configured client wordmark from the settings file without a control to empty it', async () => {
+      const crm: LoginTheme = { ...CRM, wordmark: 'Sales CRM', configured: { wordmark: 'IDP_SETTINGS_FILE' } };
       const { fixture, el } = await setup(client('crm'), { def: DEF, crm });
       button(el, 'Edit')!.click();
       fixture.detectChanges();
-      expect(pillOf(el, 1)).toBe('Set by configuration');
-      expect(rows(el)[1]).toEqual(['Heading', '']);
-      expect(field(el, 'heading').disabled).toBe(true);
-      expect(field(el, 'heading').value).toBe('Sign in to Sales CRM');
+      expect(pillOf(el, 0)).toBe('Set by configuration');
+      expect(rows(el)[0]).toEqual(['Wordmark', '']);
+      expect(field(el, 'wordmark').disabled).toBe(true);
+      expect(field(el, 'wordmark').value).toBe('Sales CRM');
     });
 
     it('shows a configured logo without upload or removal', async () => {
       const { fixture, el } = await setup(null, { def: CONF });
       button(el, 'Edit')!.click();
       fixture.detectChanges();
-      expect(pillOf(el, 9)).toBe('Set by configuration');
+      expect(pillOf(el, 3)).toBe('Set by configuration');
       expect(el.querySelector('img.thumb.logo')).toBeTruthy();
       expect(el.querySelector('input[type=file][aria-label="Upload organisation logo"]')).toBeNull();
       expect(el.querySelector('button[aria-label="Remove organisation logo"]')).toBeNull();

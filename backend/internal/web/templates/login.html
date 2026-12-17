@@ -9,10 +9,6 @@
 <a class="chip" href="{{.ChoiceLink}}">{{template "chip-face" ""}}</a>{{end}}
 {{- if .EnrolWish}}
 <h1>{{template "wish" .EnrolWish}}</h1>
-{{- else}}
-<h1>{{text .Theme.Heading}}</h1>
-{{- if not (or .Choice .Card)}}{{with .Theme.Message}}
-<p class="lede message">{{.}}</p>{{end}}{{end}}
 {{- end}}
 {{- with .Card}}
 {{/* The remembered account (remember-me design.md Decision 8): the card continues as it, the × forgets it; no

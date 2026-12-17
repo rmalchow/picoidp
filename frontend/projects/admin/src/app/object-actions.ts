@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
-import { Icon, apiError } from '@idp/kit';
+import { Icon, apiError } from '@idp/shared';
 import { AdminApi, type DirObject, type ListObj } from './admin-api';
 import { type Key, T, t } from './i18n';
 import { Action, Notices } from './notices';
@@ -34,24 +34,24 @@ const LABEL: Record<Mode, Key> = { move: 'admin.action.label_move', disable: 'ad
     @if (canMove() || canDelete() || canDisable()) {
       <span class="idp-pop">
         <button type="button" class="kit-btn icon" aria-haspopup="menu" [attr.aria-expanded]="menu()" [attr.aria-label]="'admin.action.more' | t" [title]="'admin.action.more' | t" (click)="menu.set(!menu()); mode.set(null); confirmDelete.set(false)">
-          <idp-icon name="more" />
+          <kit-icon name="more" />
         </button>
         @if (menu()) {
           <div class="kit-menu" role="menu">
             @if (canDisable()) {
-              @if (enabled()) { <button type="button" role="menuitem" (click)="open('disable')"><idp-icon name="ban" /> {{ 'admin.action.disable_menu' | t }}</button> }
-              @else { <button type="button" role="menuitem" (click)="open('enable')"><idp-icon name="check" /> {{ 'admin.action.enable_menu' | t }}</button> }
+              @if (enabled()) { <button type="button" role="menuitem" (click)="open('disable')"><kit-icon name="ban" /> {{ 'admin.action.disable_menu' | t }}</button> }
+              @else { <button type="button" role="menuitem" (click)="open('enable')"><kit-icon name="check" /> {{ 'admin.action.enable_menu' | t }}</button> }
             }
-            @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><idp-icon name="move" /> {{ 'admin.action.move_menu' | t }}</button> }
+            @if (canMove()) { <button type="button" role="menuitem" (click)="open('move')"><kit-icon name="move" /> {{ 'admin.action.move_menu' | t }}</button> }
             @if (canDelete()) {
               @if (!confirmDelete()) {
-                <button type="button" role="menuitem" class="danger" (click)="askDelete()"><idp-icon name="delete" /> {{ 'admin.common.delete' | t }}</button>
+                <button type="button" role="menuitem" class="danger" (click)="askDelete()"><kit-icon name="delete" /> {{ 'admin.common.delete' | t }}</button>
               } @else {
                 <div class="inline-confirm" role="group" [attr.aria-label]="'admin.action.delete_name' | t: { name: name() }">
                   <p class="hint">{{ consequence() | t }}</p>
                   @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
                   <div class="kit-row">
-                    <button type="button" class="kit-btn danger confirm" [disabled]="busy()" (click)="remove()"><idp-icon name="delete" /> {{ 'admin.action.confirm_delete' | t }}</button>
+                    <button type="button" class="kit-btn danger confirm" [disabled]="busy()" (click)="remove()"><kit-icon name="delete" /> {{ 'admin.action.confirm_delete' | t }}</button>
                     <button type="button" class="kit-btn ghost" (click)="cancelDelete()">{{ 'admin.common.cancel' | t }}</button>
                   </div>
                 </div>
@@ -69,20 +69,20 @@ const LABEL: Record<Mode, Key> = { move: 'admin.action.label_move', disable: 'ad
               </p>
               <div class="kit-form-actions">
                 <button type="button" [class]="m === 'disable' ? 'danger confirm' : 'primary'" [disabled]="busy()" (click)="setEnabled(m === 'enable')">
-                  <idp-icon [name]="m === 'disable' ? 'ban' : 'check'" /> {{ (m === 'disable' ? 'admin.action.disable' : 'admin.action.enable') | t }}
+                  <kit-icon [name]="m === 'disable' ? 'ban' : 'check'" /> {{ (m === 'disable' ? 'admin.action.disable' : 'admin.action.enable') | t }}
                 </button>
                 <button type="button" class="kit-btn ghost" (click)="dismiss()">{{ 'admin.common.cancel' | t }}</button>
               </div>
             } @else if (m === 'approve') {
               <p><strong>{{ email() ? ('admin.action.approve_q_email' | t: { name: name(), email: email() }) : ('admin.action.approve_q' | t: { name: name() }) }}</strong> {{ 'admin.action.approve_body' | t }}</p>
               <div class="kit-form-actions">
-                <button type="button" class="kit-btn primary" [disabled]="busy()" (click)="approve()"><idp-icon name="check" /> {{ 'admin.action.approve' | t }}</button>
+                <button type="button" class="kit-btn primary" [disabled]="busy()" (click)="approve()"><kit-icon name="check" /> {{ 'admin.action.approve' | t }}</button>
                 <button type="button" class="kit-btn ghost" (click)="dismiss()">{{ 'admin.common.cancel' | t }}</button>
               </div>
             } @else if (dest(); as d) {
               <p>@for (p of moveParts(d); track $index) {@if (p.strong) {<strong>{{ p.text }}</strong>} @else {<span>{{ p.text }}</span>}}</p>
               <div class="kit-form-actions">
-                <button type="button" class="kit-btn primary" [disabled]="busy()" (click)="move(d)"><idp-icon name="move" /> {{ 'admin.common.move' | t }}</button>
+                <button type="button" class="kit-btn primary" [disabled]="busy()" (click)="move(d)"><kit-icon name="move" /> {{ 'admin.common.move' | t }}</button>
                 <button type="button" class="kit-btn ghost" (click)="dest.set(null)">{{ 'admin.action.choose_other' | t }}</button>
                 <button type="button" class="kit-btn ghost" (click)="dismiss()">{{ 'admin.common.cancel' | t }}</button>
               </div>

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { AppLogo, Icon } from '@idp/kit';
+import { AppLogo, Icon } from '@idp/shared';
 import { AdminApi, type ClientObj } from './admin-api';
 import { loadCatalogue, pngOf, type CatalogueLogo } from './logo-catalogue';
 import { T, t } from './i18n';
@@ -19,18 +19,18 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   imports: [AppLogo, Icon, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="kit-card flush">
+    <section class="kit-card">
       <div class="kit-card-head">
         <h2>{{ 'admin.logo.title' | t }}</h2>
         @if (can(obj(), 'write')) {
           <button type="button" class="kit-btn ghost" [attr.aria-expanded]="open()" (click)="toggle()">
-            @if (open()) { <idp-icon name="x" /> {{ 'admin.common.close' | t }} } @else { <idp-icon name="edit" /> {{ 'admin.logo.change' | t }} }
+            @if (open()) { <kit-icon name="x" /> {{ 'admin.common.close' | t }} } @else { <kit-icon name="edit" /> {{ 'admin.logo.change' | t }} }
           </button>
         }
       </div>
-      <div class="kit-card-pad current">
+      <div class="kit-card-body current">
         <div class="icon">
-          <idp-app-logo [src]="obj().logo_url" />
+          <kit-app-logo [src]="obj().logo_url" />
           @if (!obj().logo) { <span>{{ 'admin.logo.no_logo' | t }}</span> }
         </div>
         @if (open()) {
@@ -40,7 +40,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
             (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="drop($event)">
             <span>{{ 'admin.logo.drop' | t }}</span>
             <label class="kit-btn">
-              <idp-icon name="upload" /> {{ (busy() ? 'admin.logo.working' : 'admin.logo.upload') | t }}
+              <kit-icon name="upload" /> {{ (busy() ? 'admin.logo.working' : 'admin.logo.upload') | t }}
               <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'admin.logo.upload_label' | t"
                 [disabled]="busy()" (change)="upload($event)" />
             </label>
@@ -51,18 +51,18 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
       </div>
       @if (error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
       @if (open()) {
-        <div class="kit-card-pad picker">
+        <div class="kit-card-body picker">
           <div class="bar">
             <input type="search" [placeholder]="'admin.logo.search' | t" [attr.aria-label]="'admin.logo.search_label' | t" [value]="query()" (input)="query.set($any($event.target).value)" />
           </div>
           <div class="grid" role="group" [attr.aria-label]="'admin.logo.logos' | t">
             <button type="button" class="cell" [attr.aria-pressed]="obj().logo === ''" [disabled]="busy()" (click)="pick()">
-              <idp-app-logo [src]="null" /><span>{{ 'admin.logo.none' | t }}</span>
+              <kit-app-logo [src]="null" /><span>{{ 'admin.logo.none' | t }}</span>
             </button>
             @if (catalogue()) {
               @for (l of shown(); track l.name) {
                 <button type="button" class="cell" [disabled]="busy()" (click)="pick(l)">
-                  <idp-app-logo [src]="l.src" /><span>{{ l.title }}</span>
+                  <kit-app-logo [src]="l.src" /><span>{{ l.title }}</span>
                 </button>
               } @empty {
                 <p class="muted">{{ 'admin.logo.no_match' | t }}</p>
@@ -77,10 +77,10 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
     </section>
   `,
   styles: `
-    .kit-card-pad.current { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); }
+    .kit-card-body.current { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-top: var(--section-padding); }
     .icon { display: flex; align-items: center; gap: var(--space-3); }
     .where { flex-basis: 100%; margin: 0; }
-    .kit-card-pad.picker { border-top: 1px solid var(--color-border); padding-bottom: var(--space-4); }
+    .kit-card-body.picker { border-top: 1px solid var(--color-border); }
     .drop {
       flex: 1; min-width: 16rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center;
       padding: var(--space-3);

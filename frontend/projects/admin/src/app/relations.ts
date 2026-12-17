@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { Icon, Pager, Paging, apiError, debounced } from '@idp/kit';
+import { Icon, Pager, Paging, Toggle, apiError, debounced } from '@idp/shared';
 import { AdminApi, type GroupObj, type Membership, type Ref, type Resolved, type UserObj, resolved } from './admin-api';
 import { Chip } from './chip';
-import { Confirm } from './confirm';
+import { Confirm } from '@idp/shared';
 import { Action, Notices } from './notices';
 import { T, t } from './i18n';
 import { Picker } from './picker';
@@ -33,33 +33,34 @@ interface Form {
  */
 @Component({
   selector: 'idp-relations',
-  imports: [Chip, Confirm, Icon, NgTemplateOutlet, Pager, Picker, T],
+  imports: [Chip, Confirm, Icon, NgTemplateOutlet, Pager, Picker, T, Toggle],
   host: { '(keydown.escape)': 'closeAdd()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="kit-card flush">
+    <section class="kit-card" [attr.aria-busy]="paging.loading() || null">
       <div class="kit-card-head">
         <h2>{{ (members() ? 'admin.rel.members' : 'admin.rel.memberships') | t }}</h2>
       </div>
       <ng-template #meta let-f="f">
-        <div class="form-row">
+        <div class="kit-form-row">
           <div class="grow"><label [for]="id + '-exp'">{{ 'admin.rel.expires_optional' | t }}</label><input [id]="id + '-exp'" type="date" [value]="f.expires" (input)="patch({ expires: value($event) })" /></div>
           <div class="grow2"><label [for]="id + '-note'">{{ 'admin.rel.note_optional' | t }}</label><input [id]="id + '-note'" [value]="f.note" (input)="patch({ note: value($event) })" /></div>
         </div>
-        <div class="form-foot">
+        <div class="kit-form-foot">
           @for (e of formErrors(); track e) { <p class="kit-field-error">{{ e }}</p> }
           <button type="button" class="kit-btn ghost" (click)="cancel()">{{ 'admin.common.cancel' | t }}</button>
           <button type="button" class="kit-btn primary" [disabled]="busy() || !f.others.length" (click)="save()">
-            <idp-icon name="check" /> {{ f.renew ? ('admin.rel.renew' | t) : f.others.length > 1 ? ('admin.rel.add_n' | t: { n: f.others.length }) : ('admin.common.add' | t) }}
+            <kit-icon name="check" /> {{ f.renew ? ('admin.rel.renew' | t) : f.others.length > 1 ? ('admin.rel.add_n' | t: { n: f.others.length }) : ('admin.common.add' | t) }}
           </button>
         </div>
       </ng-template>
       <div class="kit-toolbar">
         <div class="kit-search kit-search-field">
-          <idp-icon name="search" />
+          <kit-icon name="search" />
           <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="(members() ? 'admin.rel.filter_members' : 'admin.rel.filter_groups') | t" [placeholder]="(members() ? 'admin.rel.filter_members_ph' : 'admin.rel.filter_groups_ph') | t" [value]="q()" (input)="type($event)" />
         </div>
-        <button type="button" class="idp-toggle-chip" [attr.aria-pressed]="expiring()" (click)="expiring.set(!expiring()); reload()"><idp-icon name="clock" /> {{ 'admin.rel.expiring_only' | t }}</button>
+        <kit-toggle [checked]="expiring()" (changed)="expiring.set($event); reload()">{{ 'admin.rel.expiring_only' | t }}</kit-toggle>
+        <span class="kit-toolbar-divider" aria-hidden="true"></span>
         <idp-pager [paging]="paging" />
       </div>
       @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
@@ -71,21 +72,21 @@ interface Form {
               @if (unverified(other(r))) { <span class="kit-pill warn" [title]="unverifiedPill.why">{{ unverifiedPill.text }}</span> }
             </idp-chip>
             <span class="kit-row-meta entry">
-              @if (r.row.expires_at) { <span class="kit-pill warn"><idp-icon name="clock" /> {{ 'admin.rel.until' | t: { date: day(r.row.expires_at) } }}</span> }
-              @if (r.row.note) { <span class="idp-note">{{ r.row.note }}</span> }
+              @if (r.row.expires_at) { <span class="kit-pill warn"><kit-icon name="clock" /> {{ 'admin.rel.until' | t: { date: day(r.row.expires_at) } }}</span> }
+              @if (r.row.note) { <span class="kit-note">{{ r.row.note }}</span> }
             </span>
             @if (mayChange(r)) {
               <span class="kit-row-actions">
                 @if (can(other(r), 'read')) {
-                  <button type="button" class="kit-btn icon" [disabled]="busy()" [title]="'admin.rel.renew' | t" [attr.aria-label]="'admin.rel.renew_of' | t: { name: label(r) }" [attr.aria-expanded]="renewing() === other(r).id" [attr.data-renew]="other(r).id" (click)="open(r)"><idp-icon name="refresh" /></button>
+                  <button type="button" class="kit-btn icon" [disabled]="busy()" [title]="'admin.rel.renew' | t" [attr.aria-label]="'admin.rel.renew_of' | t: { name: label(r) }" [attr.aria-expanded]="renewing() === other(r).id" [attr.data-renew]="other(r).id" (click)="open(r)"><kit-icon name="refresh" /></button>
                 }
-                <idp-confirm [iconOnly]="true" icon="x" [label]="'admin.common.remove' | t" [confirmLabel]="'admin.common.remove' | t" [busy]="busy()" [question]="question(r)" (confirmed)="remove(r)" />
+                <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [iconOnly]="true" icon="x" [label]="'admin.common.remove' | t" [confirmLabel]="'admin.common.remove' | t" [busy]="busy()" [question]="question(r)" (confirmed)="remove(r)" />
               </span>
             }
           </li>
           @if (renewing() === other(r).id) {
             <li class="renew-edit" (keydown.escape)="cancel()">
-              <div class="inline-form" role="group" [attr.aria-label]="'admin.rel.renew_of' | t: { name: label(r) }">
+              <div class="kit-inline-form" role="group" [attr.aria-label]="'admin.rel.renew_of' | t: { name: label(r) }">
                 @if (rowError()?.id === other(r).id) { <p class="kit-field-error">{{ rowError()!.message }}</p> }
                 <ng-container *ngTemplateOutlet="meta; context: { f: form() }" />
               </div>
@@ -103,12 +104,12 @@ interface Form {
         </div>
       }
       @if (mayAdd()) {
-        <div class="add-row">
+        <div class="kit-add-row">
           @if (form(); as f) {
             @if (!f.renew) {
               <ul class="chosen">
                 @for (o of f.others; track o.id) {
-                  <li><idp-chip [obj]="o" [link]="false" [showPath]="false" /><button type="button" class="kit-btn icon" [attr.aria-label]="'admin.rel.leave_out_of' | t: { name: label2(o) }" [title]="'admin.rel.leave_out' | t" (click)="unchoose(o)"><idp-icon name="x" /></button></li>
+                  <li><idp-chip [obj]="o" [link]="false" [showPath]="false" /><button type="button" class="kit-btn icon" [attr.aria-label]="'admin.rel.leave_out_of' | t: { name: label2(o) }" [title]="'admin.rel.leave_out' | t" (click)="unchoose(o)"><kit-icon name="x" /></button></li>
                 }
               </ul>
             }
@@ -141,7 +142,7 @@ interface Form {
     /* The entry's own data: the expiry, then the note on its own line. */
     .entry { flex-direction: column; align-items: flex-end; }
     /* A long note wraps as a left-aligned block within the column, not ragged on the left. */
-    .entry .idp-note { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+    .entry .kit-note { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
     @media (max-width: 48rem) { .entry { align-items: flex-start; } }
     .kit-row:has(+ .renew-edit) .kit-row-actions { opacity: 1; }
     .renew-edit > .inline-form { margin-top: var(--space-1); }

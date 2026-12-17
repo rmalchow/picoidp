@@ -13,9 +13,10 @@
     "target": "ES2022",
     "module": "preserve",
     "paths": {
-      "@idp/kit": ["./projects/kit/src/index.ts"],
-      "@shared-ui": ["../shared-ui/angular/index.ts"],
-      "@shared-ui/*": ["../shared-ui/angular/*"]
+      "@idp/shared": ["./projects/idp-shared/src/index.ts"],
+      "@shared-ui": ["./shared-ui/angular/index.ts"],
+      "@shared-ui/*": ["./shared-ui/angular/*"],
+      "lucide": ["./node_modules/lucide"]
     }
   },
   "angularCompilerOptions": {
@@ -29,6 +30,8 @@
     { "path": "./projects/profile/tsconfig.app.json" },
     { "path": "./projects/profile/tsconfig.spec.json" },
     { "path": "./projects/admin/tsconfig.app.json" },
-    { "path": "./projects/admin/tsconfig.spec.json" }
+    { "path": "./projects/admin/tsconfig.spec.json" },
+    { "path": "./projects/reference/tsconfig.app.json" },
+    { "path": "./projects/reference/tsconfig.spec.json" }
   ]
 }

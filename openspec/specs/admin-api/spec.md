@@ -801,7 +801,9 @@ user, a client). A parameter other than `kind` and `id` given more than once SHA
 actor, action, target, related object and detail, and a cursor to the next page exactly when older events
 of the same query follow. `since` and `until`, RFC 3339 times, SHALL limit the events to those that
 occurred at or after `since` and before `until`; a malformed time SHALL be refused with 400 naming the
-parameter. A target that exists SHALL be named as a related object is; one that no longer exists SHALL be
+parameter. `actor`, a principal's id, SHALL limit the events to those whose actor it is, and `action`, one of
+the actions the action list names, to those recorded with it; a malformed `actor` or an unknown `action` SHALL
+be refused with 400 naming the parameter. The filters SHALL combine with each other and with the others. A target that exists SHALL be named as a related object is; one that no longer exists SHALL be
 marked deleted, with the name the event's detail records for it when it records one; an event without a
 target SHALL have none. An actor that is an existing user the caller can read SHALL be named as a related
 object is; an anonymous actor SHALL be told apart from the system. An event's client address SHALL be
@@ -854,6 +856,14 @@ directory, those without a target included.
 - **WHEN** a wrong password for alice was posted from `203.0.113.7`, and carol, holding `admin` on alice but no `admin` on the root folder, requests the events of alice
 - **THEN** the `signin.failure` event is returned without its client address
 
+#### Scenario: Actor and action filters combined
+- **WHEN** carol updated alice (`user.update`), an administrator recorded the `user.create` of alice, and `GET /api/audit?actor={carol}&action=user.update` is requested
+- **THEN** only carol's `user.update` event is returned
+
+#### Scenario: Unknown action refused
+- **WHEN** `GET /api/audit?action=nope` is requested
+- **THEN** the response is 400 naming `action`
+
 ### Requirement: Listing cursor
 A paged listing other than the audit trail SHALL return `next`, the id of its page's last entry when more
 entries follow and `null` otherwise, and `total`, the number of all matching entries, and SHALL continue
@@ -877,16 +887,17 @@ would list SHALL be refused with 400 naming `after`, exactly as an id that names
 `GET /api/theme` SHALL return the default theme and `GET /api/clients/{id}/theme` the client's theme: its
 own values, empty or `null` where it inherits, a URL and content type for each stored image, its last
 change, and its configured fields, each with its source (`IDP_SETTINGS_FILE` or the variable's name).
-The default's answer SHALL also give the fields clients may override. A client's answer SHALL also give
-the fields the client may not override, and the default theme's values as the default's answer gives
-them. A path id that names no client SHALL be answered with 404.
+The theme's fields SHALL be the wordmark, the accent, the logo, the background and the background preset;
+no answer SHALL give another. The default's answer SHALL also give the fields clients may override. A
+client's answer SHALL also give the fields the client may not override, and the default theme's values as
+the default's answer gives them. A path id that names no client SHALL be answered with 404.
 
-`PATCH` of either SHALL change the texts, the accent, the font, the corners, the shadow and the background
-preset the body names; an empty string SHALL
-make a field inherit again, and a field set to `null` SHALL be refused with 400 naming it. The default's
-`PATCH` SHALL also replace the fields clients may override, given as `overridable`, a list of field
-names; a list naming a field that is not a theme field SHALL be refused with 422 naming `overridable`,
-and a client's `PATCH` naming `overridable` SHALL be refused with 400.
+`PATCH` of either SHALL change the wordmark, the accent and the background preset the body names; an empty
+string SHALL make a field inherit again, and a field set to `null` SHALL be refused with 400 naming it. A
+body naming any other field, a removed one included, SHALL be refused with 400 naming it, as any unknown
+JSON field is. The default's `PATCH` SHALL also replace the fields clients may override, given as
+`overridable`, a list of field names; a list naming a field that is not a theme field SHALL be refused with
+422 naming `overridable`, and a client's `PATCH` naming `overridable` SHALL be refused with 400.
 
 `PUT` of `…/logo` or `…/background` under either SHALL take the image as the request body, declared by
 its content type, and set it under the theme image rules, reading the body only after the caller's
@@ -908,12 +919,12 @@ is not configured. Every write SHALL answer with the resulting theme as `GET` wo
 and fields included.
 
 #### Scenario: Client theme read
-- **WHEN** an administrator holding `read` on crm requests `GET /api/clients/{crm}/theme` while crm's theme sets only the heading `Sign in to Sales CRM`
-- **THEN** the response holds that heading, empty wordmark, message and accent, and `null` logo and background
+- **WHEN** an administrator holding `read` on crm requests `GET /api/clients/{crm}/theme` while crm's theme sets only the wordmark `Sales CRM`
+- **THEN** the response holds that wordmark, an empty accent, and `null` logo and background
 
 #### Scenario: Default read with overrides
 - **WHEN** the default does not let clients override the logo and the background, and `GET /api/theme` is requested
-- **THEN** the response gives the overridable fields `wordmark`, `heading`, `message`, `accent`, `font`
+- **THEN** the response gives the overridable fields `wordmark` and `accent`
 
 #### Scenario: Client read carries the default
 - **WHEN** carol, holding `read` on crm and nothing on the root folder, requests `GET /api/clients/{crm}/theme` while the default theme has the wordmark `ACME` and does not let clients override the logo
@@ -923,17 +934,17 @@ and fields included.
 - **WHEN** an administrator holding `write` on crm patches crm's theme with `{"accent": ""}`
 - **THEN** crm's sign-in page shows the default theme's accent
 
-#### Scenario: Font patched
+#### Scenario: Removed field refused
 - **WHEN** an administrator holding `write` on the root folder patches the default theme with `{"font": "noto-sans"}`
-- **THEN** the response gives the font `noto-sans`, and `GET /api/theme` gives it too
+- **THEN** the response is 400 naming `font`, and the default theme is unchanged
 
 #### Scenario: Null refused
-- **WHEN** an administrator holding `write` on crm patches crm's theme with `{"heading": null}`
-- **THEN** the response is 400 naming `heading`, and crm's theme is unchanged
+- **WHEN** an administrator holding `write` on crm patches crm's theme with `{"wordmark": null}`
+- **THEN** the response is 400 naming `wordmark`, and crm's theme is unchanged
 
 #### Scenario: Overrides replaced
-- **WHEN** an administrator holding `write` on the root folder patches the default theme with `{"overridable": ["heading", "wordmark"]}`
-- **THEN** the response gives the overridable fields `wordmark`, `heading`
+- **WHEN** an administrator holding `write` on the root folder patches the default theme with `{"overridable": ["accent", "wordmark"]}`
+- **THEN** the response gives the overridable fields `wordmark`, `accent`
 
 #### Scenario: Unknown overridable field
 - **WHEN** an administrator patches the default theme with `{"overridable": ["heading", "require_mfa"]}`
@@ -980,11 +991,11 @@ and fields included.
 - **THEN** the response holds the accent `#0b5cad` and the wordmark `ACME`, and names `IDP_SETTING_ACCENT` as the accent's source and `IDP_SETTINGS_FILE` as the wordmark's
 
 #### Scenario: Configured overrides reported
-- **WHEN** the settings file sets `default.theme_overridable: [heading]` and `GET /api/theme` is requested
-- **THEN** the response gives the overridable fields `heading` and names `IDP_SETTINGS_FILE` as the source of `overridable`
+- **WHEN** the settings file sets `default.theme_overridable: [wordmark]` and `GET /api/theme` is requested
+- **THEN** the response gives the overridable fields `wordmark` and names `IDP_SETTINGS_FILE` as the source of `overridable`
 
 #### Scenario: Configured overrides refused
-- **WHEN** the settings file sets `default.theme_overridable: [heading]` and an administrator patches the default theme with `{"overridable": ["heading", "message"]}`
+- **WHEN** the settings file sets `default.theme_overridable: [wordmark]` and an administrator patches the default theme with `{"overridable": ["wordmark", "accent"]}`
 - **THEN** the response is 409 naming `overridable`
 
 #### Scenario: Nothing configured
@@ -992,11 +1003,11 @@ and fields included.
 - **THEN** the response names no configured field
 
 #### Scenario: Configured field refused
-- **WHEN** the settings file sets `clients.crm.heading: Sign in to Sales CRM` and an administrator holding `write` on crm patches crm's theme with `{"heading": "CRM", "accent": "#c2410c"}`
-- **THEN** the response is 409 naming `heading`, and crm's theme is unchanged
+- **WHEN** the settings file sets `clients.crm.wordmark: Sales CRM` and an administrator holding `write` on crm patches crm's theme with `{"wordmark": "CRM", "accent": "#c2410c"}`
+- **THEN** the response is 409 naming `wordmark`, and crm's theme is unchanged
 
 #### Scenario: Configured value repeated
-- **WHEN** the settings file sets `clients.crm.heading: Sign in to Sales CRM` and an administrator holding `write` on crm patches crm's theme with `{"heading": "Sign in to Sales CRM", "accent": "#c2410c"}`
+- **WHEN** the settings file sets `clients.crm.wordmark: Sales CRM` and an administrator holding `write` on crm patches crm's theme with `{"wordmark": "Sales CRM", "accent": "#c2410c"}`
 - **THEN** the response is 200 with crm's accent `#c2410c`, and one `theme.update` event records the accent alone
 
 #### Scenario: Write answer keeps configured fields
@@ -1007,9 +1018,9 @@ and fields included.
 - **WHEN** the default's logo is configured and an administrator holding `write` on the root folder puts a PNG to `/api/theme/logo`
 - **THEN** the response is 409 naming `logo` and the body is not read
 
-#### Scenario: Looks patched
-- **WHEN** an administrator holding `write` on crm patches crm's theme with `{"background_preset": "grid", "corners": "large", "shadow": "strong"}`
-- **THEN** the response gives the background preset `grid`, the corners `large` and the shadow `strong`
+#### Scenario: Background preset patched
+- **WHEN** an administrator holding `write` on crm patches crm's theme with `{"background_preset": "grid", "accent": "#c2410c"}`
+- **THEN** the response gives the background preset `grid` and the accent `#c2410c`
 
 #### Scenario: Preset over an uploaded background
 - **WHEN** crm has a background image and an administrator holding `write` on crm patches crm's theme with `{"background_preset": "aurora"}`
@@ -1371,4 +1382,12 @@ SHALL contain the reason, and these emails SHALL NOT delay the response that cau
 #### Scenario: Nothing to approve
 - **WHEN** walter holds only `read` on the root folder
 - **THEN** `GET /api/approvals` reports him as no approver with 0 sign-ups and 0 requests
+
+### Requirement: Audit action list
+`GET /api/audit/actions` SHALL return `actions`: every action an audit event is recorded with, which are the values
+the audit listing's `action` parameter takes. Any caller holding the admin app's session may read it.
+
+#### Scenario: Action list
+- **WHEN** an administrator requests `GET /api/audit/actions`
+- **THEN** the response is 200 and `actions` contains `signin.success` and `theme.update`
 

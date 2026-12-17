@@ -1,7 +1,7 @@
-// The boundary of shared-ui/ (openspec shared-ui-foundation, spec "Shared UI boundary"): a file under shared-ui/
+// The boundary of frontend/shared-ui/ (openspec shared-ui-foundation, spec "Shared UI boundary"): a file under frontend/shared-ui/
 // may not reach outside it by a relative path, and may not name a picoidp word. Node built-ins only.
 //
-//   node scripts/check-shared-ui.mjs [dir]     dir defaults to ../shared-ui; exit 1 on any violation
+//   node scripts/check-shared-ui.mjs [dir]     dir defaults to shared-ui; exit 1 on any violation
 //   --baseline FILE   the known violations, counted per file and rule (scripts/shared-ui-boundary.baseline.json).
 //                     A count above the baseline fails. A count below it fails too, so the baseline is lowered
 //                     as names are renamed (openspec shared-ui-foundation: the baseline is the "not yet enforced" record).
@@ -13,7 +13,7 @@ const frontend = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const baselineAt = args.includes('--baseline') ? resolve(args[args.indexOf('--baseline') + 1]) : null;
 const dirArg = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--baseline');
-const root = resolve(dirArg ?? join(frontend, '..', 'shared-ui'));
+const root = resolve(dirArg ?? join(frontend, 'shared-ui'));
 
 // Words that only picoidp has. The product name, its classes (idp-), its alias (@idp/), its routes.
 const forbidden = [

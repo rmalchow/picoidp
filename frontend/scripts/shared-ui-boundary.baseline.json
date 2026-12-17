@@ -1,17 +1,1 @@
-{
-  "styles/base.css": {
-    "idp-prefix": 7
-  },
-  "styles/forms.css": {
-    "idp-prefix": 2
-  },
-  "styles/lists.css": {
-    "idp-prefix": 22
-  },
-  "styles/menu.css": {
-    "idp-prefix": 1
-  },
-  "styles/tokens.css": {
-    "product-name": 2
-  }
-}
+{}

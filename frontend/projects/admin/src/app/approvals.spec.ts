@@ -75,8 +75,8 @@ describe('Approvals', () => {
   it('offers Reject only with delete on the user', async () => {
     const { rows } = await shown();
     const [nina, otto] = rows('signups');
-    expect(nina.querySelector('idp-confirm')).not.toBeNull();
-    expect(otto.querySelector('idp-confirm')).toBeNull();
+    expect(nina.querySelector('kit-confirm')).not.toBeNull();
+    expect(otto.querySelector('kit-confirm')).toBeNull();
     expect(otto.querySelector('button[aria-label="Approve"]')).not.toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe('Approvals', () => {
     button(row, 'Decline')!.click();
     fixture.detectChanges();
     expect(row.textContent).toContain("Decline alice's request for finance?");
-    row.querySelector<HTMLButtonElement>('.idp-ask button.danger')!.click();
+    row.querySelector<HTMLButtonElement>('.kit-ask button.danger')!.click();
     await settle();
     expect(api.declineRequest).toHaveBeenCalledWith('r2');
     expect(api.requests).toHaveBeenCalledTimes(2);
@@ -135,7 +135,7 @@ describe('Approvals', () => {
     const row = rows('requests')[0];
     button(row, 'Decline')!.click();
     fixture.detectChanges();
-    row.querySelector<HTMLButtonElement>('.idp-ask button.danger')!.click();
+    row.querySelector<HTMLButtonElement>('.kit-ask button.danger')!.click();
     await settle();
     expect(el.querySelector('.requests .kit-notice')!.textContent).toContain('Already decided');
     expect(api.requests).toHaveBeenCalledTimes(2);

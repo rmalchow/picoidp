@@ -1,10 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Icon, Pager, Paging, listOf } from '@idp/kit';
-import { AdminApi, type AuditEvent, type Kind, type Ref } from './admin-api';
+import { Combobox, ComboboxOption, Icon, Pager, Paging, apiError, listOf } from '@idp/shared';
+import { AdminApi, type AuditEvent, type Kind, type ListObj, type Ref, resolve } from './admin-api';
 import { Chip } from './chip';
+import { SHOWN } from './live-search';
 import { type Key, T, t } from './i18n';
-import { INSTANT, STEPS, day, displayName, localTime } from './rules';
+import { INSTANT, STEPS, displayName, localTime } from './rules';
 
 /** One line of an event's detail (design Decision 13). */
 export interface DetailLine {
@@ -187,50 +188,79 @@ const PRESETS = [
   { key: '24h', label: 'admin.audit.preset.24h', hours: 24 },
   { key: '7d', label: 'admin.audit.preset.7d', hours: 24 * 7 },
   { key: '30d', label: 'admin.audit.preset.30d', hours: 24 * 30 },
-  { key: 'custom', label: 'admin.audit.preset.custom', hours: 0 },
 ] as const;
 
-/**
- * The audit query's time range: "any" is open; a preset reaches back from now; "custom" spans local days,
- * `from` from its start, `to` up to its end (the next day's start, as `until` is exclusive), unset ends open.
- */
-export function range(preset: string, from: string, to: string, now: Date): { since?: string; until?: string } {
+/** The audit query's start: a preset reaches back from now; "any" is open. */
+export function range(preset: string, now: Date): { since?: string } {
   const p = PRESETS.find((x) => x.key === preset);
-  if (p?.hours) return { since: new Date(now.getTime() - p.hours * 3600_000).toISOString() };
-  if (preset !== 'custom') return {};
-  const local = (d: string, plus = 0) => {
-    const [y, m, n] = d.split('-').map(Number);
-    return new Date(y, m - 1, n + plus).toISOString();
-  };
-  return { since: from ? local(from) : undefined, until: to ? local(to, 1) : undefined };
+  return p?.hours ? { since: new Date(now.getTime() - p.hours * 3600_000).toISOString() } : {};
 }
 
 /**
  * Audit events, newest first, in numbered pages by the API's cursor (design Decision 13): Time | Actor | Action | Target
  * and a chevron opening the detail. With `object`: that object's events, without the Target column.
+ *
+ * On the whole log (`paged`) the toolbar filters the trail by actor (a combobox over the people, groups and clients
+ * the search finds), by action (a combobox over the actions the API knows, typed to filter) and by time; the cursor
+ * pager sits at its right end, and a clear slot appears while a filter is set. The filters are the page's URL
+ * parameters (`actor`, `action`, `period`, `from`, `to`): the inputs carry them in, and a change navigates with them,
+ * so a page reached by its address shows the filtered trail. Changing a filter returns to the first page.
  */
 @Component({
   selector: 'idp-audit-list',
-  imports: [Chip, DatePipe, Icon, Pager, T],
+  imports: [Chip, Combobox, ComboboxOption, DatePipe, Icon, Pager, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The list is the audit card's whole body: the card is busy while a page loads.
+  host: { '[attr.aria-busy]': 'paging.loading() || null' },
   template: `
     @if (paged()) {
       <div class="kit-toolbar">
+        <div class="kit-filters"><span class="kit-filters-title">{{ 'admin.list.filters' | t }}</span>
+        <kit-combobox
+          class="kit-search actor"
+          [label]="'admin.audit.actor' | t"
+          [placeholder]="'admin.audit.actor_placeholder' | t"
+          [lookUp]="lookUpActors"
+          [textOf]="actorName"
+          [query]="actorText()"
+          [noMatch]="'admin.audit.no_actor' | t"
+          [errorText]="errorText"
+          (queryChange)="actorTyped($event)"
+          [clearLabel]="'admin.list.clear' | t"
+          (picked)="setParams({ actor: $event.id })"
+          (cleared)="actorTyped('')"
+        >
+          <ng-template kitComboboxOption let-o><idp-chip [obj]="o" [link]="false" /></ng-template>
+        </kit-combobox>
+        <kit-combobox
+          class="kit-search action"
+          [label]="'admin.audit.action' | t"
+          [placeholder]="'admin.audit.action_placeholder' | t"
+          [minLength]="0"
+          [lookUp]="lookUpActions"
+          [textOf]="actionName"
+          [query]="actionText()"
+          [noMatch]="'admin.audit.no_action' | t"
+          [errorText]="errorText"
+          (queryChange)="actionTyped($event)"
+          [clearLabel]="'admin.list.clear' | t"
+          (picked)="setParams({ action: $event })"
+          (cleared)="actionTyped('')"
+        />
         <div class="range" role="group" [attr.aria-label]="'admin.audit.time' | t">
-          <label class="visually-hidden" [for]="id + '-from'">{{ 'admin.audit.from' | t }}</label>
-          <input [id]="id + '-from'" type="date" [title]="'admin.audit.from_title' | t" [disabled]="preset() !== 'custom'" [value]="from()" (change)="setDay('from', $event)" />
-          <span class="muted" aria-hidden="true">–</span>
-          <label class="visually-hidden" [for]="id + '-to'">{{ 'admin.audit.to' | t }}</label>
-          <input [id]="id + '-to'" type="date" [title]="'admin.audit.to_title' | t" [disabled]="preset() !== 'custom'" [value]="to()" (change)="setDay('to', $event)" />
           <label class="visually-hidden" [for]="id + '-when'">{{ 'admin.audit.time_range' | t }}</label>
           <select [id]="id + '-when'" (change)="choose($event)">
             @for (p of presets; track p.key) { <option [value]="p.key" [selected]="preset() === p.key">{{ p.label | t }}</option> }
           </select>
         </div>
+        @if (filtered()) {
+          <button type="button" class="kit-btn ghost clear" (click)="clearAll()">{{ 'admin.audit.clear' | t }}</button>
+        }
+        </div>
         <idp-pager [paging]="paging" />
       </div>
     }
-    @if (paging.error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
+    @if (paging.error(); as e) { <p class="kit-notice bad" role="alert">{{ apiError(e).message }}</p> }
     <div class="idp-ev-list" [class.no-target]="!!object()" role="list">
       <div class="idp-ev ev-head" aria-hidden="true">
         <span></span><span>{{ 'admin.audit.time' | t }}</span><span>{{ 'admin.audit.actor' | t }}</span><span>{{ 'admin.audit.action' | t }}</span>@if (!object()) { <span>{{ 'admin.audit.target' | t }}</span> }
@@ -239,7 +269,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
         <div class="idp-ev" role="listitem" [class.open]="open().has(e.id)">
           <span class="tog">
             <button type="button" class="kit-btn icon" [attr.aria-expanded]="open().has(e.id)" [attr.aria-label]="'admin.audit.details_of' | t: { action: label(e).text }" [title]="'admin.audit.details' | t" (click)="toggle(e.id)">
-              <idp-icon name="chevron-right" />
+              <kit-icon name="chevron-right" />
             </button>
           </span>
           <span class="time" [title]="e.occurred_at | date: 'yyyy-MM-dd HH:mm:ss'">{{ e.occurred_at | date: 'yyyy-MM-dd HH:mm' }}</span>
@@ -247,7 +277,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
             @if (e.actor.id === null && e.actor.name === 'anonymous') {
               <span class="anon">{{ 'admin.audit.anonymous' | t }}</span>
             } @else if (e.actor.id === null && !e.actor.deleted) {
-              <span class="kit-chip kit-chip-compact sys"><span class="kit-chip-ico"><idp-icon name="cog" /></span><span class="kit-chip-name">{{ e.actor.name }}</span></span>
+              <span class="kit-chip kit-chip-compact sys"><span class="kit-chip-ico"><kit-icon name="cog" /></span><span class="kit-chip-name">{{ e.actor.name }}</span></span>
             } @else {
               <idp-chip [obj]="$any(e.actor)" [showPath]="false" />
             }
@@ -268,7 +298,7 @@ export function range(preset: string, from: string, to: string, now: Date): { si
                   @if (l.refs) {
                     @for (r of l.refs; track r.id) { <idp-chip size="inline" [obj]="r" [kindHint]="r.hint" [link]="false" /> }
                   } @else if (l.from !== undefined) {
-                    <span>{{ l.from }}</span> <idp-icon class="arr" name="arrow-right" /> <span>{{ l.to }}</span>
+                    <span>{{ l.from }}</span> <kit-icon class="arr" name="arrow-right" /> <span>{{ l.to }}</span>
                   } @else {
                     <span [attr.title]="l.title ?? null">{{ l.text }}</span>
                   }
@@ -285,10 +315,13 @@ export function range(preset: string, from: string, to: string, now: Date): { si
     </div>
   `,
   styles: `
-    .kit-toolbar { padding-top: var(--space-3); padding-bottom: var(--space-3); margin-bottom: var(--space-3); }
+    :host { display: block; position: relative; }
+    /* Three parts in one row (ui.md 4.8.3): the filters, the clear slot, then the pager at the right end; the row wraps only when narrow (4.5.2). */
+    .kit-search.actor, .kit-search.action { flex: 0 1 13rem; min-width: 8rem; }
     .range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-    .range input { width: 9.5rem; font-size: var(--font-size-s); }
-    .range select { width: 8.5rem; font-size: var(--font-size-s); }
+    .range input { width: 9.5rem; }
+    .range select { width: 8.5rem; }
+    .clear { font-size: var(--font-size-s); }
     .idp-ev-list { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1.3fr); }
     .idp-ev-list.no-target { --cols: 2rem 8.5rem minmax(0, 1fr) 11rem minmax(0, 1fr); }
     /* The summary line is the first grid row with its own minimum height: opening the detail (a second
@@ -305,7 +338,8 @@ export function range(preset: string, from: string, to: string, now: Date): { si
     .tp .dot { background: var(--tone-ok); } .tm .dot { background: var(--tone-bad); }
     .idp-ev:hover:not(.ev-head) { background: var(--color-surface-hover); }
     .idp-ev.open { background: var(--color-surface-sunken); }
-    .ev-head { border-top: 0; padding-top: 0; padding-bottom: var(--space-2); font-size: var(--font-size-xs); font-weight: 600;
+    /* The column heads: equal air above and below their line, sized to the text (not the row's minimum). */
+    .ev-head { border-top: 0; grid-template-rows: auto; padding-top: var(--space-3); padding-bottom: var(--space-3); font-size: var(--font-size-xs); font-weight: 600;
       letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
     .time { white-space: nowrap; font-size: var(--font-size-s); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
     .actor, .target { min-width: 0; }
@@ -314,8 +348,8 @@ export function range(preset: string, from: string, to: string, now: Date): { si
     .sys .kit-chip-name { color: var(--color-text-muted); }
     .anon, .none { color: var(--color-text-muted); font-size: var(--font-size-s); }
     .tog { display: flex; margin-left: calc(-1 * var(--space-2)); }
-    .tog idp-icon { transition: transform var(--transition-fast); }
-    .tog [aria-expanded='true'] idp-icon { transform: rotate(90deg); }
+    .tog kit-icon { transition: transform var(--transition-fast); }
+    .tog [aria-expanded='true'] kit-icon { transform: rotate(90deg); }
     .detail {
       grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4);
       margin: var(--space-3) 0 var(--space-1); padding: var(--space-3) var(--space-4);
@@ -333,13 +367,18 @@ export function range(preset: string, from: string, to: string, now: Date): { si
   `,
 })
 export class AuditList {
+  protected readonly apiError = apiError;
   private readonly api = inject(AdminApi);
   /** An object's id: its events only, without the Target column. */
   readonly object = input<string>();
   /** The first page size; the pager's default when unset. */
   readonly limit = input<number>();
-  /** Whether the pager is shown. */
+  /** Whether the pager and the filters are shown (the whole log); the overview and an object's log show neither. */
   readonly paged = input(true);
+  /** The filters in force: the actor's id, the action's code, the period (a key of PRESETS). Held here, never in the URL. */
+  protected readonly actorId = signal('');
+  protected readonly actionCode = signal('');
+  protected readonly periodKey = signal('any');
   protected readonly paging = new Paging<AuditEvent>();
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly lines = (e: AuditEvent) => detailLines(e.detail, e.client_addr);
@@ -349,45 +388,96 @@ export class AuditList {
   private static seq = 0;
   protected readonly id = `audit-${++AuditList.seq}`;
   protected readonly presets = PRESETS;
-  /** The time filter: any time, a preset (the last 24 hours, 7 or 30 days) or custom days, either end open; the days show a preset's range too. */
-  protected readonly preset = signal<string>('any');
-  protected readonly from = signal('');
-  protected readonly to = signal('');
+  /** The period in force: a preset key, `any` when the URL names none the list knows. */
+  protected readonly preset = computed(() => (PRESETS.some((p) => p.key === this.periodKey()) ? this.periodKey() : 'any'));
   protected readonly ranged = computed(() => this.preset() !== 'any');
+  protected readonly filtered = computed(() => !!this.actorId() || !!this.actionCode() || this.preset() !== 'any');
+  /** The texts of the actor and action fields: the picked name or action, what is typed. */
+  protected readonly actorText = signal('');
+  protected readonly actionText = signal('');
+  protected readonly actorName = (o: ListObj) => displayName(o);
+  protected readonly actionName = (code: string) => actionLabel(code).text;
+  protected readonly errorText = (e: unknown) => apiError(e).message;
+  private actionCodes?: Promise<string[]>;
 
   constructor() {
     effect(() => {
       const object = this.object();
       const limit = this.limit();
-      const { since, until } = range(this.preset(), this.from(), this.to(), new Date());
+      const actor = this.actorId();
+      const action = this.actionCode();
+      const { since } = range(this.preset(), new Date());
       untracked(() => {
         this.open.set(new Set());
         if (limit) this.paging.size.set(limit);
-        void this.paging.load((before, limit) => this.api.audit({ object, before, since, until, limit }));
+        void this.paging.load((before, limit) => this.api.audit({ object, actor, action, before, since, limit }));
       });
+    });
+    effect(() => {
+      const id = this.actorId();
+      untracked(() => void this.showActor(id));
+    });
+    effect(() => {
+      const code = this.actionCode();
+      untracked(() => this.actionText.set(code ? actionLabel(code).text : ''));
     });
   }
 
-  /**
-   * The range select drives the day inputs: a preset shows its days in them, disabled (the request still
-   * reaches back exactly from now); Custom enables them as they are; Any time empties and disables them.
-   */
+  /** The people, groups and clients the search finds, for the actor field; inactive ones too. */
+  protected readonly lookUpActors = (q: string): Promise<ListObj[]> =>
+    this.api.search(q, { kinds: ['user', 'group', 'client'], inactive: true, limit: SHOWN }).then((r) => r.items);
+
+  /** The actions the API knows, filtered by the typed text (by code or by words); an empty text lists all. */
+  protected readonly lookUpActions = (q: string): Promise<string[]> => {
+    this.actionCodes ??= this.api.auditActions().catch((e: unknown) => {
+      this.actionCodes = undefined;
+      throw e;
+    });
+    const needle = q.trim().toLowerCase();
+    return this.actionCodes.then((codes) =>
+      codes.filter((c) => !needle || c.includes(needle) || actionLabel(c).text.toLowerCase().includes(needle)),
+    );
+  };
+
+  /** The range select: a preset, or any time. */
   protected choose(e: Event): void {
     const key = (e.target as HTMLSelectElement).value;
-    const p = PRESETS.find((x) => x.key === key);
-    const now = new Date();
-    if (key === 'any') {
-      this.from.set('');
-      this.to.set('');
-    } else if (p?.hours) {
-      this.from.set(day(new Date(now.getTime() - p.hours * 3600_000).toISOString()));
-      this.to.set(day(now.toISOString()));
-    }
-    this.preset.set(key);
+    this.setParams({ period: key === 'any' ? null : key });
   }
 
-  protected setDay(end: 'from' | 'to', e: Event): void {
-    (end === 'from' ? this.from : this.to).set((e.target as HTMLInputElement).value);
+  /** The text of the actor field changed by the reader: emptied, the actor filter ends. */
+  protected actorTyped(text: string): void {
+    this.actorText.set(text);
+    if (!text.trim() && this.actorId()) this.setParams({ actor: null });
+  }
+
+  protected actionTyped(text: string): void {
+    this.actionText.set(text);
+    if (!text.trim() && this.actionCode()) this.setParams({ action: null });
+  }
+
+  /** The clear slot: every filter reset, the fields emptied. */
+  protected clearAll(): void {
+    this.actorText.set('');
+    this.actionText.set('');
+    this.setParams({ actor: null, action: null, period: null });
+  }
+
+  /** Sets filters in place (null clears one); the trail reloads from the first page. */
+  protected setParams(p: Record<string, string | null>): void {
+    if ('actor' in p) this.actorId.set(p['actor'] ?? '');
+    if ('action' in p) this.actionCode.set(p['action'] ?? '');
+    if ('period' in p) this.periodKey.set(p['period'] ?? 'any');
+  }
+
+  /** The actor field shows the name of the actor in the URL; an actor the caller cannot read shows its short id. */
+  private async showActor(id: string): Promise<void> {
+    if (!id) {
+      this.actorText.set('');
+      return;
+    }
+    const found = (await resolve(this.api, [id]).catch(() => new Map<string, ListObj>())).get(id);
+    if (this.actorId() === id) this.actorText.set(found ? displayName(found) : shown(id).text);
   }
 
   protected toggle(id: string): void {

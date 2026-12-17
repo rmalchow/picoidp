@@ -29,12 +29,14 @@
             },
             "tsConfig": "projects/profile/tsconfig.app.json",
             "styles": [
-              "../shared-ui/styles/tokens.css",
-              "../shared-ui/styles/base.css",
-              "../shared-ui/styles/forms.css",
-              "../shared-ui/styles/tabs.css",
-              "../shared-ui/styles/lists.css",
-              "../shared-ui/styles/menu.css"
+              "shared-ui/styles/tokens.css",
+              "shared-ui/styles/base.css",
+              "shared-ui/styles/forms.css",
+              "shared-ui/styles/tabs.css",
+              "shared-ui/styles/lists.css",
+              "shared-ui/styles/sidenav.css",
+              "shared-ui/styles/page.css",
+              "shared-ui/styles/menu.css"
             ]
           },
           "configurations": {
@@ -117,12 +119,14 @@
             "tsConfig": "projects/admin/tsconfig.app.json",
             "assets": [{ "glob": "**/*", "input": "projects/admin/public" }],
             "styles": [
-              "../shared-ui/styles/tokens.css",
-              "../shared-ui/styles/base.css",
-              "../shared-ui/styles/forms.css",
-              "../shared-ui/styles/tabs.css",
-              "../shared-ui/styles/lists.css",
-              "../shared-ui/styles/menu.css",
+              "shared-ui/styles/tokens.css",
+              "shared-ui/styles/base.css",
+              "shared-ui/styles/forms.css",
+              "shared-ui/styles/tabs.css",
+              "shared-ui/styles/lists.css",
+              "shared-ui/styles/sidenav.css",
+              "shared-ui/styles/page.css",
+              "shared-ui/styles/menu.css",
               "projects/admin/src/styles.css"
             ]
           },
@@ -171,6 +175,65 @@
             },
             "development": {
               "buildTarget": "admin:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
+    "reference": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "css"
+        }
+      },
+      "root": "projects/reference",
+      "sourceRoot": "projects/reference/src",
+      "prefix": "idp",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "projects/reference/src/main.ts",
+            "outputPath": "dist/reference",
+            "tsConfig": "projects/reference/tsconfig.app.json",
+            "styles": [
+              "../backend/internal/web/static/fonts/fonts.css",
+              "shared-ui/styles/tokens.css",
+              "shared-ui/styles/base.css",
+              "shared-ui/styles/forms.css",
+              "shared-ui/styles/tabs.css",
+              "shared-ui/styles/lists.css",
+              "shared-ui/styles/sidenav.css",
+              "shared-ui/styles/page.css",
+              "shared-ui/styles/menu.css",
+              "projects/admin/src/styles.css"
+            ]
+          },
+          "configurations": {
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "port": 4440
+          },
+          "configurations": {
+            "development": {
+              "buildTarget": "reference:build:development"
             }
           },
           "defaultConfiguration": "development"

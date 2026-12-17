@@ -1,21 +1,24 @@
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
+import { NoticeRow } from './page-head';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Icon } from '@idp/kit';
+import { Icon } from '@idp/shared';
 import { AuditList } from './audit-list';
 import { T } from './i18n';
 
-/** /admin/audit: the whole directory's audit log. */
+/** /admin/audit: the whole directory's audit log, filtered in place (actor, action, period, days). */
 @Component({
   selector: 'idp-audit-page',
-  imports: [AuditList, Icon, PageHead, T],
+  imports: [AuditList, Icon, PageHead, NoticeRow, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-page-head>
-      <nav class="adm-crumbs" [attr.aria-label]="'admin.audit.location' | t"><span>{{ 'admin.audit.administration' | t }}</span><idp-icon class="sep" name="chevron-right" /><span aria-current="page">{{ 'admin.audit.title' | t }}</span></nav>
-      <div class="page-title"><span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="history" /></span><h1>{{ 'admin.audit.title' | t }}</h1></div>
-      <p class="page-sub">{{ 'admin.audit.sub' | t }}</p>
-    </idp-page-head>
-    <section class="kit-card flush"><idp-audit-list /></section>
+    <kit-page-head>
+      <nav class="kit-crumbs" [attr.aria-label]="'admin.audit.location' | t"><ol><li>{{ 'admin.audit.administration' | t }}</li><li aria-current="page">{{ 'admin.audit.title' | t }}</li></ol></nav>
+      <div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="history" /></span><h1>{{ 'admin.audit.title' | t }}</h1></div>
+      <p class="kit-page-sub">{{ 'admin.audit.sub' | t }}</p>
+      <idp-notice-row class="kit-ph-notice" />
+    </kit-page-head>
+    <section class="kit-card"><idp-audit-list /></section>
   `,
 })
-export class AuditPage {}
+export class AuditPage {
+}

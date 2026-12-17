@@ -1,7 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, type ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild,
 } from '@angular/core';
-import { Dismiss, Icon, apiError, debounced } from '@idp/kit';
+import { Dismiss, Icon, apiError, debounced } from '@idp/shared';
 import { AdminApi, type Kind, type ListObj, type Permission, type SearchQuery } from './admin-api';
 import { Chip } from './chip';
 import { T, t } from './i18n';
@@ -35,7 +35,7 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
     <label class="visually-hidden" [for]="fieldId">{{ shownLabel() }}</label>
     <div class="bar">
       <div class="kit-search kit-search-field">
-        <idp-icon name="search" />
+        <kit-icon name="search" />
         <input #field [id]="fieldId" type="search" maxlength="100" autocomplete="off" [value]="q()" (input)="type($event)" (focus)="focused()" [placeholder]="placeholder() || shownLabel()" />
         @if (asked()) {
           <ul class="results">
@@ -49,7 +49,7 @@ export function kindSorted<T extends { name: string; kind: Kind }>(items: readon
       </div>
       @if (kinds().includes('folder') && browsable()) {
         <button type="button" class="kit-btn ghost" [attr.aria-expanded]="browsing()" (click)="browsing.set(!browsing())">
-          <idp-icon [name]="browsing() ? 'folder-open' : 'folder'" /> {{ 'admin.picker.browse' | t }}
+          <kit-icon [name]="browsing() ? 'folder-open' : 'folder'" /> {{ 'admin.picker.browse' | t }}
         </button>
       }
     </div>

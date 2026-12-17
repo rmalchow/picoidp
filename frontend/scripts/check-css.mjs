@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 const frontend = join(dirname(fileURLToPath(import.meta.url)), '..');
 const projects = join(frontend, 'projects');
-// The shared stylesheets live in shared-ui/ (openspec shared-ui-foundation): the check reads them too.
-const sharedUi = join(frontend, '..', 'shared-ui');
+// The shared stylesheets live in frontend/shared-ui/ (openspec shared-ui-foundation): the check reads them too.
+const sharedUi = join(frontend, 'shared-ui');
 const tokenFile = join(sharedUi, 'styles', 'tokens.css');
 
 const walk = (dir, out = []) => {
@@ -58,7 +58,7 @@ const rules = [
 
 // Custom properties that the server writes at run time, in each theme's stylesheet (backend/internal/web/theme.go,
 // /theme/{key}.css), so no file here declares them. The kit reads them with a fallback-free var(). Keep in step with theme.go.
-const served = ['accent', 'accent-hover', 'accent-on', 'accent-text', 'accent-text-dark', 'font'];
+const served = ['accent', 'accent-hover', 'accent-on', 'accent-text', 'accent-text-dark'];
 const defined = new Set(served);
 const uses = [];
 const violations = [];

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
-import { Icon } from '@idp/kit';
+import { Icon } from '@idp/shared';
 import { T } from './i18n';
 
 /** A client secret, shown once (design Decision 8). The value lives only in the input of this view. */
@@ -12,7 +12,7 @@ import { T } from './i18n';
       <p><strong>{{ 'admin.secret.copy_now' | t }}</strong></p>
       <div class="kit-row">
         <code>{{ secret() }}</code>
-        <button type="button" (click)="copy()"><idp-icon [name]="copied() ? 'check' : 'copy'" /> {{ (copied() ? 'admin.secret.copied' : 'admin.secret.copy') | t }}</button>
+        <button type="button" (click)="copy()"><kit-icon [name]="copied() ? 'check' : 'copy'" /> {{ (copied() ? 'admin.secret.copied' : 'admin.secret.copy') | t }}</button>
         <button type="button" class="kit-btn primary" (click)="done.emit()">{{ doneLabel() ?? ('admin.secret.done' | t) }}</button>
       </div>
     </div>

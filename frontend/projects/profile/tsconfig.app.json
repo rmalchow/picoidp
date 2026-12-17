@@ -3,6 +3,6 @@
   "compilerOptions": {
     "types": []
   },
-  "include": ["src/**/*.ts", "../kit/src/**/*.ts"],
-  "exclude": ["src/**/*.spec.ts", "../kit/src/**/*.spec.ts"]
+  "include": ["src/**/*.ts", "../idp-shared/src/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts", "../idp-shared/src/**/*.spec.ts"]
 }

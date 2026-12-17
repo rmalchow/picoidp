@@ -6,6 +6,7 @@ development/data/
 # Angular mount points (contents live in development/data/ui/)
 frontend/node_modules/
 frontend/.angular/
+frontend/dist/
 
 # web app build output (ng build), embedded into the binary at build time
 backend/internal/spa/dist/*
@@ -32,3 +33,6 @@ promotion/
 
 # review reports (local only)
 findings/
+
+# the reference page's screenshot check: the pictures of each ui-check run (the baseline is committed)
+development/reference-shots/out/

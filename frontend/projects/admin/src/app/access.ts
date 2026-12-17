@@ -1,13 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon, apiError } from '@idp/kit';
-import { type AclEntry, AdminApi, type DirObject, type Effective, type ListObj, type Ref } from './admin-api';
+import { ColumnHead, Icon, apiError } from '@idp/shared';
+import { type AclEntry, AdminApi, type DirObject, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { GrantRow } from './grant-row';
 import { Action, Notices } from './notices';
-import { Picker } from './picker';
 import { type Key, T, t } from './i18n';
-import { type AccessView, PERMISSIONS, displayName, grantable, revocable, words } from './rules';
+import { type AccessView, PERMISSIONS, displayName, grantable, revocable } from './rules';
 
 /** Incoming entries: those on the object first, then the inherited ones, nearest folder first. */
 export function incomingOrder(entries: readonly AclEntry[]): AclEntry[] {
@@ -62,11 +61,11 @@ export function revokeQuestion(e: AclEntry): string {
  */
 @Component({
   selector: 'idp-access',
-  imports: [Chip, GrantRow, Icon, Picker, RouterLink, T],
+  imports: [ColumnHead, Chip, GrantRow, Icon, RouterLink, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <section class="kit-card flush">
+    <section class="kit-card">
       <div class="kit-card-head">
         <h2>{{ heading() | t }}</h2>
         <span class="heads">
@@ -79,11 +78,17 @@ export function revokeQuestion(e: AclEntry): string {
         </span>
       </div>
       @if (error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
+      <div class="kit-card-body">
       <div class="idp-acl-grid" role="table" [attr.aria-label]="(current() === 'incoming' ? 'admin.access.incoming_entries' : 'admin.access.outgoing_entries') | t">
-        <div class="idp-acl-head" role="row"><span role="columnheader">{{ (current() === 'incoming' ? 'admin.access.who' : 'admin.access.through') | t }}</span><span role="columnheader">{{ 'admin.access.may' | t }}</span><span></span><span role="columnheader">{{ 'admin.access.on' | t }}</span><span></span></div>
+        @if (current() === 'incoming') {
+          <div class="idp-acl-sep" role="row">{{ 'admin.access.direct' | t }}</div>
+        }
+        <kit-column-head class="idp-acl-head" [labels]="headLabels()" />
+        @if (current() === 'incoming' && !direct().length) { <div class="idp-acl-sep none" role="row">{{ 'admin.access.direct_none' | t }}</div> }
         @for (g of groups(); track g.key; let i = $index) {
           @if (current() === 'incoming' && g.inherited && (i === 0 || !groups()[i - 1].inherited)) {
             <div class="idp-acl-sep" role="row">{{ 'admin.access.inherited' | t }}</div>
+            <kit-column-head class="idp-acl-head" [labels]="headLabels()" />
           }
           <div class="idp-acl-row" role="row">
             <div class="idp-acl-who" role="cell">
@@ -100,27 +105,27 @@ export function revokeQuestion(e: AclEntry): string {
                 <span class="kit-pill info">{{ e.permission }}
                   @if (current() === 'outgoing' || !e.inherited) {
                     @if (revocable(e)) {
-                      <button type="button" [disabled]="busy()" [attr.aria-label]="'admin.access.revoke_from' | t: { permission: e.permission, name: name(e.principal) }" [title]="'admin.access.revoke' | t" (click)="asking.set(e.id)"><idp-icon name="x" /></button>
+                      <button type="button" [disabled]="busy()" [attr.aria-label]="'admin.access.revoke_from' | t: { permission: e.permission, name: name(e.principal) }" [title]="'admin.access.revoke' | t" (click)="asking.set(e.id)"><kit-icon name="x" /></button>
                     }
                   }
                 </span>
               }
-              @if (g.recursive) { <span class="idp-below-tag" [title]="'admin.access.everything_below' | t"><idp-icon name="corner-down-right" /> {{ 'admin.access.below' | t }}</span> }
+              @if (g.recursive) { <span class="idp-below-tag" [title]="'admin.access.everything_below' | t"><kit-icon name="corner-down-right" /> {{ 'admin.access.below' | t }}</span> }
             </div>
-            <div class="idp-acl-arrow" aria-hidden="true"><idp-icon name="arrow-right" /></div>
+            <div class="idp-acl-arrow" aria-hidden="true"><kit-icon name="arrow-right" /></div>
             <div class="idp-acl-on" role="cell">
               @if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="kit-pill">{{ thisKind(obj().kind) | t }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }
             </div>
             <div class="idp-acl-act" role="cell">
               @if (current() === 'incoming' && g.inherited) {
-                <a class="kit-btn icon" [routerLink]="['/objects', g.target.id, 'access']" [title]="'admin.access.change_on' | t: { name: name(g.target) }" [attr.aria-label]="'admin.access.open_access_of' | t: { name: name(g.target) }"><idp-icon name="arrow-right" /></a>
+                <a class="kit-btn icon" [routerLink]="['/objects', g.target.id, 'access']" [title]="'admin.access.change_on' | t: { name: name(g.target) }" [attr.aria-label]="'admin.access.open_access_of' | t: { name: name(g.target) }"><kit-icon name="arrow-right" /></a>
               }
             </div>
           </div>
           @for (e of g.entries; track e.id) {
             @if (asking() === e.id) {
               <div class="idp-acl-row confirm" role="row">
-                <span class="idp-ask">
+                <span class="kit-ask">
                   <span>{{ question(e) }}</span>
                   <button type="button" class="kit-btn danger" [disabled]="busy()" (click)="revoke(e)">{{ 'admin.access.revoke' | t }}</button>
                   <button type="button" class="kit-btn ghost" (click)="asking.set(null)">{{ 'admin.common.cancel' | t }}</button>
@@ -130,7 +135,7 @@ export function revokeQuestion(e: AclEntry): string {
             @if (rowError()?.id === e.id) { <div class="idp-acl-row confirm kit-field-error" role="row">{{ rowError()!.message }}</div> }
           }
         } @empty {
-          @if (!loading()) {
+          @if (!loading() && current() === 'outgoing') {
             <div class="idp-acl-sep none" role="row">
               {{ (current() === 'incoming' ? 'admin.access.no_entries' : 'admin.access.no_outgoing') | t }}
             </div>
@@ -140,63 +145,30 @@ export function revokeQuestion(e: AclEntry): string {
           <idp-grant-row [obj]="obj()" [view]="current()" (granted)="load()" />
         }
       </div>
+      </div>
     </section>
     @if (current() === 'outgoing') {
       <p class="muted below">{{ 'admin.access.outgoing_note' | t }}</p>
-    } @else {
-      <details class="kit-card check-user">
-        <summary><h2>{{ 'admin.access.check_user' | t }}</h2><span class="muted">{{ 'admin.access.check_user_sub' | t }}</span></summary>
-        <div class="pick"><idp-picker [label]="'admin.access.search_users' | t" [kinds]="['user']" (picked)="check($event)" /></div>
-        @if (checkError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
-        @if (checked_(); as c) {
-          <p class="answer">
-            <strong>{{ name(c.user) }}</strong>
-            @if (c.result.permissions.length) { {{ 'admin.access.holds' | t }} <strong>{{ words(c.result.permissions) }}</strong> } @else { {{ 'admin.access.holds_nothing' | t }} }
-            @if (c.result.read_from_below) { <span>{{ 'admin.access.read_from_below' | t: { name: name(obj()) } }}</span> }
-            @if (c.result.read_as_member) { <span>{{ 'admin.access.read_as_member' | t: { name: name(obj()) } }}</span> }
-          </p>
-          @if (c.result.entries.length) {
-            <div class="idp-acl-grid flat">
-              @for (g of checkGroups(); track g.key) {
-                <div class="idp-acl-row">
-                  <div class="idp-acl-who"><idp-chip [obj]="g.principal" /></div>
-                  <div class="idp-acl-may">
-                    @for (e of g.entries; track e.id) { <span class="kit-pill info">{{ e.permission }}</span> }
-                    @if (g.recursive) { <span class="idp-below-tag"><idp-icon name="corner-down-right" /> {{ 'admin.access.below' | t }}</span> }
-                  </div>
-                  <div class="idp-acl-arrow" aria-hidden="true"><idp-icon name="arrow-right" /></div>
-                  <div class="idp-acl-on">@if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="kit-pill">{{ thisKind(obj().kind) | t }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }</div>
-                  <div class="idp-acl-act"></div>
-                </div>
-              }
-            </div>
-          }
-        }
-      </details>
     }
   `,
   styles: `
+    /* The column heads are hidden on a narrow screen, where each row carries its own labels. */
+    @media (max-width: 48rem) { .idp-acl-grid > .idp-acl-head { display: none; } }
+    /* The grid sits in the card body, which insets it: its rows take no inset of their own. */
+    .kit-card-body .idp-acl-grid > * { padding-inline: 0; }
+    .kit-card-body .idp-acl-row + .idp-acl-row::before { left: 0; right: 0; }
     .confirm { display: block; background: var(--tone-bad-bg); }
     .confirm:hover { background: var(--tone-bad-bg); }
-    .idp-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); font-size: var(--font-size-s); }
-    .idp-ask > span { flex: 1 1 16rem; }
-    .none { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: var(--font-size-s); padding-bottom: var(--space-4); }
+    .kit-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); font-size: var(--font-size-s); }
+    .kit-ask > span { flex: 1 1 16rem; }
+    /* An empty list's line: italic, muted, in the list's own rhythm. */
+    .none { text-transform: none; letter-spacing: 0; font-weight: 400; font-style: italic; color: var(--color-text-muted); font-size: var(--font-size-s); padding-bottom: var(--space-4); }
     .none::after { display: none; }
     .heads { display: flex; flex-wrap: wrap; gap: var(--space-2); }
     .below { margin: 0; padding: 0 var(--space-2); font-size: var(--font-size-s); }
-    .check-user summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); cursor: pointer; list-style: none; }
-    .check-user summary::-webkit-details-marker { display: none; }
-    .check-user summary h2 { margin: 0; }
-    .check-user summary::before { content: '›'; color: var(--color-text-muted); transition: transform var(--transition-fast); }
-    .check-user[open] summary::before { transform: rotate(90deg); }
-    .pick { max-width: 28rem; margin-top: var(--space-4); }
-    .answer { margin: var(--space-4) 0 var(--space-2); }
-    .flat .idp-acl-row { padding-left: 0; padding-right: 0; }
-    .flat .idp-acl-row + .idp-acl-row::before { left: 0; right: 0; }
   `,
 })
 export class Access {
-  protected readonly words = words;
   private readonly api = inject(AdminApi);
   private readonly notices = inject(Notices);
   readonly obj = input.required<DirObject>();
@@ -213,7 +185,8 @@ export class Access {
   protected readonly heading = computed(() => `admin.access.${this.current() === 'incoming' ? 'who' : 'held'}_${this.obj().kind}` as Key);
   protected readonly entries = signal<AclEntry[]>([]);
   protected readonly groups = computed(() => groupEntries(this.entries()));
-  protected readonly checkGroups = computed(() => groupEntries(this.checked_()?.result.entries ?? []));
+  protected readonly headLabels = computed(() => [t(this.current() === 'incoming' ? 'admin.access.who' : 'admin.access.through'), t('admin.access.may'), '', t('admin.access.on'), '']);
+  protected readonly direct = computed(() => this.groups().filter((g) => !g.inherited));
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly rowError = signal<{ id: string; message: string } | null>(null);
@@ -221,8 +194,6 @@ export class Access {
   protected readonly busy = this.action.busy;
   protected readonly asking = signal<string | null>(null);
   protected readonly mayGrant = computed(() => (this.current() === 'incoming' ? grantable(this.obj()).length > 0 : true));
-  protected readonly checked_ = signal<{ user: Ref; result: Effective } | null>(null);
-  protected readonly checkError = signal<string | null>(null);
   private seq = 0;
 
   constructor() {
@@ -267,14 +238,5 @@ export class Access {
       await this.load();
     }, (message) => this.rowError.set({ id: e.id, message }));
     this.asking.set(null);
-  }
-
-  protected async check(user: ListObj): Promise<void> {
-    this.checkError.set(null);
-    try {
-      this.checked_.set({ user, result: await this.api.effective(this.obj().id, user.id) });
-    } catch (err) {
-      this.checkError.set(apiError(err).message);
-    }
   }
 }

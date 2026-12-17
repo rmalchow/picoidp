@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { Dismiss, Icon } from '@idp/kit';
+import { Dismiss, Icon } from '@idp/shared';
 import type { ListObj, Permission, Ref } from './admin-api';
 import { Chip } from './chip';
 import { T, t } from './i18n';
@@ -28,7 +28,7 @@ import { Picker } from './picker';
         <div class="box" role="button" tabindex="0" [attr.aria-label]="'admin.ffield.change' | t: { label: shownLabel(), value: v.name ?? '' }" (click)="searching.set(true)" (keydown.enter)="searching.set(true)">
           <idp-chip [obj]="v" size="inline" kindHint="folder" [link]="false" />
           <span class="grow"></span>
-          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.ffield.clear' | t: { label: shownLabel() }" [title]="'admin.ffield.clear_title' | t" (click)="$event.stopPropagation(); cleared.emit()"><idp-icon name="x" /></button>
+          <button type="button" class="kit-btn icon" [attr.aria-label]="'admin.ffield.clear' | t: { label: shownLabel() }" [title]="'admin.ffield.clear_title' | t" (click)="$event.stopPropagation(); cleared.emit()"><kit-icon name="x" /></button>
         </div>
       } @else {
         <idp-picker [label]="shownLabel()" [placeholder]="'admin.ffield.search' | t" [kinds]="['folder']" [need]="need()" [refusal]="refusal()" [browsable]="false" [autofocus]="true" (picked)="pick($event)" />

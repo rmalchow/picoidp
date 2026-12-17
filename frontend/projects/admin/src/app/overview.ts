@@ -1,7 +1,8 @@
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
+import { NoticeRow } from './page-head';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { type Application, AppTiles, Icon, type IconName } from '@idp/kit';
+import { APP_FILTER_ABOVE, type Application, AppFilter, AppTiles, Icon, type IconName, kt } from '@idp/shared';
 import { AdminApi, type Kind } from './admin-api';
 import { AuditList } from './audit-list';
 import { Chip } from './chip';
@@ -32,38 +33,37 @@ const TILES: readonly Tile[] = [
  */
 @Component({
   selector: 'idp-overview',
-  imports: [AppTiles, AuditList, Chip, Icon, PageHead, RouterLink, StatsCard, T],
+  imports: [AppFilter, AppTiles, AuditList, Chip, Icon, PageHead, NoticeRow, RouterLink, StatsCard, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-page-head>
-      <div class="page-title"><span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="layout" /></span><h1>{{ 'admin.nav.overview' | t }}</h1></div>
-      @if (api.session(); as s) {
-        <p class="page-sub">
+    <kit-page-head>
+      <div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="layout" /></span><h1>{{ 'admin.nav.overview' | t }}</h1></div>
+      <p class="kit-page-sub">@if (api.session(); as s) {
           {{ 'admin.overview.signed_in_as' | t }} <strong>{{ s.user.username }}</strong>
           @if (s.roots.length === 0) { {{ 'admin.overview.sub_nothing' | t }} }
           @else if (full()) { {{ 'admin.overview.sub_full' | t }} }
           @else if (!admin()) { {{ (seesAll() ? 'admin.overview.sub_look_whole' : 'admin.overview.sub_look_part') | t }} }
           @else { {{ 'admin.overview.sub_part' | t }} }
-        </p>
-      }
-    </idp-page-head>
+      }</p>
+      <idp-notice-row class="kit-ph-notice" />
+    </kit-page-head>
     @if (api.session(); as s) {
       @if (s.roots.length === 0) {
-        <div class="kit-card kit-empty">
-          <span class="idp-big-ico idp-k-folder"><idp-icon name="lock" /></span>
+        <div class="kit-card kit-card-vpadded kit-card-hpadded kit-empty">
+          <span class="kit-big-ico kit-k-folder"><kit-icon name="lock" /></span>
           <p>{{ 'admin.overview.nothing' | t }}</p>
-          <a class="kit-btn" [href]="s.profile_url"><idp-icon name="user" /> {{ 'admin.overview.my_profile' | t }}</a>
+          <a class="kit-btn" [href]="s.profile_url"><kit-icon name="user" /> {{ 'admin.overview.my_profile' | t }}</a>
         </div>
       } @else {
         <div class="kit-stack">
           @if (waiting(); as n) {
-            <section class="kit-card pending">
-              <span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="inbox" /></span>
+            <section class="kit-card kit-card-vpadded kit-card-hpadded pending">
+              <span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="inbox" /></span>
               <h2>{{ 'admin.overview.pending' | t: { n: n } }}</h2>
-              <a routerLink="/approvals" class="kit-btn">{{ 'admin.overview.review' | t }} <idp-icon name="arrow-right" /></a>
+              <a routerLink="/approvals" class="kit-btn">{{ 'admin.overview.review' | t }} <kit-icon name="arrow-right" /></a>
             </section>
           }
-          <section class="kit-card flush">
+          <section class="kit-card">
             <div class="kit-card-head"><h2>{{ 'admin.overview.scope' | t }}</h2></div>
             <ul class="kit-rows scope">
               @for (r of s.roots; track r.id) {
@@ -82,7 +82,7 @@ const TILES: readonly Tile[] = [
           <div class="tiles">
             @for (t of tiles; track t.kind) {
               <a class="tile" [class]="'tile k-' + t.kind" [routerLink]="t.link" [queryParams]="t.params">
-                <span class="idp-big-ico"><idp-icon [name]="t.icon" /></span>
+                <span class="kit-big-ico"><kit-icon [name]="t.icon" /></span>
                 <span class="n">{{ counts()[t.kind] ?? '–' }}</span>
                 <span class="l">{{ (counts()[t.kind] === 1 ? t.one : t.many) | t }}</span>
               </a>
@@ -90,10 +90,10 @@ const TILES: readonly Tile[] = [
           </div>
           @if (full()) {
             <idp-stats-card />
-            <section class="kit-card flush">
+            <section class="kit-card">
               <div class="kit-card-head">
                 <h2>{{ 'admin.overview.recent' | t }}</h2>
-                <a routerLink="/audit" class="kit-btn ghost">{{ 'admin.overview.open_audit' | t }} <idp-icon name="arrow-right" /></a>
+                <a routerLink="/audit" class="kit-btn ghost">{{ 'admin.overview.open_audit' | t }} <kit-icon name="arrow-right" /></a>
               </div>
               <idp-audit-list [limit]="8" [paged]="false" />
             </section>
@@ -102,7 +102,10 @@ const TILES: readonly Tile[] = [
       }
     }
     @if (apps().length) {
-      <idp-app-tiles class="apps-card" [heading]="'admin.overview.apps' | t" [apps]="apps()" />
+      <kit-app-tiles class="apps-card" [heading]="'admin.overview.apps' | t" [apps]="apps()" [(query)]="query"
+        [filter]="apps().length > filterAbove" [empty]="kitT('apps.empty')" [noMatch]="kitT('apps.none_match')">
+        <idp-app-filter filter [(query)]="query" />
+      </kit-app-tiles>
     }
   `,
   styles: `
@@ -118,7 +121,7 @@ const TILES: readonly Tile[] = [
       transition: transform var(--transition-fast), box-shadow var(--transition-fast);
     }
     .tile:hover { color: var(--color-text); transform: translateY(-1px); box-shadow: var(--shadow-pop); }
-    .tile .idp-big-ico { grid-row: 1 / 3; }
+    .tile .kit-big-ico { grid-row: 1 / 3; }
     .n { font-size: var(--font-size-2xl); font-weight: 600; line-height: 1.1; }
     .l { color: var(--color-text-muted); font-size: var(--font-size-s); }
     .apps-card { margin-top: var(--section-gap); }
@@ -144,6 +147,9 @@ export class Overview {
   });
   /** The caller's applications; empty when there are none or they cannot be read (the section is left out). */
   protected readonly apps = signal<Application[]>([]);
+  protected readonly query = signal('');
+  protected readonly filterAbove = APP_FILTER_ABOVE;
+  protected readonly kitT = kt;
 
   constructor() {
     void this.api.loadPending();

@@ -2,12 +2,14 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { type ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
-import { unauthorized } from '@idp/kit';
+import { THEME_KEY, unauthorized, IDP_BUILTIN_BRAND } from '@idp/shared';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([unauthorized])),
+    IDP_BUILTIN_BRAND,
+    { provide: THEME_KEY, useValue: 'idp.theme' }, // the key scheme.js reads: the pick carries over from the sign-in pages
   ],
 };

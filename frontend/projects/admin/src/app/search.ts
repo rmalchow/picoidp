@@ -1,6 +1,7 @@
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
+import { NoticeRow } from './page-head';
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
-import { Icon, apiError } from '@idp/kit';
+import { Icon, apiError } from '@idp/shared';
 import { AdminApi, type ListObj } from './admin-api';
 import { Chip } from './chip';
 import { T } from './i18n';
@@ -10,22 +11,25 @@ const LIMIT = 50;
 /** /admin/search?q=: the admin API's search over every kind, in its order, as chips (design Decision 5). */
 @Component({
   selector: 'idp-search',
-  imports: [Chip, Icon, PageHead, T],
+  imports: [Chip, Icon, PageHead, NoticeRow, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <idp-page-head>
-      <div class="page-title"><span class="idp-big-ico plain" aria-hidden="true"><idp-icon name="search" /></span><h1>{{ 'admin.common.search' | t }}</h1></div>
-      @if (items(); as list) {
-        <p class="page-sub">{{ list.length >= limit ? ('admin.search.first' | t: { q: q() ?? '' }) : ('admin.search.matches' | t: { n: list.length, q: q() ?? '' }) }}</p>
-      }
-    </idp-page-head>
+    <kit-page-head>
+      <div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="search" /></span><h1>{{ 'admin.common.search' | t }}</h1></div>
+      <p class="kit-page-sub">
+        @if (items(); as list) {
+          {{ list.length >= limit ? ('admin.search.first' | t: { q: q() ?? '' }) : ('admin.search.matches' | t: { n: list.length, q: q() ?? '' }) }}
+        }
+      </p>
+      <idp-notice-row class="kit-ph-notice" />
+    </kit-page-head>
     @if ((q() ?? '').trim().length < 2) {
-      <div class="kit-card kit-empty"><span class="idp-big-ico idp-k-user"><idp-icon name="search" /></span><p>{{ 'admin.search.too_short' | t }}</p></div>
+      <div class="kit-card kit-card-vpadded kit-card-hpadded kit-empty"><span class="kit-big-ico kit-k-user"><kit-icon name="search" /></span><p>{{ 'admin.search.too_short' | t }}</p></div>
     } @else {
       @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       @if (items(); as list) {
         @if (list.length >= limit) { <p class="kit-notice info">{{ 'admin.search.capped' | t }}</p> }
-        <section class="kit-card flush">
+        <section class="kit-card">
           <ul class="kit-rows">
             @for (o of list; track o.id) {
               <li class="kit-row"><idp-chip [obj]="o" size="list" /></li>

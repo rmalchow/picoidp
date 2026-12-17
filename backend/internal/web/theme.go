@@ -19,39 +19,29 @@ import (
 	"gitlab.rand0m.me/share/idp/backend/internal/oidc"
 )
 
-// The built-in look's wordmark, shown where no theme sets one, in every language; the built-in
-// heading is the catalog's (i18n-sign-in design.md Decision 9).
+// The built-in look's wordmark, shown where no theme sets one, in every language.
 const builtinWordmark = "PicoIDP"
 
 // pageTheme is what the templates show of the merged theme (login-theming design.md Decision 6).
 type pageTheme struct {
-	Wordmark     string    // never empty: the theme's, else "PicoIDP"; the title and the logo's text alternative
-	WordmarkText string    // the theme's own wordmark, shown as text beside the logo; "" when the theme sets none
-	Heading      i18n.Text // never empty: the theme's as written, else the catalog's "Sign in"
-	Message      string    // "" for none
-	Logo         string    // "/theme/{key}/logo?v=…", "" for none
-	CSS          string    // "/theme/{key}.css?v=…", "" when the merged theme has no accent, background or font of its own
-	FontPreload  string    // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
-	Accent       bool      // body class "accent"
-	Backdrop     bool      // body class "backdrop"
-	Look         string    // body classes of the preset, corners and shadow: "bg-aurora corners-medium shadow-soft"
-	Bar          string    // the top bar's class: "bar-follow", "bar-dark" or "bar-accent" (topbar-style design.md Decision 2)
-	Plate        string    // the logo plate: "none" or "light" (Decision 3)
+	Wordmark     string // never empty: the theme's, else "PicoIDP"; the title and the logo's text alternative
+	WordmarkText string // the theme's own wordmark, shown as text beside the logo; "" when the theme sets none
+	Logo         string // "/theme/{key}/logo?v=…", "" for none
+	CSS          string // "/theme/{key}.css?v=…", "" when the merged theme has no accent or background of its own
+	FontPreload  string // the head font's latin slice under /static/fonts/, preloaded (theme-fonts)
+	Accent       bool   // body class "accent"
+	Backdrop     bool   // body class "backdrop"
+	Look         string // body classes of the background preset: "bg-aurora"; "" where a background image is shown
+	Bar          string // the top bar's class: "bar-follow", "bar-dark" or "bar-accent" (topbar-style design.md Decision 2)
 }
 
 func builtinTheme() pageTheme {
-	return pageTheme{Wordmark: builtinWordmark, Heading: i18n.Of(i18n.LoginHeading), FontPreload: fontPreload[""], Look: lookClasses("", "", "", false),
-		Bar: barClass(""), Plate: plateValue("")}
+	return pageTheme{Wordmark: builtinWordmark, FontPreload: fontPreload, Look: presetClass("", false), Bar: barClass("")}
 }
 
 // barClass is the top bar's class for a style, "" for the built-in one (follow).
 func barClass(topbar string) string {
 	return "bar-" + lookOr(topbar, "topbar")
-}
-
-// plateValue is the logo plate for a stored value, "" for the built-in one (none).
-func plateValue(plate string) string {
-	return lookOr(plate, "logo_plate")
 }
 
 // lookOr is v, or the built-in value of field when v is "".
@@ -62,26 +52,19 @@ func lookOr(v, field string) string {
 	return v
 }
 
-// lookClasses are the body classes of the preset, corners and shadow (theme-looks design.md Decision
-// 1), the built-in value for "": no preset class where a background image is shown. Dots and Grid
-// also get one of turn-0 … turn-23, drawn at random for every page, which turns their patches
-// (Decision 3): each load shows another arrangement.
-func lookClasses(preset, corners, shadow string, image bool) string {
-	or := func(v, field string) string {
-		if v == "" {
-			return directory.BuiltinLooks[field]
-		}
-		return v
-	}
-	c := "corners-" + or(corners, "corners") + " shadow-" + or(shadow, "shadow")
+// presetClass is the body class of the background preset (theme-looks design.md Decision 3), the
+// built-in value for "": no class where a background image is shown. Dots and Grid also get one of
+// turn-0 … turn-23, drawn at random for every page, which turns their patches: each load shows
+// another arrangement.
+func presetClass(preset string, image bool) string {
 	if image {
-		return c
+		return ""
 	}
-	bg := "bg-" + or(preset, "background_preset")
+	bg := "bg-" + lookOr(preset, "background_preset")
 	if bg == "bg-dots" || bg == "bg-grid" {
 		bg += fmt.Sprintf(" turn-%d", patchTurn())
 	}
-	return bg + " " + c
+	return bg
 }
 
 // patchTurn picks the patches' arrangement, one of 24; tests replace it. Not security-relevant.
@@ -114,13 +97,12 @@ func version(digest string) string { return digest[:min(16, len(digest))] }
 // mergedTheme is a client's theme over the default's, field by field; the images keep the key of
 // the row that holds them.
 type mergedTheme struct {
-	wordmark, heading, message, accent string
-	font                               string // "noto-sans", else "" (Roboto Condensed, the built-in head)
-	corners, shadow, preset            string // a value of the choice's list, "" for the built-in one
-	topbar, logoPlate                  string // a value of the choice's list, "" for the built-in one
-	logoKey, logoDigest                string
-	backgroundKey, backgroundDigest    string
-	cssKey                             string // the stylesheet's key: the client's when it has a theme, else default
+	wordmark, accent                string
+	topbar                          string // a value of the choice's list, "" for the built-in one
+	preset                          string // a value of the choice's list, "" for the built-in one
+	logoKey, logoDigest             string
+	backgroundKey, backgroundDigest string
+	cssKey                          string // the stylesheet's key: the client's when it has a theme, else default
 }
 
 var accentPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -144,41 +126,22 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 		name string
 		v    *string
 	}{
-		{"wordmark", &o.Wordmark}, {"heading", &o.Heading}, {"message", &o.Message}, {"accent", &o.Accent}, {"font", &o.Font},
-		{"corners", &o.Corners}, {"shadow", &o.Shadow}, {"topbar", &o.Topbar}, {"logo_plate", &o.LogoPlate},
+		{"wordmark", &o.Wordmark}, {"accent", &o.Accent}, {"topbar", &o.Topbar},
 		{"logo", &o.LogoDigest}, {"background", &o.BackgroundDigest}, {"background", &o.BackgroundPreset},
 	} {
 		if d.IsLocked(f.name) {
 			*f.v = ""
 		}
 	}
-	m := mergedTheme{
-		wordmark: pick(o.Wordmark, d.Wordmark), heading: pick(o.Heading, d.Heading),
-		message: pick(o.Message, d.Message), accent: pick(o.Accent, d.Accent), cssKey: "default",
-	}
-	// Only Noto Sans changes the stylesheet; roboto-condensed, the built-in head, and a value that is no
-	// font (a hand-edited row) write nothing.
-	if pick(o.Font, d.Font) == "noto-sans" {
-		m.font = "noto-sans"
+	m := mergedTheme{wordmark: pick(o.Wordmark, d.Wordmark), accent: pick(o.Accent, d.Accent), cssKey: "default"}
+	// A value outside its list (a hand-edited row) is left out and logged: class names are made from it.
+	if v, err := directory.NormalizeLook("topbar", pick(o.Topbar, d.Topbar)); err == nil {
+		m.topbar = v
+	} else {
+		h.log.ErrorContext(ctx, "theme value not used", "field", "topbar", "settings", m.cssKey)
 	}
 	if stored {
 		m.cssKey = themeKey(own.ID)
-	}
-	// A value outside its list (a hand-edited row) is left out and logged, as an accent is: class
-	// names are made from these.
-	for _, f := range []struct {
-		field string
-		dst   *string
-		v     string
-	}{
-		{"corners", &m.corners, pick(o.Corners, d.Corners)}, {"shadow", &m.shadow, pick(o.Shadow, d.Shadow)},
-		{"topbar", &m.topbar, pick(o.Topbar, d.Topbar)}, {"logo_plate", &m.logoPlate, pick(o.LogoPlate, d.LogoPlate)},
-	} {
-		if v, err := directory.NormalizeLook(f.field, f.v); err == nil {
-			*f.dst = v
-		} else {
-			h.log.ErrorContext(ctx, "theme value not used", "field", f.field, "settings", m.cssKey)
-		}
 	}
 	if !accentPattern.MatchString(m.accent) {
 		if m.accent != "" {
@@ -204,6 +167,7 @@ func (h *handler) merge(ctx context.Context, def, own directory.Settings) merged
 	default:
 		m.preset = d.BackgroundPreset
 	}
+	// A value outside its list (a hand-edited row) is left out and logged: class names are made from it.
 	if v, err := directory.NormalizeLook("background_preset", m.preset); err == nil {
 		m.preset = v
 	} else {
@@ -243,9 +207,6 @@ func (m mergedTheme) css() string {
 	}
 	if u := m.backgroundURL(); u != "" {
 		b.WriteString(`  --backdrop: url("` + u + "\");\n")
-	}
-	if m.font == "noto-sans" { // the head of fonts.css's --font-sans (theme-fonts design.md Decision 1)
-		b.WriteString("  --font: 'Noto Sans';\n")
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -340,15 +301,11 @@ func (m mergedTheme) page() pageTheme {
 	if m.wordmark != "" {
 		p.Wordmark, p.WordmarkText = m.wordmark, m.wordmark
 	}
-	if m.heading != "" {
-		p.Heading = i18n.Plain(m.heading)
-	}
-	p.Message, p.Logo = m.message, m.logoURL()
+	p.Logo = m.logoURL()
 	p.Accent, p.Backdrop = m.accent != "", m.backgroundDigest != ""
-	p.FontPreload = fontPreload[m.font]
-	p.Look = lookClasses(m.preset, m.corners, m.shadow, p.Backdrop)
-	p.Bar, p.Plate = barClass(m.topbar), plateValue(m.logoPlate)
-	if p.Accent || p.Backdrop || m.font != "" {
+	p.Look = presetClass(m.preset, p.Backdrop)
+	p.Bar = barClass(m.topbar)
+	if p.Accent || p.Backdrop {
 		p.CSS = "/theme/" + m.cssKey + ".css?v=" + version(kek.Hash(m.css()))
 	}
 	return p
@@ -499,10 +456,8 @@ type brandOut struct {
 	LogoURL       *string `json:"logo_url"`
 	Accent        string  `json:"accent"`
 	BackgroundURL *string `json:"background_url"`
-	// Topbar and LogoPlate are the default theme's top bar style and logo plate, "follow" and "none"
-	// where nothing sets them (topbar-style design.md Decision 4).
-	Topbar    string `json:"topbar"`
-	LogoPlate string `json:"logo_plate"`
+	// Topbar is the default theme's top bar style, "follow" where nothing sets it (topbar-style design.md Decision 4).
+	Topbar string `json:"topbar"`
 }
 
 // defaultAccent is the built-in accent: the blue of the kit, for a theme that sets none.
@@ -514,7 +469,7 @@ func (h *handler) brand(ctx context.Context) (brandOut, error) {
 		return brandOut{}, err
 	}
 	m := h.merge(ctx, def, directory.Settings{})
-	out := brandOut{Wordmark: m.wordmark, Accent: m.accent, Topbar: lookOr(m.topbar, "topbar"), LogoPlate: plateValue(m.logoPlate)}
+	out := brandOut{Wordmark: m.wordmark, Accent: m.accent, Topbar: lookOr(m.topbar, "topbar")}
 	if out.Accent == "" {
 		out.Accent = defaultAccent // the built-in blue, always, when no theme sets one (api-account contract)
 	}

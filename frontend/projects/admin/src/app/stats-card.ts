@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Icon } from '@idp/kit';
+import { Icon } from '@idp/shared';
 import { AdminApi, type Statistics } from './admin-api';
 import { T, type Key, t } from './i18n';
 import { type ChartLine, LineChart } from './line-chart';
@@ -44,10 +44,10 @@ export const total = (values: readonly number[]): number => values.reduce((a, b)
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (stats(); as s) {
-      <section class="kit-card stats">
+      <section class="kit-card kit-card-vpadded kit-card-hpadded stats">
         <div class="kit-card-head">
           <h2>{{ 'admin.stats.card_title' | t }}</h2>
-          <a routerLink="/statistics" class="kit-btn ghost">{{ 'admin.stats.details' | t }} <idp-icon name="arrow-right" /></a>
+          <a routerLink="/statistics" class="kit-btn ghost">{{ 'admin.stats.details' | t }} <kit-icon name="arrow-right" /></a>
         </div>
         <div class="figures">
           @for (l of lines(); track l.label) {

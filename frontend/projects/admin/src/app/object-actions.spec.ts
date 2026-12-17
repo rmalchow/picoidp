@@ -2,13 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterLink, provideRouter } from '@angular/router';
-import { Avatar, Icon } from '@idp/kit';
+import { Avatar, Icon } from '@idp/shared';
 import { AdminApi, type DirObject, type UserObj } from './admin-api';
 import { AttrForm } from './attr-form';
 import { Notices } from './notices';
 import { ObjectActions } from './object-actions';
 import { ObjectPane } from './object-pane';
-import { PageHead } from './page-head';
+import { PageHead } from '@shared-ui';
 import { T } from './i18n';
 import { UserAttrs } from './user-attrs';
 
@@ -57,7 +57,7 @@ async function pane(obj: DirObject, withUser = false) {
 describe('Approve', () => {
   it('asks, sends, updates the object and says so', async () => {
     const { fixture, el, api, notices } = await pane(NINA, true);
-    expect(el.querySelector('.page-title')!.textContent).toContain('Awaiting approval');
+    expect(el.querySelector('.kit-page-heading')!.textContent).toContain('Awaiting approval');
     button(el, 'Approve…')!.click();
     fixture.detectChanges();
     expect(el.querySelector('[role=dialog]')!.textContent!.replace(/\s+/g, ' ')).toContain(
@@ -70,7 +70,7 @@ describe('Approve', () => {
     expect(notices.message()).toBe('Approved nina. They have been sent an email.');
     expect(el.querySelector('[role=dialog]')).toBeNull();
     expect(button(el, 'Approve…')).toBeUndefined();
-    expect(el.querySelector('.page-title')!.textContent).not.toContain('Awaiting approval');
+    expect(el.querySelector('.kit-page-heading')!.textContent).not.toContain('Awaiting approval');
     // Approve… went with the approval: the focus lands on the ⋯ button, not on the page.
     expect(document.activeElement).toBe(el.querySelector('.idp-pop > .kit-btn.icon'));
   });
@@ -100,7 +100,7 @@ describe('Approve', () => {
 
   it('is offered for a disabled user awaiting approval, beside Enable…', async () => {
     const { el } = await pane({ ...NINA, enabled: false } as UserObj, true);
-    expect(el.querySelector('.page-title')!.textContent).toContain('Disabled');
+    expect(el.querySelector('.kit-page-heading')!.textContent).toContain('Disabled');
     expect(button(el, 'Enable…')).toBeTruthy();
     expect(button(el, 'Approve…')).toBeTruthy();
   });
@@ -114,12 +114,12 @@ describe('Approve', () => {
 describe('Unverified email in the head', () => {
   it('marks an unverified user beside the name, a verified one not, and offers nothing to verify', async () => {
     const { el } = await pane({ ...APPROVED, email_verified: false } as UserObj);
-    const pill = [...el.querySelectorAll<HTMLElement>('.page-title .kit-pill')].find((p) => p.textContent!.trim() === 'Unverified');
+    const pill = [...el.querySelectorAll<HTMLElement>('.kit-page-heading .kit-pill')].find((p) => p.textContent!.trim() === 'Unverified');
     expect(pill?.classList.contains('warn')).toBe(true);
     expect(pill?.title).toBe('The address has not been confirmed since it was last set');
     expect(el.textContent).not.toMatch(/mark.*verified/i);
     TestBed.resetTestingModule();
     const verified = await pane({ ...APPROVED, email_verified: true } as UserObj);
-    expect(verified.el.querySelector('.page-title')!.textContent).not.toContain('Unverified');
+    expect(verified.el.querySelector('.kit-page-heading')!.textContent).not.toContain('Unverified');
   });
 });

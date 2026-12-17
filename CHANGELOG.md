@@ -6,27 +6,24 @@ All notable changes to PicoIDP are recorded here. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- **A top bar style and a logo plate in the theme.** The top bar of the sign-in pages and the apps is
-  drawn as **Follow the colour scheme** (the default, as before), **Dark** or **Accent**, and a theme
-  logo sits on a light plate only where its **Logo plate** setting asks for one (`none` or `light`).
-  Both are look fields like corners and shadow: set in the Theme editor, per theme, locked or
-  overridable like the others, and `IDP_SETTING_TOPBAR` and `IDP_SETTING_LOGO_PLATE` for a
-  preconfigured instance. Migration `00017_topbar_style`.
-
 ### Changed
 
+- **The theme has five fields: Wordmark, Accent, Top bar style, Logo and Background.** Heading, message, font,
+  corners, shadow and logo plate are removed. The sign-in pages show no heading or message; Roboto Condensed is
+  the only font (Hebrew still uses Noto Sans Hebrew); corners are medium and the shadow soft. The top bar is
+  drawn as **Follow the colour scheme** (the default), **Dark** or **Accent**, set per theme in the Theme editor
+  (`IDP_SETTING_TOPBAR` for a preconfigured instance). A logo sits on the top bar without a plate. Migration
+  `00018` drops the stored values of the removed fields and removes themes left empty; the top bar style of
+  `00017_topbar_style` is kept.
+- **The settings `heading`, `message`, `font`, `corners`, `shadow` and `logo_plate` are refused.**
+  Remove them from the settings file and from `IDP_SETTING_*` variables before upgrading; the start stops
+  while any of them is set. `theme_overridable` names only `wordmark`, `accent`, `topbar`, `logo` and `background`.
 - **The build follows picotoot's shape.** The production image's folder is `deploy/` (was `deployment/`):
   `deploy/Dockerfile`, `deploy/build.sh`, `deploy/compose/`, `deploy/helm/picoidp`. The version is the root
   `VERSION` file; a main image is stamped `<VERSION>+<8-char sha>` and `idp version` prints it. Main pushes the
   images straight to `harbor.rand0m.me/public` only after every check passed. A `vX.Y.Z` tag reruns the checks
   on the tagged commit, requires `VERSION` to say `X.Y.Z`, and retags the checked `:<sha>` as `:X.Y.Z` and
   `:latest` without rebuilding; the Helm chart is published as before.
-- **The logo's plate in dark mode is a choice.** A theme's logo used to sit on a light plate in dark
-  mode always. Now it does only with the logo plate **Light**, which is the default's **None** until
-  set: a theme with a logo and no look set shows it without the plate in dark mode. To keep the old
-  look, set the logo plate to **Light**.
 
 ## [0.8.2] - 2026-12-14
 

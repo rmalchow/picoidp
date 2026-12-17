@@ -94,10 +94,10 @@ func TestConfigure(t *testing.T) {
 				Source: src("wordmark", "signup_folder_id"),
 			},
 			Clients: map[string]ConfiguredScope{
-				"crm":     {Settings: Settings{Theme: Theme{Heading: "Sign in to Sales CRM"}}, Source: src("heading")},
+				"crm":     {Settings: Settings{Theme: Theme{Wordmark: "Sign in to Sales CRM"}}, Source: src("wordmark")},
 				"billing": {Settings: Settings{Theme: Theme{Accent: "#c2410c"}}, Source: src("accent")},
 				"empty":   {Source: map[string]string{}},
-				"later":   {Settings: Settings{Theme: Theme{Heading: "Later"}}, Source: src("heading")},
+				"later":   {Settings: Settings{Theme: Theme{Wordmark: "Later"}}, Source: src("wordmark")},
 			},
 		})
 		if err != nil {
@@ -107,7 +107,7 @@ func TestConfigure(t *testing.T) {
 		for _, want := range []string{
 			`level=WARN msg="settings: folder not found" key=default.signup_folder path=/people/signups`,
 			`level=WARN msg="settings: client not found" key=clients.billing`,
-			`level=INFO msg="settings configured" file=/etc/idp/settings.yaml default="wordmark signup_folder" crm=heading`,
+			`level=INFO msg="settings configured" file=/etc/idp/settings.yaml default="wordmark signup_folder" crm=wordmark`,
 		} {
 			if !strings.Contains(log, want) {
 				t.Errorf("log lacks %s:\n%s", want, log)
@@ -129,17 +129,17 @@ func TestConfigure(t *testing.T) {
 			t.Errorf("default: %+v", d)
 		}
 		// crm by id and by slug; wiki has nothing.
-		if own := must[Settings](t)(s.Settings(ctx, crm.ID)); own.Theme.Heading != "Sign in to Sales CRM" || own.ID != crm.ID {
+		if own := must[Settings](t)(s.Settings(ctx, crm.ID)); own.Theme.Wordmark != "Sign in to Sales CRM" || own.ID != crm.ID {
 			t.Errorf("crm by id: %+v", own)
 		}
 		def, own := must2(t)(s.PageSettings(ctx, "crm"))
-		if own.Theme.Heading != "Sign in to Sales CRM" || own.ID != crm.ID || def.Theme.Wordmark != "ACME" {
+		if own.Theme.Wordmark != "Sign in to Sales CRM" || own.ID != crm.ID || def.Theme.Wordmark != "ACME" {
 			t.Errorf("crm by slug: %+v %+v", def, own)
 		}
 		if _, own, found, err := s.SettingsPair(ctx, wiki.ID); err != nil || found || !own.IsZero() {
 			t.Errorf("wiki: %v %v %+v", err, found, own)
 		}
-		if got := s.Configured(crm.ID); len(got) != 1 || got["heading"] != "IDP_SETTINGS_FILE" {
+		if got := s.Configured(crm.ID); len(got) != 1 || got["wordmark"] != "IDP_SETTINGS_FILE" {
 			t.Errorf("Configured(crm): %v", got)
 		}
 		if got := s.Configured(wiki.ID); got == nil || len(got) != 0 {
@@ -147,28 +147,28 @@ func TestConfigure(t *testing.T) {
 		}
 		// A client created after Configure gets nothing.
 		later := addClient(t, s, "later")
-		if _, own, found, _ := s.SettingsPair(ctx, later.ID); found || own.Theme.Heading != "" {
+		if _, own, found, _ := s.SettingsPair(ctx, later.ID); found || own.Theme.Wordmark != "" {
 			t.Errorf("later by id: %+v", own)
 		}
-		if _, own := must2(t)(s.PageSettings(ctx, "later")); own.Theme.Heading != "" {
+		if _, own := must2(t)(s.PageSettings(ctx, "later")); own.Theme.Wordmark != "" {
 			t.Errorf("later by slug: %+v", own)
 		}
 		// crm deleted: nothing, by id and by slug; recreated under the same client_id: nothing.
 		if err := s.DeleteClient(ctx, carol, crm.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, own, found, _ := s.SettingsPair(ctx, crm.ID); found || own.Theme.Heading != "" {
+		if _, own, found, _ := s.SettingsPair(ctx, crm.ID); found || own.Theme.Wordmark != "" {
 			t.Errorf("deleted crm by id: %v %+v", found, own)
 		}
-		if _, own := must2(t)(s.PageSettings(ctx, "crm")); own.Theme.Heading != "" {
+		if _, own := must2(t)(s.PageSettings(ctx, "crm")); own.Theme.Wordmark != "" {
 			t.Errorf("deleted crm by slug: %+v", own)
 		}
 		crm2 := addClient(t, s, "crm")
-		if _, own, found, _ := s.SettingsPair(ctx, crm2.ID); found || own.Theme.Heading != "" {
+		if _, own, found, _ := s.SettingsPair(ctx, crm2.ID); found || own.Theme.Wordmark != "" {
 			t.Errorf("recreated crm by id: %+v", own)
 		}
 		must[Settings](t)(s.UpdateTheme(ctx, carol, crm2.ID, ThemePatch{Accent: sp("#c2410c")}))
-		if _, own := must2(t)(s.PageSettings(ctx, "crm")); own.Theme.Heading != "" || own.Theme.Accent != "#c2410c" || own.ID != crm2.ID {
+		if _, own := must2(t)(s.PageSettings(ctx, "crm")); own.Theme.Wordmark != "" || own.Theme.Accent != "#c2410c" || own.ID != crm2.ID {
 			t.Errorf("recreated crm by slug: %+v", own)
 		}
 		if g := s.Configured(crm2.ID); len(g) != 0 {
@@ -188,8 +188,7 @@ func TestConfiguredReads(t *testing.T) {
 		confBg := must[ThemeImage](t)(NormalizeBackground(ctx, pngBytes(t, testImage(300, 200))))
 
 		// Stored values differing from every configured one.
-		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Wordmark: sp("Stored"), Heading: sp("Stored heading"),
-			Message: sp("Stored message"), Accent: sp("#c2410c")}))
+		must[Settings](t)(s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Wordmark: sp("Stored"), Accent: sp("#c2410c")}))
 		must[Settings](t)(s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", &storedLogo))
 		must[Settings](t)(s.UpdatePolicy(ctx, carol, PolicyPatch{SecondFactorMethods: change(msp()), PasskeyFirstFactor: change(bp(false)),
 			AllowSignup: change(bp(false)), RequireApproval: change(bp(false)), SignupFolderID: change(&other.ID)}, nil))
@@ -198,23 +197,23 @@ func TestConfiguredReads(t *testing.T) {
 		configure(t, s, &Configured{
 			Default: ConfiguredScope{
 				Settings: Settings{
-					Theme:  Theme{Wordmark: "ACME", Heading: "", Message: "Hello\nthere", Accent: "#0b5cad"},
+					Theme:  Theme{Wordmark: "ACME", Accent: "#0b5cad"},
 					Policy: Policy{SecondFactorMethods: sp("passkey"), PasskeyFirstFactor: bp(true), AllowSignup: bp(true), RequireApproval: bp(true)},
 				},
 				Logo: &confLogo, Background: &confBg, SignupFolder: "/signups",
-				Source: map[string]string{"wordmark": "IDP_SETTINGS_FILE", "heading": "IDP_SETTINGS_FILE", "message": "IDP_SETTINGS_FILE",
+				Source: map[string]string{"wordmark": "IDP_SETTINGS_FILE",
 					"accent": "IDP_SETTING_ACCENT", "logo": "IDP_SETTINGS_FILE", "background": "IDP_SETTINGS_FILE",
 					"second_factor_methods": "IDP_SETTING_SECOND_FACTOR_METHODS", "passkey_first_factor": "IDP_SETTINGS_FILE", "allow_signup": "IDP_SETTINGS_FILE",
 					"require_approval": "IDP_SETTINGS_FILE", "signup_folder_id": "IDP_SETTINGS_FILE"},
 			},
 			Clients: map[string]ConfiguredScope{
-				"crm": {Settings: Settings{Theme: Theme{Heading: "Sign in to Sales CRM"}},
-					Logo: &confLogo, Source: src("heading", "logo")},
+				"crm": {Settings: Settings{Theme: Theme{Wordmark: "Sign in to Sales CRM"}},
+					Logo: &confLogo, Source: src("wordmark", "logo")},
 			},
 		})
 
 		d := must[Settings](t)(s.Settings(ctx, DefaultSettingsID))
-		if d.Theme.Wordmark != "ACME" || d.Theme.Heading != "" || d.Theme.Message != "Hello\nthere" || d.Theme.Accent != "#0b5cad" ||
+		if d.Theme.Wordmark != "ACME" || d.Theme.Accent != "#0b5cad" ||
 			d.Theme.LogoDigest != confLogo.Digest || d.Theme.BackgroundDigest != confBg.Digest || d.Theme.BackgroundType != "image/jpeg" {
 			t.Errorf("default theme: %+v", d.Theme)
 		}
@@ -242,12 +241,12 @@ func TestConfiguredReads(t *testing.T) {
 		}
 		// crm has no stored row: found, own.ID crm's, its configured values; its logo from memory.
 		_, own, found, err := s.SettingsPair(ctx, crm.ID)
-		if err != nil || !found || own.ID != crm.ID || own.Theme.Heading != "Sign in to Sales CRM" || own.Theme.LogoDigest != confLogo.Digest ||
+		if err != nil || !found || own.ID != crm.ID || own.Theme.Wordmark != "Sign in to Sales CRM" || own.Theme.LogoDigest != confLogo.Digest ||
 			!own.Policy.IsZero() {
 			t.Errorf("crm: %v %v %+v", err, found, own)
 		}
 		_, own = must2(t)(s.PageSettings(ctx, "crm"))
-		if own.ID != crm.ID || own.Theme.Heading != "Sign in to Sales CRM" {
+		if own.ID != crm.ID || own.Theme.Wordmark != "Sign in to Sales CRM" {
 			t.Errorf("crm's page: %+v", own)
 		}
 		if img := must[ThemeImage](t)(s.ThemeImage(ctx, crm.ID, "logo")); img.Digest != confLogo.Digest {
@@ -274,10 +273,10 @@ func TestConfiguredReads(t *testing.T) {
 		if err := s.DeleteClient(ctx, carol, crm.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, own, found, err := s.SettingsPair(ctx, crm.ID); err != nil || found || own.Theme.Heading != "" {
+		if _, own, found, err := s.SettingsPair(ctx, crm.ID); err != nil || found || own.Theme.Wordmark != "" {
 			t.Errorf("deleted crm: %v %v %+v", err, found, own)
 		}
-		if _, own := must2(t)(s.PageSettings(ctx, "crm")); own.Theme.Heading != "" {
+		if _, own := must2(t)(s.PageSettings(ctx, "crm")); own.Theme.Wordmark != "" {
 			t.Errorf("deleted crm by slug: %+v", own)
 		}
 		_, err = s.ThemeImage(ctx, crm.ID, "logo")
@@ -305,7 +304,7 @@ func TestConfiguredWrites(t *testing.T) {
 				Source:       src("accent", "logo", "second_factor_methods", "passkey_first_factor", "signup_folder_id"),
 			},
 			Clients: map[string]ConfiguredScope{
-				"crm": {Settings: Settings{Theme: Theme{Heading: "Sign in to Sales CRM"}}, Source: src("heading")},
+				"crm": {Settings: Settings{Theme: Theme{Wordmark: "Sign in to Sales CRM"}}, Source: src("wordmark")},
 			},
 		})
 		conf := func(err error, field string) {
@@ -320,8 +319,8 @@ func TestConfiguredWrites(t *testing.T) {
 		conf(err, "accent")
 		_, err = s.UpdateTheme(ctx, carol, DefaultSettingsID, ThemePatch{Accent: sp("")})
 		conf(err, "accent")
-		_, err = s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Heading: sp("CRM"), Accent: sp("#c2410c")})
-		conf(err, "heading")
+		_, err = s.UpdateTheme(ctx, carol, crm.ID, ThemePatch{Wordmark: sp("CRM"), Accent: sp("#c2410c")})
+		conf(err, "wordmark")
 		_, err = s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", &logo)
 		conf(err, "logo")
 		_, err = s.SetThemeImage(ctx, carol, DefaultSettingsID, "logo", nil)

@@ -118,7 +118,7 @@ describe('Mfa', () => {
     expect(el.querySelector('.form-head .mark svg')!.innerHTML).toContain('width="14"');
     // (jsdom has no WebAuthn, so "Use a passkey instead" is not offered here.)
     // Six boxes of one digit (totp-boxes): typed one by one, each moves on; the placeholder shows 123456.
-    const boxes = Array.from(el.querySelectorAll('idp-digits input')) as HTMLInputElement[];
+    const boxes = Array.from(el.querySelectorAll('kit-digits input')) as HTMLInputElement[];
     expect(boxes.length).toBe(6);
     expect(boxes.map((b) => b.placeholder).join('')).toBe('123456');
     expect(boxes[0].id).toBe('proof-code');

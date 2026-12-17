@@ -108,10 +108,6 @@ func TestConsentPage(t *testing.T) {
 		f := newOIDCFixture(t, gdb)
 		notes := withNotes(t, f, directory.ClientInput{})
 		ctx := context.Background()
-		msg := "Use your company account."
-		if _, err := f.dir.UpdateTheme(ctx, directory.System, directory.DefaultSettingsID, directory.ThemePatch{Message: &msg}); err != nil {
-			t.Fatal(err)
-		}
 		if _, err := f.dir.UpdateUser(ctx, directory.System, f.users["alice"].ID, directory.UserPatch{DisplayName: ptr("Alice Smith")}); err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +135,7 @@ func TestConsentPage(t *testing.T) {
 		if i, j, k := strings.Index(page, ">Name<"), strings.Index(page, ">Email<"), strings.Index(page, ">Stay signed in<"); i >= j || j >= k {
 			t.Error("rows out of order")
 		}
-		for _, no := range []string{msg, "Groups", `class="msg`, `<p class="lede`} {
+		for _, no := range []string{"Groups", `class="msg`, `<p class="lede`} {
 			if strings.Contains(page, no) {
 				t.Errorf("the consent page shows %q", no)
 			}

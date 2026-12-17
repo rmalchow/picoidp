@@ -1,6 +1,6 @@
 /*
  * The documentation's whole look. Tokens and base styles written from the admin app's kit
- * (frontend/projects/kit/src/styles/_tokens.scss, _base.scss, top-bar.ts, admin sidebar.ts): change
+ * (frontend/projects/idp-shared/src/styles/_tokens.scss, _base.scss, top-bar.ts, admin sidebar.ts): change
  * a colour there, change it here. Light and dark follow the system; there is no switch (no script,
  * docs-site design.md Decision 5).
  */
@@ -108,7 +108,7 @@ a:hover { color: var(--color-primary-hover); }
 .muted { color: var(--color-text-muted); }
 .lead { font-size: var(--font-size-l); color: var(--color-text-muted); margin-bottom: var(--space-5); }
 
-/* ---- top bar (kit/src/top-bar.ts) ------------------------------------------------------- */
+/* ---- top bar (idp-shared/src/top-bar.ts) ------------------------------------------------------- */
 .top {
   display: flex; align-items: center; gap: var(--space-4);
   height: var(--topbar-height); padding: 0 var(--space-4);
@@ -123,7 +123,7 @@ a:hover { color: var(--color-primary-hover); }
 .sub { font-weight: 500; font-size: var(--font-size-m); color: var(--color-text-muted); letter-spacing: 0; }
 /* The keyhole mark, as on the sign-in pages. */
 .brand-mark { display: block; height: 1.5rem; width: auto; aspect-ratio: 3 / 2; flex: none; }
-.brand-mark.lockup { aspect-ratio: 79.236 / 23.136; }
+.brand .name { font-weight: 700; letter-spacing: -0.02em; }
 
 /* ---- shell: sidebar and main (admin app.ts, sidebar.ts) --------------------------------- */
 .shell { min-height: calc(100vh - var(--topbar-height)); }

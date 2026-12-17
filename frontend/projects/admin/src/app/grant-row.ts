@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Icon, Toggle, apiError } from '@idp/kit';
+import { Icon, Toggle, apiError } from '@idp/shared';
 import { AdminApi, type DirObject, type ListObj, type Permission, type Ref } from './admin-api';
 import { Chip } from './chip';
 import { Notices } from './notices';
@@ -18,14 +18,14 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
   selector: 'idp-grant-row',
   imports: [Chip, Icon, Picker, T, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'acl-row acl-grant', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'choosing.set(false)' },
+  host: { class: 'idp-acl-row idp-acl-grant', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'choosing.set(false)' },
   template: `
     <div class="idp-acl-who">
       @if (view() === 'outgoing') {
         <idp-chip [obj]="obj()" [link]="false"><span class="kit-pill">{{ thisKind(obj().kind) | t }}</span></idp-chip>
       } @else if (other(); as o) {
         <idp-chip [obj]="o" [link]="false" />
-        <button type="button" class="kit-btn icon" [title]="'admin.grant.pick_another' | t" [attr.aria-label]="'admin.grant.pick_another_of' | t: { name: name(o) }" (click)="unpick()"><idp-icon name="x" /></button>
+        <button type="button" class="kit-btn icon" [title]="'admin.grant.pick_another' | t" [attr.aria-label]="'admin.grant.pick_another_of' | t: { name: name(o) }" (click)="unpick()"><kit-icon name="x" /></button>
       } @else {
         <idp-picker [label]="'admin.grant.to_label' | t" [placeholder]="'admin.grant.to_placeholder' | t" [kinds]="['user', 'group', 'folder']" [browsable]="false" (picked)="pick($event)" />
       }
@@ -34,7 +34,7 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
       <span class="idp-pop">
         <button type="button" class="perm-btn" aria-haspopup="true" [attr.aria-expanded]="choosing()" [disabled]="!target()" (click)="choosing.set(!choosing())">
           <span>{{ ticked().length ? words(ticked()) : ('admin.grant.permissions' | t) }}</span>
-          <idp-icon name="chevron-down" />
+          <kit-icon name="chevron-down" />
         </button>
         @if (choosing()) {
           <div class="kit-menu perms" role="group" [attr.aria-label]="'admin.grant.permissions' | t">
@@ -54,16 +54,16 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
         }
       </span>
       @if (target()?.kind === 'folder') {
-        <idp-toggle [checked]="recursive()" (changed)="recursive.set($event)">{{ 'admin.access.everything_below' | t }}</idp-toggle>
+        <kit-toggle [checked]="recursive()" (changed)="recursive.set($event)">{{ 'admin.access.everything_below' | t }}</kit-toggle>
       }
     </div>
-    <div class="idp-acl-arrow"><idp-icon name="arrow-right" /></div>
+    <div class="idp-acl-arrow"><kit-icon name="arrow-right" /></div>
     <div class="idp-acl-on">
       @if (view() === 'incoming') {
         <idp-chip [obj]="obj()" [link]="false"><span class="kit-pill">{{ thisKind(obj().kind) | t }}</span></idp-chip>
       } @else if (other(); as o) {
         <idp-chip [obj]="o" [link]="false" />
-        <button type="button" class="kit-btn icon" [title]="'admin.grant.pick_another' | t" [attr.aria-label]="'admin.grant.pick_another_of' | t: { name: name(o) }" (click)="unpick()"><idp-icon name="x" /></button>
+        <button type="button" class="kit-btn icon" [title]="'admin.grant.pick_another' | t" [attr.aria-label]="'admin.grant.pick_another_of' | t: { name: name(o) }" (click)="unpick()"><kit-icon name="x" /></button>
       } @else {
         <idp-picker [label]="'admin.grant.on_label' | t" [placeholder]="'admin.grant.on_placeholder' | t" [kinds]="['folder', 'user', 'group', 'client']" need="acl" [browsable]="false"
           [refusal]="'admin.grant.refusal' | t" [emptyText]="'admin.grant.on_empty' | t" (picked)="pick($event)" />
@@ -71,12 +71,12 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
     </div>
     <div class="idp-acl-act"></div>
     @if (other() || ticked().length || errors().length) {
-      <div class="form-foot grant-foot">
+      <div class="kit-form-foot grant-foot">
         @for (e of errors(); track e) { <p class="kit-field-error">{{ e }}</p> }
         @if (problem(); as p) { <p class="muted hint">{{ p }}</p> }
         <button type="button" class="kit-btn ghost" (click)="reset()">{{ 'admin.common.cancel' | t }}</button>
         <button type="button" class="kit-btn primary" [disabled]="busy() || !!problem()" (click)="grant()">
-          <idp-icon name="plus" /> {{ 'admin.grant.grant' | t }}
+          <kit-icon name="plus" /> {{ 'admin.grant.grant' | t }}
         </button>
       </div>
     }

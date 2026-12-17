@@ -49,6 +49,13 @@ var templateFS embed.FS
 //go:embed static/idp.css
 var stylesheet []byte
 
+// The shared stylesheets, a byte-for-byte copy of frontend/shared-ui/styles written by frontend/scripts/sync-shared-css.mjs
+// and checked by frontend/scripts/check.sh (openspec shared-ui-go-sync). Embedded here so the binary carries them;
+// nothing serves them yet.
+//
+//go:embed static/shared
+var sharedStyles embed.FS
+
 //go:embed static/passkey.js
 var passkeyScript []byte
 

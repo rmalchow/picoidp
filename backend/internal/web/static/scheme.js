@@ -1,5 +1,5 @@
 // The scheme switch (signin-scheme-switch design.md): light or dark, as the apps' theme switch
-// (frontend/projects/kit/src/theme.ts), sharing its stored choice "idp.theme" in localStorage
+// (frontend/projects/idp-shared/src/theme.ts), sharing its stored choice "idp.theme" in localStorage
 // (per host). Loaded in <head> without defer, so that a stored choice is on <html> as data-theme
 // before the first paint; without one the page follows the system's preference (idp.css). The
 // button in the top bar is hidden until this script shows it. Storage is best effort: without it a

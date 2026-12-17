@@ -19,7 +19,7 @@ function emailInputs(permissions: string[], me = 'alice') {
   const el = fixture.nativeElement as HTMLElement;
   [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Edit'))!.click();
   fixture.detectChanges();
-  const cell = [...el.querySelectorAll('.adm-fields > div')].find((d) => d.querySelector('.adm-label')!.textContent!.startsWith('Email'))!;
+  const cell = [...el.querySelectorAll('.kit-fields > div')].find((d) => d.querySelector('.kit-label')!.textContent!.startsWith('Email'))!;
   return { inputs: cell.querySelectorAll('input').length, text: cell.textContent ?? '' };
 }
 

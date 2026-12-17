@@ -48,7 +48,7 @@ describe('CreatePage', () => {
     input.value = 'wiki';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.form-foot button.primary')!.click();
+    el.querySelector<HTMLButtonElement>('.kit-form-foot button.primary')!.click();
     await settle(fixture);
     expect(create).toHaveBeenCalledWith('staff', 'client', expect.objectContaining({ client_id: 'wiki' }));
     expect(navigate).toHaveBeenCalledWith(['/objects', 'c1', 'attributes']);
@@ -64,10 +64,10 @@ describe('CreatePage', () => {
     input.value = 'taken';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.form-foot button.primary')!.click();
+    el.querySelector<HTMLButtonElement>('.kit-form-foot button.primary')!.click();
     await settle(fixture);
     expect(navigate).not.toHaveBeenCalled();
-    expect(el.querySelector('.form-foot')!.textContent).toContain('This already exists.');
+    expect(el.querySelector('.kit-form-foot')!.textContent).toContain('This already exists.');
     expect(input.getAttribute('aria-invalid')).toBe('true');
   });
 
@@ -79,7 +79,7 @@ describe('CreatePage', () => {
     input.value = 'wiki';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.form-foot button.primary')!.click();
+    el.querySelector<HTMLButtonElement>('.kit-form-foot button.primary')!.click();
     await settle(fixture);
     expect(navigate).not.toHaveBeenCalled();
     expect(el.textContent).toContain('Client wiki created');
@@ -91,6 +91,6 @@ describe('CreatePage', () => {
     const { el } = setup({ object: vi.fn(), create: vi.fn() });
     expect(el.querySelector('.kit-card.is-inactive')).not.toBeNull();
     expect([...el.querySelectorAll<HTMLInputElement>('.fields input')].every((i) => i.disabled)).toBe(true);
-    expect(el.querySelector<HTMLButtonElement>('.form-foot button.primary')!.disabled).toBe(true);
+    expect(el.querySelector<HTMLButtonElement>('.kit-form-foot button.primary')!.disabled).toBe(true);
   });
 });

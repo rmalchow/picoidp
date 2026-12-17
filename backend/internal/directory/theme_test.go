@@ -30,20 +30,11 @@ func TestThemePatch(t *testing.T) {
 	if got := ok(ThemePatch{Accent: s("")}); *got.Accent != "" {
 		t.Errorf("empty accent %q", *got.Accent)
 	}
-	if got := ok(ThemePatch{Font: s("noto-sans")}); *got.Font != "noto-sans" {
-		t.Errorf("font %q", *got.Font)
-	}
-	if got := ok(ThemePatch{Font: s("roboto-condensed")}); *got.Font != "roboto-condensed" {
-		t.Errorf("font %q", *got.Font)
-	}
 	if got := ok(ThemePatch{Wordmark: s(strings.Repeat("é", 40))}); *got.Wordmark != strings.Repeat("é", 40) {
 		t.Error("40 characters")
 	}
-	if got := ok(ThemePatch{Message: s("Use your\r\ncompany\raccount.")}); *got.Message != "Use your\ncompany\naccount." {
-		t.Errorf("message %q", *got.Message)
-	}
-	if got := ok(ThemePatch{Heading: s(" \t\n ")}); *got.Heading != "" {
-		t.Errorf("white space %q", *got.Heading)
+	if got := ok(ThemePatch{Wordmark: s(" \t\n ")}); *got.Wordmark != "" {
+		t.Errorf("white space %q", *got.Wordmark)
 	}
 	if got := ok(ThemePatch{Wordmark: s("<b>ACME</b>")}); *got.Wordmark != "<b>ACME</b>" {
 		t.Errorf("markup %q", *got.Wordmark)
@@ -53,16 +44,12 @@ func TestThemePatch(t *testing.T) {
 		field string
 	}{
 		{ThemePatch{Accent: s("#c40")}, "accent"},
-		{ThemePatch{Font: s("comic-sans")}, "font"},
-		{ThemePatch{Font: s("Noto Sans")}, "font"},
 		{ThemePatch{Accent: s("orange")}, "accent"},
 		{ThemePatch{Accent: s("rgb(1,2,3)")}, "accent"},
 		{ThemePatch{Wordmark: s(strings.Repeat("é", 41))}, "wordmark"},
-		{ThemePatch{Heading: s("Sign in\nto CRM")}, "heading"},
-		{ThemePatch{Heading: s("Sign in to ‮MRC")}, "heading"},
+		{ThemePatch{Wordmark: s("Sign in\nto CRM")}, "wordmark"},
+		{ThemePatch{Wordmark: s("Sign in to ‮MRC")}, "wordmark"},
 		{ThemePatch{Wordmark: s("AC⁦ME")}, "wordmark"},
-		{ThemePatch{Message: s("a\tb")}, "message"},
-		{ThemePatch{Message: s(strings.Repeat("x", 501))}, "message"},
 	} {
 		_, err := c.p.normalize()
 		wantInvalid(t, err, c.field)

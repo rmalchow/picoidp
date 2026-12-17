@@ -1,0 +1,345 @@
+/*
+ * Base element rules and the shared layout pieces of the kit (ci-ux 2.3, 2.8). Plain CSS, loaded after
+ * tokens.css. Every rule is inside the `kit` cascade layer, so an app's own unlayered CSS always wins
+ * without !important (2.3.1). Element rules use :where() (zero specificity).
+ */
+@layer kit {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  :where(body) {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans, system-ui, sans-serif);
+    font-size: var(--font-size-m);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Korean breaks lines between words (at spaces), never inside one; Chinese and Japanese break anywhere. */
+  :where(:lang(ko)) {
+    word-break: keep-all;
+  }
+
+  :where(h1, h2, h3, h4) {
+    margin: 0 0 var(--space-3);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  :where(h1) {
+    font-size: var(--font-size-2xl);
+    letter-spacing: -0.01em;
+  }
+  :where(h2) {
+    font-size: var(--font-size-xl);
+  }
+  :where(h3) {
+    font-size: var(--font-size-l);
+  }
+  :where(p, ul, ol) {
+    margin: 0 0 var(--space-4);
+  }
+  :where(img, svg) {
+    max-width: 100%;
+  }
+  :where(code) {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+  }
+
+  :where(a) {
+    color: var(--color-link);
+    text-underline-offset: 0.15em;
+  }
+  :where(a:hover) {
+    color: var(--color-primary-hover);
+  }
+
+  /* The one focus ring (6.1.7): drawn on every focusable element, never removed except on main. */
+  :focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
+  :where(h1:focus, main:focus) {
+    outline: none;
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+  }
+  .kit-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--section-gap);
+    min-width: 0;
+  }
+  /* A page's one headline, first in its kit-stack, above the page's cards. */
+  .kit-page-title {
+    margin: 0;
+    font-size: var(--font-size-2xl);
+    letter-spacing: -0.01em;
+  }
+
+  /* What sits in the top bar's middle slot (an app's search) fills it: the 26rem column on a wide window, the free space
+     on a narrow one. A global rule, because projected content is outside the bar's own style encapsulation. */
+  kit-top-bar > .top > .middle > * {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* A logo fills the brand's logo area (the square the height of the bar); the spacing is inside the svg. */
+  kit-brand .logo-box > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* The top bar's menu button (the sidebar's drawer): shown on a narrow window only. */
+  kit-top-bar .kit-top-menu {
+    display: none;
+    margin-inline-start: calc(-1 * var(--space-2));
+  }
+  @media (max-width: 48rem) {
+    kit-top-bar .kit-top-menu {
+      display: inline-flex;
+    }
+  }
+
+  /* kit-card: the one card (2.8). No padding: its lists, toolbars and heads run edge to edge. `kit-card-vpadded` and `kit-card-hpadded` add the
+     section padding for a card of forms and detail content; its head and body then sit inside that padding. */
+  .kit-card {
+    background: var(--color-surface-raised);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-l);
+    box-shadow: var(--shadow-card);
+    min-width: 0;
+    > :last-child {
+      margin-bottom: 0;
+    }
+    > :last-child,
+    > :last-child .kit-row:last-child {
+      border-bottom-left-radius: var(--radius-l);
+      border-bottom-right-radius: var(--radius-l);
+    }
+  }
+  /* A card's body inset. kit-card-vpadded: the top (after a head or toolbar) and the bottom. kit-card-hpadded: the sides.
+     The head and the toolbar stay edge to edge; an inline notice (kit-card-pad) keeps its own inset. */
+  .kit-card.kit-card-vpadded {
+    padding-bottom: var(--section-padding);
+  }
+  .kit-card.kit-card-vpadded > :first-child:not(.kit-card-head, .kit-toolbar, .kit-card-pad),
+  .kit-card.kit-card-vpadded > :is(.kit-card-head, .kit-toolbar) + :not(.kit-card-head, .kit-toolbar, .kit-card-pad) {
+    margin-top: var(--section-padding);
+  }
+  .kit-card.kit-card-hpadded > :not(.kit-card-head, .kit-toolbar, .kit-card-pad) {
+    margin-inline: var(--space-5);
+  }
+  .kit-card > .kit-card-pad {
+    padding-inline: var(--space-5);
+  }
+  /* A card's body for forms and detail content: the section inset (the sides as the head's, the bottom as the section's).
+     Lists take none: their rows run edge to edge. A card with this body has no padding class of its own. */
+  .kit-card-body {
+    padding: var(--section-padding) var(--space-5);
+  }
+
+  /* A card's header: its title, and its actions (Edit, Save / Cancel) on the right. */
+  .kit-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: 0;
+    /* One height for every head, whatever it holds (a headline, an Edit button, filters): the content is centred in it,
+       and a head whose content wraps grows, so nothing is cut off or pushed onto the divider. */
+    box-sizing: border-box;
+    min-height: var(--card-head-height);
+    padding: 0 var(--space-5);
+    /* The divider between header and body: the default; `no-divider` is the escape for a header that is not one. */
+    border-bottom: 1px solid var(--color-border);
+    &.no-divider {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+    /* The header's action slot (Edit, or Save and Cancel while editing): one place, the wider pair sets its width,
+       so the buttons do not move when the card switches modes. */
+    > .kit-form-actions {
+      flex: none;
+      margin-inline-start: auto;
+      min-width: 12rem;
+      min-height: var(--control-height);
+      justify-content: flex-end;
+      align-items: center;
+    }
+    > h2 {
+      margin: 0;
+      font-size: var(--font-size-l);
+    }
+  }
+
+  /* A keyboard shortcut's key, shown in a field it focuses ("/" for search); hidden where there is no keyboard. */
+  .kit-key {
+    display: inline-block;
+    min-width: 1.25rem;
+    padding: 0 var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-s);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: center;
+  }
+  @media (hover: none) {
+    .kit-key {
+      display: none;
+    }
+  }
+
+  /* Notices: the outcome of an action, an error, a note. Stays until dismissed (6.1.10). */
+  .kit-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-m);
+    font-size: var(--font-size-s);
+    color: var(--tone-neutral);
+    background: var(--tone-neutral-bg);
+    &.bad {
+      color: var(--tone-bad);
+      background: var(--tone-bad-bg);
+      border-color: var(--tone-bad);
+    }
+    &.ok {
+      color: var(--tone-ok);
+      background: var(--tone-ok-bg);
+      border-color: var(--tone-ok);
+    }
+    &.info {
+      color: var(--tone-info);
+      background: var(--tone-info-bg);
+      border-color: var(--tone-info);
+    }
+    &.warn {
+      color: var(--tone-warn);
+      background: var(--tone-warn-bg);
+      border-color: var(--tone-warn);
+    }
+    /* The icon sits on the first line's centre, not above the text. */
+    & > kit-icon {
+      margin-block-start: calc((1lh - var(--icon-size)) / 2);
+    }
+  }
+  .kit-notice-body {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .kit-notice-body > :first-child {
+    margin-block-start: 0;
+  }
+  .kit-notice-body p {
+    margin: 0;
+  }
+  .kit-notice-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  /* The top bar's style (topbar-style design.md Decision 2). A dark or accent bar takes its own tokens,
+     and only the bar does; the menus a bar opens read the page's text back. */
+  .bar-dark {
+    --color-topbar-bg: var(--bar-dark-surface);
+    --color-text: var(--bar-dark-text);
+    --color-text-muted: var(--bar-dark-text-muted);
+  }
+  .bar-accent {
+    --color-topbar-bg: var(--accent, var(--blue-600));
+    --color-text: var(--accent-on, var(--white));
+    --color-text-muted: var(--accent-on, var(--white));
+  }
+  .bar-accent kit-brand-mark {
+    color: var(--bar-accent-ink);
+  }
+  .top .kit-menu {
+    --color-text: var(--page-text);
+    --color-text-muted: var(--page-text-muted);
+  }
+  /* The search field on a dark bar: a field slightly lighter than the bar, still readable. */
+  .bar-dark input {
+    background: var(--bar-dark-input-bg);
+    color: var(--bar-dark-text);
+    border-color: var(--bar-dark-input-border);
+  }
+  /* On an accent bar the field is the page's own field, whatever the accent. */
+  .bar-accent input {
+    background: var(--color-surface-raised);
+    color: var(--page-text);
+    border-color: var(--color-border);
+  }
+  .bar-accent input::placeholder {
+    color: var(--page-text-muted);
+  }
+
+  /* The search in a top bar: a square box, no magnifier, and the "/" key while it is empty and unfocused. The template
+     renders no magnifier there: a rule in this layer cannot hide a component's own host display (unlayered), so the
+     icon is left out of the markup instead. */
+  .top .kit-search > kit-icon {
+    display: none;
+  }
+  .top .kit-search > input {
+    padding-left: var(--space-3);
+    border-radius: 0;
+  }
+  .top .kit-key {
+    color: var(--page-text-muted);
+    border-color: var(--color-border-strong);
+  }
+  .top [role='listbox'] {
+    --color-text: var(--page-text);
+    --color-text-muted: var(--page-text-muted);
+  }
+  /* On a narrow window the top bar's search list is fixed under the bar, the full width of the window less a margin. */
+  @media (max-width: 48rem) {
+    .top .kit-listbox {
+      min-width: 0;
+      position: fixed;
+      left: var(--space-3);
+      right: var(--space-3);
+      top: calc(var(--topbar-height) - var(--space-1));
+    }
+  }
+
+  .visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

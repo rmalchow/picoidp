@@ -74,8 +74,8 @@ func TestConfiguredAdmin(t *testing.T) {
 					"admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
 			},
 			Clients: map[string]directory.ConfiguredScope{
-				"crm": {Settings: directory.Settings{Theme: directory.Theme{Heading: "Sign in to Sales CRM"}},
-					Source: map[string]string{"heading": file}},
+				"crm": {Settings: directory.Settings{Theme: directory.Theme{Wordmark: "Sales CRM"}},
+					Source: map[string]string{"wordmark": file}},
 			},
 		})
 		conflict := func(name string, resp *http.Response, field string) {
@@ -106,10 +106,10 @@ func TestConfiguredAdmin(t *testing.T) {
 		}
 		configured("default theme", m, themeOf)
 		m = jsonOf(t, f.req("GET", h, crmTheme, nil, admin))
-		if m["heading"] != "Sign in to Sales CRM" {
+		if m["wordmark"] != "Sales CRM" {
 			t.Errorf("crm theme: %v", m)
 		}
-		configured("crm theme", m, map[string]string{"heading": file})
+		configured("crm theme", m, map[string]string{"wordmark": file})
 		configured("notes theme", jsonOf(t, f.req("GET", h, "/api/clients/"+notes.ID.String()+"/theme", nil, admin)), map[string]string{})
 		polOf := map[string]string{"second_factor_methods": "IDP_SETTING_SECOND_FACTOR_METHODS", "passkey_first_factor": file, "signup_folder_id": file,
 			"admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"}
@@ -129,9 +129,9 @@ func TestConfiguredAdmin(t *testing.T) {
 			return n
 		}
 		before := events()
-		conflict("other accent", f.req("PATCH", h, "/api/theme", map[string]any{"accent": "#c2410c", "message": "x"}, admin), "accent")
+		conflict("other accent", f.req("PATCH", h, "/api/theme", map[string]any{"accent": "#c2410c"}, admin), "accent")
 		conflict("empty accent", f.req("PATCH", h, "/api/theme", map[string]any{"accent": ""}, admin), "accent")
-		conflict("crm heading", f.req("PATCH", h, crmTheme, map[string]any{"heading": "CRM", "accent": "#c2410c"}, admin), "heading")
+		conflict("crm wordmark", f.req("PATCH", h, crmTheme, map[string]any{"wordmark": "CRM", "accent": "#c2410c"}, admin), "wordmark")
 		r := httptest.NewRequest("PUT", "https://"+h+"/api/theme/logo", failReader{t})
 		r.Header.Set("Content-Type", "image/png")
 		addCookies(r, admin)
@@ -142,16 +142,16 @@ func TestConfiguredAdmin(t *testing.T) {
 		if n := events(); n != before {
 			t.Errorf("refused writes recorded %d events", n-before)
 		}
-		resp := f.req("PATCH", h, crmTheme, map[string]any{"heading": "Sign in to Sales CRM", "accent": "#c2410c"}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["accent"] != "#c2410c" || m["heading"] != "Sign in to Sales CRM" {
+		resp := f.req("PATCH", h, crmTheme, map[string]any{"wordmark": "Sales CRM", "accent": "#c2410c"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["accent"] != "#c2410c" || m["wordmark"] != "Sales CRM" {
 			t.Errorf("same value: %d %v", resp.StatusCode, m)
 		}
 		if n := events(); n != before+1 {
 			t.Errorf("same value: %d events", n-before)
 		}
-		resp = f.req("PATCH", h, "/api/theme", map[string]any{"message": "Hello"}, admin)
+		resp = f.req("PATCH", h, "/api/theme", map[string]any{"background_preset": "grid"}, admin)
 		m = jsonOf(t, resp)
-		if resp.StatusCode != 200 || m["accent"] != "#0b5cad" || m["message"] != "Hello" || m["logo"] == nil {
+		if resp.StatusCode != 200 || m["accent"] != "#0b5cad" || m["background_preset"] != "grid" || m["logo"] == nil {
 			t.Errorf("patch answer: %d %v", resp.StatusCode, m)
 		}
 		configured("patch answer", m, themeOf)
@@ -224,15 +224,15 @@ func TestConfiguredPages(t *testing.T) {
 					"second_factor_required": "IDP_SETTING_SECOND_FACTOR_REQUIRED", "admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
 			},
 			Clients: map[string]directory.ConfiguredScope{
-				"crm": {Settings: directory.Settings{Theme: directory.Theme{Heading: "Sign in to Sales CRM"}}, Logo: &logo,
-					Source: map[string]string{"heading": file, "logo": file}},
+				"crm": {Settings: directory.Settings{Theme: directory.Theme{Wordmark: "Sales CRM"}}, Logo: &logo,
+					Source: map[string]string{"wordmark": file, "logo": file}},
 			},
 		})
 		id := crm.ID.String()
 
 		// crm has no stored row: its page wears its own theme files, both served.
 		page := body(f.do(t, "GET", "/login?return="+url.QueryEscape(crmAuth), "", nil))
-		if keyOf(page) != id || !strings.Contains(page, "<h1>Sign in to Sales CRM</h1>") || !strings.Contains(page, "<title>Sign in · ACME</title>") ||
+		if keyOf(page) != id || !strings.Contains(page, "<title>Sign in · Sales CRM</title>") ||
 			!strings.Contains(page, `src="/theme/`+id+`/logo?v=`) {
 			t.Errorf("crm's page:\n%s", page)
 		}
@@ -287,23 +287,23 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 		crmTheme := "/api/clients/" + crm.ID.String() + "/theme"
 		off := false
 		configureDir(t, f.dir, &directory.Configured{File: "/etc/idp/settings.yaml", Default: directory.ConfiguredScope{
-			Settings: directory.Settings{Theme: directory.Theme{Locked: "wordmark message accent font corners shadow topbar logo_plate logo background"},
+			Settings: directory.Settings{Theme: directory.Theme{Locked: "accent topbar logo background"},
 				Policy: directory.Policy{AdminRequireSecondFactor: &off}}, // the fixture's break-glass
 			Source: map[string]string{"theme_overridable": file, "admin_require_second_factor": "IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR"},
 		}})
 
 		// Configured overrides reported: the list, and its source under overridable.
 		m := jsonOf(t, f.req("GET", h, "/api/theme", nil, admin))
-		if got, _ := m["configured"].(map[string]any); !equalStrings(m["overridable"], "heading") || got["overridable"] != file || len(got) != 1 {
+		if got, _ := m["configured"].(map[string]any); !equalStrings(m["overridable"], "wordmark") || got["overridable"] != file || len(got) != 1 {
 			t.Errorf("default: overridable %v, configured %v", m["overridable"], m["configured"])
 		}
 		m = jsonOf(t, f.req("GET", h, crmTheme, nil, admin))
-		if got, _ := m["configured"].(map[string]any); !equalStrings(m["locked"], "wordmark", "message", "accent", "font", "corners", "shadow", "topbar", "logo_plate", "logo", "background") || len(got) != 0 {
+		if got, _ := m["configured"].(map[string]any); !equalStrings(m["locked"], "accent", "topbar", "logo", "background") || len(got) != 0 {
 			t.Errorf("crm: locked %v, configured %v", m["locked"], m["configured"])
 		}
 
 		// Configured overrides refused: another list is 409 naming overridable; nothing recorded.
-		resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading", "message"}}, admin)
+		resp := f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"accent", "wordmark"}}, admin)
 		if code, field, reason := errOf(t, resp); resp.StatusCode != 409 || code != "configured" || field != "overridable" || reason != "" {
 			t.Errorf("other overridable: %d %s %s %s", resp.StatusCode, code, field, reason)
 		}
@@ -313,8 +313,8 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 			t.Errorf("refused write recorded: %d", n)
 		}
 		// The configured list again, with another field: 200, the field alone written.
-		resp = f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"heading"}, "wordmark": "ACME"}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "ACME" || !equalStrings(m["overridable"], "heading") {
+		resp = f.req("PATCH", h, "/api/theme", map[string]any{"overridable": []string{"wordmark"}, "wordmark": "ACME"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "ACME" || !equalStrings(m["overridable"], "wordmark") {
 			t.Errorf("configured list repeated: %d %v", resp.StatusCode, m)
 		}
 
@@ -326,9 +326,9 @@ func TestConfiguredThemeOverridable(t *testing.T) {
 		if code, field, _ := errOf(t, f.putUnread(h, crmTheme+"/logo", "image/png", admin)); code != "locked" || field != "logo" {
 			t.Errorf("crm logo under the configured lock: %s %s", code, field)
 		}
-		resp = f.req("PATCH", h, crmTheme, map[string]any{"heading": "Sign in to Sales CRM"}, admin)
-		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["heading"] != "Sign in to Sales CRM" {
-			t.Errorf("crm heading: %d %v", resp.StatusCode, m)
+		resp = f.req("PATCH", h, crmTheme, map[string]any{"wordmark": "Sign in to Sales CRM"}, admin)
+		if m := jsonOf(t, resp); resp.StatusCode != 200 || m["wordmark"] != "Sign in to Sales CRM" {
+			t.Errorf("crm wordmark: %d %v", resp.StatusCode, m)
 		}
 	})
 }

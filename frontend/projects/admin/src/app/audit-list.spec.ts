@@ -4,7 +4,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { AuditEvent } from './admin-api';
 import { AuditList, actionLabel, detailLines, range, subject } from './audit-list';
-import { day } from './rules';
 
 function ev(id: string): AuditEvent {
   return { id, occurred_at: '2026-12-01T10:00:00Z', actor: { id: null, name: 'system' }, action: 'user.update', target: { id: 'alice', kind: 'user', name: 'alice' }, related_id: null, detail: { name: id } };
@@ -44,11 +43,11 @@ describe('AuditList', () => {
     const row = (fixture.nativeElement as HTMLElement).querySelector('[role=listitem]')!;
     expect(row.firstElementChild!.classList).toContain('tog');
     const btn = row.querySelector<HTMLButtonElement>('.tog button')!;
-    const icon = btn.querySelector('idp-icon');
+    const icon = btn.querySelector('kit-icon');
     btn.click();
     fixture.detectChanges();
     expect(btn.getAttribute('aria-expanded')).toBe('true');
-    expect(btn.querySelector('idp-icon')).toBe(icon);
+    expect(btn.querySelector('kit-icon')).toBe(icon);
     expect(row.querySelector('.detail')).not.toBeNull();
   });
 
@@ -96,54 +95,74 @@ describe('AuditList', () => {
 });
 
 describe('range', () => {
-  it('reaches back from now for a preset, and spans whole local days otherwise', () => {
+  it('reaches back from now for a preset, and is open for any time', () => {
     const now = new Date('2026-12-04T12:00:00Z');
-    expect(range('24h', '', '', now)).toEqual({ since: '2026-12-03T12:00:00.000Z' });
-    expect(range('7d', '', '', now)).toEqual({ since: '2026-11-27T12:00:00.000Z' });
-    expect(range('30d', '', '', now)).toEqual({ since: '2026-11-04T12:00:00.000Z' });
-    const r = range('custom', '2026-12-01', '2026-12-02', now);
-    expect(r.since).toBe(new Date(2026, 11, 1).toISOString());
-    expect(r.until).toBe(new Date(2026, 11, 3).toISOString());
-    expect(range('custom', '', '', now)).toEqual({ since: undefined, until: undefined });
-    expect(range('any', '2026-12-01', '', now)).toEqual({}); // days count only with Custom
+    expect(range('24h', now)).toEqual({ since: '2026-12-03T12:00:00.000Z' });
+    expect(range('7d', now)).toEqual({ since: '2026-11-27T12:00:00.000Z' });
+    expect(range('30d', now)).toEqual({ since: '2026-11-04T12:00:00.000Z' });
+    expect(range('any', now)).toEqual({});
   });
 });
 
-describe('AuditList time filter', () => {
-  it('the select drives the days: a preset fills and disables them, Custom enables them, Any time clears them', async () => {
+describe('AuditList filters (in place)', () => {
+  function mount() {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(AuditList);
     fixture.detectChanges();
-    http.expectOne('/api/audit?limit=25').flush({ items: [], next: null });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
+    const list = fixture.componentInstance as unknown as { setParams(p: Record<string, string | null>): void };
+    return { http, fixture, el: fixture.nativeElement as HTMLElement, list };
+  }
+
+  it('the period select offers presets only, and Any time is the default', () => {
+    const { el } = mount();
     const select = el.querySelector<HTMLSelectElement>('.range select')!;
-    expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Any time', 'Last 24h', 'Last week', 'Last month', 'Custom']);
-    const [from, to] = [...el.querySelectorAll<HTMLInputElement>('.range input[type=date]')];
-    const pick = (v: string) => {
-      select.value = v;
-      select.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-    };
+    expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Any time', 'Last 24h', 'Last week', 'Last month']);
     expect(select.value).toBe('any');
-    expect([...el.querySelector('.range')!.children].filter((c) => c.tagName !== 'LABEL').map((c) => c.tagName)).toEqual(['INPUT', 'SPAN', 'INPUT', 'SELECT']);
-    expect([from.disabled, to.disabled, from.value, to.value]).toEqual([true, true, '', '']);
-    pick('7d');
+  });
+
+  it('a period request reaches back from now without a URL, and no day inputs are shown', () => {
+    const { http, fixture, el, list } = mount();
+    http.expectOne('/api/audit?limit=25').flush({ items: [], next: null });
+    expect(el.querySelectorAll('input[type=date]').length).toBe(0);
+    list.setParams({ period: '7d' });
+    fixture.detectChanges();
     const req = http.expectOne((r) => r.url === '/api/audit' && r.params.has('since'));
     const since = req.request.params.get('since')!;
     req.flush({ items: [], next: null });
     expect(Math.abs(Date.parse(since) - (Date.now() - 7 * 24 * 3600_000))).toBeLessThan(60_000); // exact, not a day
-    expect([from.disabled, to.disabled]).toEqual([true, true]);
-    expect(from.value).toBe(day(new Date(Date.now() - 7 * 24 * 3600_000).toISOString()));
-    expect(to.value).toBe(day(new Date().toISOString()));
-    pick('custom');
-    http.expectOne((r) => r.url === '/api/audit' && r.params.has('until')).flush({ items: [], next: null });
-    expect([from.disabled, to.disabled, to.value]).toEqual([false, false, day(new Date().toISOString())]);
-    pick('any');
-    http.expectOne((r) => r.url === '/api/audit' && !r.params.has('since')).flush({ items: [], next: null });
-    expect([from.disabled, from.value, to.value]).toEqual([true, '', '']);
+    expect(el.querySelectorAll('input[type=date]').length).toBe(0);
+    http.verify();
+  });
+
+  it('actor and action reach the request at once; the clear slot shows only while a filter is set and clears all', async () => {
+    const { http, fixture, el, list } = mount();
+    http.expectOne('/api/audit?limit=25').flush({ items: [], next: null });
+    await fixture.whenStable();
+    expect(el.querySelector('.kit-filters > button.clear')).toBeNull();
+    list.setParams({ actor: 'a1', action: 'theme.update' });
+    fixture.detectChanges();
+    http.expectOne('/api/audit?actor=a1&action=theme.update&limit=25').flush({ items: [], next: null });
+    http.expectOne((r) => r.url === '/api/search').flush({ items: [], next: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.kit-filters > button.clear')).not.toBeNull();
+    (el.querySelector('.kit-filters > button.clear') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    http.expectOne('/api/audit?limit=25').flush({ items: [], next: null });
+    http.verify();
+  });
+
+  it('the action field lists the actions the API knows, by their words', async () => {
+    const { http, fixture, el } = mount();
+    http.expectOne('/api/audit?limit=25').flush({ items: [], next: null });
+    const field = el.querySelector<HTMLInputElement>('.kit-search.action input')!;
+    field.click();
+    fixture.detectChanges();
+    http.expectOne('/api/audit/actions').flush({ actions: ['signin.success', 'theme.update'] });
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect([...el.querySelectorAll('.kit-listbox [role=option]')].map((o) => o.textContent!.trim())).toEqual(['Sign-in succeeded', 'Theme changed']);
   });
 });
 
@@ -245,8 +264,8 @@ describe('detailLines', () => {
   });
 
   it('shows a theme change: lists of names, an empty list as none', () => {
-    expect(detailLines({ changes: { overridable: [[], ['heading', 'accent']] } })).toEqual([
-      { key: 'overridable', from: 'none', to: 'heading, accent' },
+    expect(detailLines({ changes: { overridable: [[], ['wordmark', 'accent']] } })).toEqual([
+      { key: 'overridable', from: 'none', to: 'wordmark, accent' },
     ]);
     expect(actionLabel('theme.update').text).toBe('Theme changed');
   });

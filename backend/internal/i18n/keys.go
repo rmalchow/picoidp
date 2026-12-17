@@ -4,8 +4,7 @@ package i18n
 // through a struct field or a function rather than a template literal. The catalog check reads this
 // file; a key is never computed.
 const (
-	// The built-in heading, and the client band's sentence for assistive technology.
-	LoginHeading        Key = "login.heading"
+	// The client band's sentence for assistive technology.
 	BandSigningIn       Key = "band.signing_in"
 	BandCreatingAccount Key = "band.creating_account"
 

@@ -1458,8 +1458,8 @@ after a password alone SHALL be sent only once the user chooses an authenticator
 `GET /login?enrol=` with `password`, `totp`, `passkey`, `second-factor` or `proof` SHALL serve the first
 sign-in page and change nothing. While the browser holds a session for the return target's
 application, the page SHALL show that session's user's name as the chip of the sign-in page wording,
-leading where "Cancel" leads, in place of the name field. In place of the sign-in page's heading,
-message and sign-up link, its heading SHALL say what the link is for ("Change your password", "Confirm
+leading where "Cancel" leads, in place of the name field. In place of the sign-in page's sign-up link,
+its heading SHALL say what the link is for ("Change your password", "Confirm
 it's you", …), with no sentence under it.
 
 Its form SHALL start a sign-in that asks the first factor and one held factor as always, then adds what
@@ -1493,8 +1493,8 @@ application SHALL neither lock the flow nor be changed by it.
 - **THEN** nothing is enrolled, and the response redirects to `/profile/security`, her session for My profile recording the code as proved
 
 #### Scenario: Says what it is for
-- **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` while sign-up is open and a theme sets a heading and a message
-- **THEN** the page is headed "Change your password" with no sentence under it, shows alice's chip read as "Cancel, alice", and has neither the theme's heading and message nor "Create account"
+- **WHEN** alice, signed in, opens `/login?enrol=password&return=/profile/security` while sign-up is open and a theme sets a wordmark and an accent
+- **THEN** the page is headed "Change your password" with no sentence under it, shows alice's chip read as "Cancel, alice", and has no "Create account"
 
 #### Scenario: Session of another application
 - **WHEN** alice's browser holds only her session for wiki and opens `/login?enrol=password&return=/profile/security`
@@ -1559,17 +1559,17 @@ start directly below the bar.
 - **THEN** the page is dark and the top bar shows no scheme switch
 
 ### Requirement: Form errors
-A page's error SHALL be shown below its heading, above its form. When the error is about
+A page's error SHALL be shown above its form and, where the page has a heading, below it. When the error is about
 one input, that input SHALL be marked invalid to assistive technology, described by the error, and drawn
 with the error colour.
 
 #### Scenario: Wrong password
 - **WHEN** alice posts a wrong password on `/login/password`
-- **THEN** "Wrong username or password." stands below the heading, and the password field carries `aria-invalid="true"` and points to the error
+- **THEN** "Wrong username or password." stands above the form, and the password field carries `aria-invalid="true"` and points to the error
 
 #### Scenario: Passwords differ
 - **WHEN** a new password and its repetition differ on `/login/password-new`
-- **THEN** the error stands below the heading and the repetition field is marked invalid
+- **THEN** the error stands above the form and the repetition field is marked invalid
 
 #### Scenario: Error not about a field
 - **WHEN** a passkey is refused on the second-factor page
@@ -1665,7 +1665,8 @@ an application SHALL be treated as signed out there, whatever other sessions it 
 
 ### Requirement: Sign-in page wording
 The server-rendered sign-in, sign-up and notice pages SHALL say what is asked or shown by what they
-show: one heading, the controls of one question, and no explanatory sentence under the heading. The
+show: at most one heading, naming what the page is for, the controls of one question, and no explanatory
+sentence under the heading. The sign-in page itself has no heading. The
 only exception SHALL be one short sentence for what the page cannot show (that only a passkey is
 accepted where a held factor is left out, what an application requires of a signed-in user). Further
 detail SHALL be given only in the page's error or notice, or in an accessible name where assistive
@@ -1733,8 +1734,8 @@ passkey, a shield for a recovery code or when no factor is accepted.
 - **THEN** the 403 page shows a no-entry sign hidden from assistive technology, bob's avatar or initials with his display name and username, "No access to Team wiki" and "Sign out", and no further sentence
 
 #### Scenario: Account choice in few words
-- **WHEN** the account choice is served for Harbor's request with alice's card, under a theme that sets a message
-- **THEN** the page shows its heading, the card with its ×, the card "Another account", and no input, no full-width button, no message and no other sentence
+- **WHEN** the account choice is served for Harbor's request with alice's card, under a theme that sets a wordmark
+- **THEN** the page shows the card with its ×, the card "Another account", and no input, no full-width button and no other sentence
 
 #### Scenario: Consent in few words
 - **WHEN** the consent page is served for Notes's request for `openid email`
@@ -2094,9 +2095,9 @@ named to assistive technology "Continue as" and the username. Beside it SHALL st
 without visible words, named "Forget", the username and "on this browser", posting to `/login/forget`
 with the return target. The page SHALL add no sentence for them.
 
-Outside the account choice the page SHALL show, besides its heading and messages, only the card and a
-link "Use a different account" to `/login` with `other=1`, `noresume=1` and the return target: no name
-field, no passkey sign-in, no "Remember me", no theme message and no "Create account". `GET /login`
+Outside the account choice the page SHALL show, besides its messages and an enrolment link's own heading,
+only the card and a link "Use a different account" to `/login` with `other=1`, `noresume=1` and the return
+target: no name field, no passkey sign-in, no "Remember me" and no "Create account". `GET /login`
 with `other=1` SHALL show the sign-in form without the card and SHALL NOT resume. A failed attempt on
 the sign-in form SHALL render the form again without the card.
 
@@ -2112,7 +2113,7 @@ SHALL end nothing and redirect the same way.
 
 #### Scenario: The card alone
 - **WHEN** that page is served
-- **THEN** it shows the heading, the card with its ×, and a link "Use a different account" to `/login` with `noresume=1`, `other=1` and wiki's request, and no name field, no passkey button and no "Remember me"
+- **THEN** it shows the card with its ×, and a link "Use a different account" to `/login` with `noresume=1`, `other=1` and wiki's request, and no name field, no passkey button and no "Remember me"
 
 #### Scenario: Use a different account
 - **WHEN** alice follows "Use a different account"
@@ -2197,8 +2198,8 @@ replacement, and a resume posted without a signature, SHALL record no `remember.
 ### Requirement: Account choice on the sign-in page
 `GET /login` SHALL show the account choice for a return target that asks for the account under the
 `oidc` account choice for authorization, without `prompt=login` and outside an enrolment link's flow,
-whenever it has an account to offer, in place of the name form, the passkey sign-in, "Remember me", the
-sign-up link and the theme's message. The account choice SHALL offer:
+whenever it has an account to offer, in place of the name form, the passkey sign-in, "Remember me" and the
+sign-up link. The account choice SHALL offer:
 - first, the card of the browser's valid remembered sign-in with its ×, under the rules on the
   remembered account on the sign-in page;
 - then, when the browser holds a valid session for the target's application whose user is not the
@@ -2208,7 +2209,7 @@ sign-up link and the theme's message. The account choice SHALL offer:
 - last, a card "Another account", a link to `/login` with `prompt=login`, `another=1` and the return
   target.
 
-The page SHALL keep its heading and SHALL add no sentence. Without an account to offer it SHALL be the
+The page SHALL show no heading and SHALL add no sentence. Without an account to offer it SHALL be the
 sign-in page as for any other target. The sign-in page opened with `prompt=login` and `another=1` for a
 target that asks SHALL begin with a chip without a name, read "Back", leading to `/login` with the
 return target and `noresume=1`.
@@ -2223,8 +2224,8 @@ the user's answer:
 - every completed sign-in and enrolment link, whichever step completes it, for the user signed in.
 
 #### Scenario: Account choice
-- **WHEN** Harbor asks every time, the theme has a message, alice, display name `Alice Smith`, is remembered, and `/login` is served with Harbor's request as return target
-- **THEN** under Harbor's band the page shows alice's card, read as "Continue as alice", with its ×, read as "Forget alice on this browser", and a card "Another account" linking to `/login` with `prompt=login`, `another=1` and the same return target; it shows no name field, no passkey button, no "Remember me", not the theme's message and no sentence
+- **WHEN** Harbor asks every time, alice, display name `Alice Smith`, is remembered, and `/login` is served with Harbor's request as return target
+- **THEN** under Harbor's band the page shows alice's card, read as "Continue as alice", with its ×, read as "Forget alice on this browser", and a card "Another account" linking to `/login` with `prompt=login`, `another=1` and the same return target; it shows no name field, no passkey button, no "Remember me" and no sentence
 
 #### Scenario: Continue as the remembered account
 - **WHEN** alice presses her card on that page while her browser holds no session for Harbor
@@ -2277,7 +2278,7 @@ name and username, no control), one row for each effective scope of the request 
 the order `profile`, `email`, `groups`, `offline_access`, each an icon hidden from assistive technology
 beside its words (Name, Email, Groups, Stay signed in), and one form with the buttons Deny and Allow
 side by side, Allow the primary. Its heading, read only by assistive technology, and its title SHALL
-ask whether to allow the client by its name. It SHALL show no theme message and no other text. The
+ask whether to allow the client by its name. It SHALL show no other text. The
 form SHALL post to `POST /oauth2/consent` the form token bound to the browser token, the answer, and,
 sealed by the idp for one hour, the authorization request with its `max_age` and choice mark, the
 session the page was shown to, that session's user and the effective scopes shown. A post SHALL be
@@ -2289,8 +2290,8 @@ nothing and redirect with 303 to the sealed request with its `max_age` and witho
 any other post whose form token does not match SHALL be refused with 403 as an expired form.
 
 #### Scenario: Page in few words
-- **WHEN** the consent page is served for `notes`, named `Notes`, and alice, display name `Alice Smith`, for `openid profile email offline_access`, under a theme that sets a message
-- **THEN** the card shows the band for `Notes`, an arrow, alice's card with `Alice Smith` and `alice`, the rows Name, Email and Stay signed in in that order, Deny and Allow, a heading read only by assistive technology as "Allow Notes?", the title "Allow Notes?", and no message and no other sentence
+- **WHEN** the consent page is served for `notes`, named `Notes`, and alice, display name `Alice Smith`, for `openid profile email offline_access`, under a theme that sets a wordmark
+- **THEN** the card shows the band for `Notes`, an arrow, alice's card with `Alice Smith` and `alice`, the rows Name, Email and Stay signed in in that order, Deny and Allow, a heading read only by assistive technology as "Allow Notes?", the title "Allow Notes?", and no other sentence
 
 #### Scenario: openid alone
 - **WHEN** the consent page is served for a request of `notes` for `openid`

@@ -46,12 +46,9 @@ var fontCredits = func() []fontCredit {
 	return out
 }()
 
-// fontPreload is the URL of a Latin head's latin slice, preloaded by the sign-in pages: keyed by
-// the --font value the theme stylesheet sets ("" for the built-in Roboto Condensed).
-var fontPreload = map[string]string{
-	"":          latinSlice("roboto-condensed-latin."),
-	"noto-sans": latinSlice("noto-sans-latin."),
-}
+// fontPreload is the URL of the head's latin slice, Roboto Condensed, preloaded by the sign-in pages
+// (login-theme-cut: the theme no longer chooses the font).
+var fontPreload = latinSlice("roboto-condensed-latin.")
 
 func latinSlice(prefix string) string {
 	names, _ := fs.Glob(fontFiles, "static/fonts/"+prefix+"*.woff2")

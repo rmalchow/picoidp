@@ -108,8 +108,8 @@ func TestBandClientWithLogo(t *testing.T) {
 			strings.Contains(b, "<a ") {
 			t.Errorf("band: %s", b)
 		}
-		// At the top of the card, above the heading.
-		if i, h := strings.Index(page, `<main class="card">`), strings.Index(page, "<h1>"); i < 0 || !strings.HasPrefix(strings.TrimSpace(page[i+len(`<main class="card">`):]), `<p class="client-band">`) || strings.Index(page, b) > h {
+		// At the top of the card: the sign-in pages show no theme heading any more (theming spec).
+		if i := strings.Index(page, `<main class="card">`); i < 0 || !strings.HasPrefix(strings.TrimSpace(page[i+len(`<main class="card">`):]), `<p class="client-band">`) {
 			t.Error("band is not the first thing in the card")
 		}
 	})

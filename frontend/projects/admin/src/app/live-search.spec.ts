@@ -63,8 +63,7 @@ describe('LiveSearch', () => {
     const options = el.querySelectorAll('[role=option]');
     expect(options.length).toBe(3); // two matches and "All results"
     expect(options[0].textContent).toContain('alice@example.org');
-    key('ArrowDown');
-    key('ArrowDown');
+    key('ArrowDown'); // typing makes the first match active; one arrow reaches the second
     key('Enter');
     expect(nav).toHaveBeenCalledWith(['/objects', 'admins', 'attributes']);
     fixture.detectChanges();

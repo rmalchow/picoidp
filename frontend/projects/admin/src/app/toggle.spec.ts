@@ -1,8 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Toggle } from '@idp/kit';
+import { Toggle } from '@idp/shared';
 
-@Component({ imports: [Toggle], template: `<idp-toggle [checked]="on()" (changed)="on.set($event)">Enabled</idp-toggle>` })
+@Component({ imports: [Toggle], template: `<kit-toggle [checked]="on()" (changed)="on.set($event)">Enabled</kit-toggle>` })
 class Host {
   readonly on = signal(false);
 }

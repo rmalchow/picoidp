@@ -1,0 +1,137 @@
+/*
+ * The page head and its title row, shared by the admin and the profile app (openspec page-head-pager-shared).
+ * Rows of a minimum height: a page's content starts at about the same height on every page, loading or not, with or
+ * without tabs; a row grows only when its content needs more room. Names are kit-: the rules carry no app's vocabulary.
+ */
+
+/* ---- page head: breadcrumb, title row ------------------------------------------------------------ */
+/* <kit-page-head> (frontend/shared-ui/angular/page-head.ts): four rows of a minimum height, kept when empty, so a page's
+   content starts at about the same height on every page, before its data arrives and with or without tabs; a row grows
+   only when its content needs more room (a very long title). The notice row follows. */
+.kit-page-head {
+  display: grid;
+  grid-template-rows: minmax(1.5rem, auto) minmax(2.5rem, auto) minmax(1.5rem, auto) minmax(2.5rem, auto) auto;
+  row-gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.kit-page-head > div {
+  min-width: 0;
+  overflow: hidden;
+}
+.kit-page-head > .kit-ph-crumbs,
+.kit-page-head > .kit-ph-sub {
+  display: flex;
+  align-items: center;
+}
+.kit-page-head > .kit-ph-crumbs .kit-crumbs {
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+/* The title row holds the more menu and its move/delete dialogs: they must overflow it, not be clipped. */
+.kit-page-head > .kit-ph-title {
+  display: flex;
+  align-items: center;
+  overflow: visible;
+}
+/* The notice row: the in-flow notice of the last action, between the tabs and the content (picogit's .kit-ph-notice).
+   Hidden when empty, so no gap is left; with a notice it takes a space above. */
+.kit-page-head > .kit-ph-notice {
+  overflow: visible;
+}
+.kit-page-head > .kit-ph-notice:not(:has(*)) {
+  display: none;
+}
+.kit-ph-notice:not(:empty) {
+  margin-top: var(--space-4);
+}
+/* The bottom line drawn as an inset shadow, under the active tab's underline, also without tabs. */
+.kit-page-head > .kit-ph-tabs {
+  display: flex;
+  align-items: stretch;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+.kit-page-head > .kit-ph-tabs .kit-tabs {
+  flex: 1;
+  margin: 0;
+  border-bottom: 0;
+  flex-wrap: nowrap;
+}
+.kit-page-head > .kit-ph-tabs .kit-tabs > a {
+  margin-bottom: 0;
+  margin-right: var(--space-4);
+  padding: var(--space-2) var(--space-1);
+}
+.kit-page-heading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.kit-page-heading h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-2xl);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kit-page-heading .kit-pill {
+  flex: none;
+}
+/* The actions of the headline, on its right (a "New" button): the headline row's second slot. */
+.kit-ph-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  margin-inline-start: auto;
+}
+.kit-page-heading .grow {
+  flex: 1;
+}
+.kit-page-sub {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.kit-crumbs ol {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kit-crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+.kit-crumbs li + li::before {
+  content: '›';
+  opacity: 1;
+}
+.kit-crumbs a {
+  color: var(--color-link);
+}
+.kit-crumbs a:hover {
+  text-decoration: underline;
+}
+.kit-crumbs [aria-current='page'] {
+  color: var(--color-text);
+}
+.kit-crumbs a:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-s);
+}
+@container (max-width: 40rem) {
+  .kit-crumbs li:not(:first-child):not(:last-child) {
+    display: none;
+  }
+}

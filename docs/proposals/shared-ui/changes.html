@@ -49,19 +49,19 @@
 <h3>S1 · <code>shared-ui-foundation</code></h3>
 <dl>
   <dt>Why</dt><dd>Nothing can be shared until the files have a home the build can reach. Today the tokens and
-    component styles sit inside <code>frontend/projects/kit/src/styles/</code>, which only the two apps read.</dd>
+    component styles sit inside <code>frontend/projects/idp-shared/src/styles/</code>, which only the two apps read.</dd>
   <dt>What changes</dt><dd><ul>
-    <li><code>shared-ui/styles/</code> takes the six kit stylesheets (tokens, base, forms, tabs, lists, menu), moved with
+    <li><code>frontend/shared-ui/styles/</code> takes the six kit stylesheets (tokens, base, forms, tabs, lists, menu), moved with
       <code>git mv</code>, so their history follows them.</li>
-    <li><code>shared-ui/angular/index.ts</code> exists and exports a version constant, reached through a
+    <li><code>frontend/shared-ui/angular/index.ts</code> exists and exports a version constant, reached through a
       <code>@shared-ui</code> path alias in <code>frontend/tsconfig.json</code>.</li>
     <li><code>angular.json</code> lists the moved stylesheets in both apps' build configurations.</li>
-    <li><code>deploy/Dockerfile</code> copies <code>shared-ui/</code> into the frontend build stage;
+    <li><code>deploy/Dockerfile</code> copies <code>frontend/shared-ui/</code> into the frontend build stage;
       <code>deploy/Dockerfile.dockerignore</code> admits it.</li>
     <li><code>frontend/scripts/check-css.mjs</code> reads the token file from its new place.</li>
-    <li><code>shared-ui/reference/index.html</code>: a skeleton page that lists the tokens. No screenshot check yet (S2).</li>
+    <li><code>frontend/shared-ui/reference/index.html</code>: a skeleton page that lists the tokens. No screenshot check yet (S2).</li>
     <li><code>frontend/scripts/check-shared-ui.mjs</code>: the boundary check. It fails when a file under
-      <code>shared-ui/</code> reaches outside it, or names a picoidp word (<code>idp-</code>, <code>@idp/</code>,
+      <code>frontend/shared-ui/</code> reaches outside it, or names a picoidp word (<code>idp-</code>, <code>@idp/</code>,
       <code>/api/</code>, <code>/admin</code>, <code>/profile</code>, <code>picoidp</code>). Wired into
       <code>check.sh</code>, with a test of its own that feeds it a bad fixture.</li>
   </ul></dd>
@@ -125,7 +125,7 @@
   <dt>Why</dt><dd><code>go:embed</code> cannot read outside <code>backend/</code>, so the server's stylesheet must be a copy. A
     copy that can differ silently is the drift this proposal exists to stop.</dd>
   <dt>What changes</dt><dd><ul>
-    <li><code>frontend/scripts/sync-shared-css.mjs</code> copies <code>shared-ui/styles/</code> into
+    <li><code>frontend/scripts/sync-shared-css.mjs</code> copies <code>frontend/shared-ui/styles/</code> into
       <code>backend/internal/web/static/shared/</code>, byte for byte.</li>
     <li>The copy is committed. <code>check.sh</code> runs the script in <code>--check</code> mode and fails on a difference,
       as it does for fonts today.</li>
@@ -171,7 +171,7 @@
     <code>idp-</code> names.</dd>
   <dt>What changes</dt><dd><ul>
     <li><code>top-bar.ts</code>, <code>brand-mark.ts</code>, <code>app-logo.ts</code>, <code>footer.ts</code>,
-      <code>app-tiles.ts</code> move to <code>shared-ui/angular/</code> with <code>kit-</code> selectors.</li>
+      <code>app-tiles.ts</code> move to <code>frontend/shared-ui/angular/</code> with <code>kit-</code> selectors.</li>
     <li>Each takes its brand, subtitle and links as inputs. Nothing in them names a picoidp route.</li>
     <li>Both apps and the reference page use the moved components.</li>
   </ul></dd>
@@ -187,7 +187,7 @@
 <dl>
   <dt>Why</dt><dd>The avatar and the user menu are the account surface of both apps and the sign-in bar.</dd>
   <dt>What changes</dt><dd><ul>
-    <li><code>user-menu.ts</code>, <code>avatar.ts</code> and the person chip move to <code>shared-ui/angular/</code>.</li>
+    <li><code>user-menu.ts</code>, <code>avatar.ts</code> and the person chip move to <code>frontend/shared-ui/angular/</code>.</li>
     <li>The sign-out action and the profile and admin links are inputs. Nothing hard-codes <code>/profile</code> or
       <code>/admin</code>.</li>
   </ul></dd>
@@ -204,7 +204,7 @@
   <dt>Why</dt><dd>The language menu exists twice, as an Angular component and as the sign-in <code>details</code> element, with
     different class names. The proposal's worked example.</dd>
   <dt>What changes</dt><dd><ul>
-    <li>One markup shape, written in <code>shared-ui/reference/</code>: trigger, list, current entry, other entries.</li>
+    <li>One markup shape, written in <code>frontend/shared-ui/reference/</code>: trigger, list, current entry, other entries.</li>
     <li>The Angular component (<code>lang-menu.ts</code>) renders that shape and adds the PATCH to <code>/api/me</code>
       through an input; the sign-in partial renders it with no script.</li>
     <li>The copy in <code>frontend/projects/app/…</code> of picogit is not touched; this is picoidp only.</li>
@@ -225,7 +225,7 @@
   <dt>Why</dt><dd>The page head and the pager are on every list page of both apps. The paging contract is the one
     <code>ui.md</code> D16 already decided: a total when the API returns one, one extra row otherwise.</dd>
   <dt>What changes</dt><dd><ul>
-    <li>The page head (title, subtitle, actions, tab row slot) moves to <code>shared-ui/angular/</code>.</li>
+    <li>The page head (title, subtitle, actions, tab row slot) moves to <code>frontend/shared-ui/angular/</code>.</li>
     <li><code>pager.ts</code> and <code>paging.ts</code> move, and the two modes of D16 are one component with an input.</li>
     <li>Lists and tables use the shared styles from S1 under their <code>kit-</code> names.</li>
   </ul></dd>
@@ -245,7 +245,7 @@
   <dt>What changes</dt><dd><ul>
     <li>Comparison first, written in the change's <code>design.md</code>: the keyboard table of <code>ui.md</code> and
       <code>ci-ux/combobox.html</code> against both implementations.</li>
-    <li>The chosen one moves to <code>shared-ui/angular/</code>, and the top search uses it.</li>
+    <li>The chosen one moves to <code>frontend/shared-ui/angular/</code>, and the top search uses it.</li>
   </ul></dd>
   <dt>Specs</dt><dd>ADD <code>shared-ui</code> requirement: one combobox, with the keyboard behaviour of the reference.</dd>
   <dt>Depends on</dt><dd>S6</dd>
@@ -260,7 +260,7 @@
   <dt>Why</dt><dd>Menus, dialogs, confirm, notices, icons, and the small helpers (debounce, dismiss, search key, digits, http,
     toggle) are used by many screens and by the sign-in pages. None has an app name in it.</dd>
   <dt>What changes</dt><dd><ul>
-    <li>Moved to <code>shared-ui/angular/</code> with <code>kit-</code> names: <code>menu-keys.ts</code>, the menu,
+    <li>Moved to <code>frontend/shared-ui/angular/</code> with <code>kit-</code> names: <code>menu-keys.ts</code>, the menu,
       dialog and confirm parts, notices, <code>icon.ts</code>, <code>icons.ts</code>, the helpers listed above, and the
       theme service of <code>theme.ts</code>.</li>
     <li>Focus returns to the opener after a dialog closes (<code>ui.md</code> UI-7).</li>
@@ -281,7 +281,7 @@
   <dt>Why</dt><dd>The generator and its checks are the one piece of plumbing every shared part relies on. <code>ui.md</code>
     5.3 wants one canonical copy, not a second one that drifts.</dd>
   <dt>What changes</dt><dd><ul>
-    <li><code>frontend/scripts/i18n.mjs</code> moves to <code>shared-ui/i18n/</code>, and each app's paths stay in
+    <li><code>frontend/scripts/i18n.mjs</code> moves to <code>frontend/shared-ui/i18n/</code>, and each app's paths stay in
       <code>i18n/config.json</code>.</li>
     <li>The <code>kit.*</code> area is named as owned by shared-ui, and the boundary check covers its files.</li>
     <li>The language list stays in <code>i18n/languages.json</code>. No language is added (roadmap D1 to D3).</li>
@@ -296,7 +296,7 @@
 </div>
 
 <h2>F · Extraction</h2>
-<p>Not split here. The move of <code>shared-ui/</code> into its own repository, and the adoption by the other three apps,
+<p>Not split here. The move of <code>frontend/shared-ui/</code> into its own repository, and the adoption by the other three apps,
   is a separate proposal once S1 to S12 are archived.</p>
 
 <h2>Coverage check</h2>

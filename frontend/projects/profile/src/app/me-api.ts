@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { type Application, type Page, type ThemeBrand, followLanguage } from '@idp/kit';
+import { type Application, type Page, type ThemeBrand, followLanguage } from '@idp/shared';
 import { firstValueFrom } from 'rxjs';
 
 /** GET /api/me. */

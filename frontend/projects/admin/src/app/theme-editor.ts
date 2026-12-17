@@ -1,21 +1,21 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { type ApiError, Dismiss, Icon, Toggle, apiError, listOf } from '@idp/kit';
+import { type ApiError, Dismiss, Icon, IdpBrandMark, Toggle, apiError, listOf } from '@idp/shared';
 import { AdminApi, type ClientObj, type LoginTheme, type ThemeField, type ThemeImage, type ThemeImageField, type ThemeText, type ThemeValuesOf } from './admin-api';
 import { T, type Key, t } from './i18n';
-import { BACKGROUND_PRESETS, BUILT_IN, CORNERS, FONTS, LOGO_PLATES, SHADOWS, THEME_TEXTS, TOPBARS, fontStack, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
+import { BACKGROUND_PRESETS, BUILT_IN, THEME_TEXTS, TOPBARS, type ThemeValues, applied, isHex, normalAccent } from './login-theme';
 import { Notices } from './notices';
 import { patchOf } from './rules';
 import { PRESET_STYLES, ThemePreview } from './theme-preview';
 
-/** A field's label, and its name in running text ("heading"; in German the label). */
+/** A field's label, and its name in running text ("accent"; in German the label). */
 const LABEL = (k: ThemeField): Key => `admin.theme.field.${k}`;
 const NAME = (k: ThemeField): Key => `admin.theme.name.${k}`;
-const FIELDS: readonly ThemeField[] = ['wordmark', 'heading', 'message', 'accent', 'font', 'corners', 'shadow', 'topbar', 'logo_plate', 'logo', 'background'];
+const FIELDS: readonly ThemeField[] = ['wordmark', 'accent', 'topbar', 'logo', 'background'];
 /** The rows of the string fields: the background preset is part of the background's row (theme-looks). */
 const TEXT_ROWS = THEME_TEXTS.filter((k): k is Exclude<ThemeText, 'background_preset'> => k !== 'background_preset');
-/** The choices' levels, in order (theme-looks design Decision 4). */
-const LEVELS: Partial<Record<ThemeText, readonly string[]>> = { corners: CORNERS, shadow: SHADOWS, topbar: TOPBARS, logo_plate: LOGO_PLATES };
+/** The choices' levels, in order (theme-looks design Decision 4; topbar-style). */
+const LEVELS: Partial<Record<ThemeText, readonly string[]>> = { topbar: TOPBARS };
 const IMAGES: readonly ThemeImageField[] = ['logo', 'background'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 /** The image endpoints' body limit (admin-api "Theme administration"), checked when a file is picked. */
@@ -31,8 +31,7 @@ type Staged = { file: File; url: string } | 'remove';
 
 function valuesOf(t: LoginTheme | null): ThemeValues {
   return {
-    wordmark: t?.wordmark ?? '', heading: t?.heading ?? '', message: t?.message ?? '', accent: t?.accent ?? '', font: t?.font ?? '',
-    corners: t?.corners ?? '', shadow: t?.shadow ?? '', topbar: t?.topbar ?? '', logo_plate: t?.logo_plate ?? '', background_preset: t?.background_preset ?? '',
+    wordmark: t?.wordmark ?? '', accent: t?.accent ?? '', topbar: t?.topbar ?? '', background_preset: t?.background_preset ?? '',
   };
 }
 
@@ -52,7 +51,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  */
 @Component({
   selector: 'idp-theme-editor',
-  imports: [Dismiss, Icon, NgTemplateOutlet, T, ThemePreview, Toggle],
+  imports: [Dismiss, Icon, IdpBrandMark, NgTemplateOutlet, T, ThemePreview, Toggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-card-head">
@@ -60,10 +59,10 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       @if (editable() && loaded()) {
         <div class="kit-form-actions">
           @if (editing()) {
-            <button type="submit" [attr.form]="uid" class="kit-btn primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'admin.common.save' | t }}</button>
+            <button type="submit" [attr.form]="uid" class="kit-btn primary" [disabled]="busy()"><kit-icon name="check" /> {{ 'admin.common.save' | t }}</button>
             <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'admin.common.cancel' | t }}</button>
           } @else if (!allConfigured()) {
-            <button type="button" (click)="edit()" [disabled]="busy()"><idp-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
+            <button type="button" (click)="edit()" [disabled]="busy()"><kit-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
           }
         </div>
       }
@@ -85,7 +84,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
           @if (!client()) {
             <div class="kit-row colhead" aria-hidden="true">
               <span></span><span></span>
-              <span class="ch">{{ 'admin.theme.col_override' | t }} @if (configTag('overridable'); as t) { <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }</span>
+              <span class="ch">{{ 'admin.theme.col_override' | t }} @if (configTag('overridable'); as t) { <span class="kit-pill"><kit-icon name="lock" class="lock" />{{ t }}</span> }</span>
             </div>
           }
           @for (k of texts; track k) {
@@ -96,17 +95,14 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
             @let desc = inh ? ('admin.theme.follows' | t) : null;
             <div class="kit-row">
               <div class="lbl">
-                <label class="adm-label" [attr.for]="uid + k">{{ label(k) | t }}</label>
-                @if (conf) { <span><span class="kit-pill" [id]="uid + 'tag-' + k"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
+                <label class="kit-label" [attr.for]="uid + k">{{ label(k) | t }}</label>
+                @if (conf) { <span><span class="kit-pill" [id]="uid + 'tag-' + k"><kit-icon name="lock" class="lock" />{{ conf }}</span></span> }
               </div>
               <div class="val">
                 @switch (k) {
-                  @case ('message') {
-                    <textarea [id]="uid + k" rows="4" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
-                      [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)"></textarea>
-                  }
+                  @case ('topbar') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
                   @case ('accent') {
-                    <div class="accent" idpDismiss (dismissed)="palette.set(false)">
+                    <div class="accent" kitDismiss (dismissed)="palette.set(false)">
                       <button type="button" class="swatch" [class.inherit]="accentFollows()" [attr.aria-label]="'admin.theme.accent_colour' | t" aria-haspopup="true" [attr.aria-description]="desc"
                         [attr.aria-expanded]="palette()" [disabled]="ro() || off" (click)="palette.set(!palette())"><span [style.background]="swatch()"></span></button>
                       @if (palette()) {
@@ -125,25 +121,11 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                         </div>
                       }
                       <input type="text" [id]="uid + k" [attr.aria-label]="'admin.theme.accent_hex' | t" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()"
-                        [disabled]="off" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
+                        [disabled]="off || ro()" [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
                     </div>
                   }
-                  @case ('font') {
-                    <!-- Two choices, each named and drawn in its font (theme-fonts); on the default, Roboto Condensed is the built-in one, sent as ''. -->
-                    <div class="fonts" role="radiogroup" [attr.aria-label]="label(k) | t" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc"
-                      [attr.aria-describedby]="conf ? uid + 'tag-' + k : null">
-                      @for (o of fonts; track o.value) {
-                        <button type="button" role="radio" [attr.aria-checked]="fontShown() === o.value" [class.is-current]="fontShown() === o.value"
-                          [style.font-family]="stack(o.value)" [disabled]="ro() || off" (click)="pickFont(o.value)">{{ o.family }}</button>
-                      }
-                    </div>
-                  }
-                  @case ('corners') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
-                  @case ('shadow') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
-                  @case ('topbar') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
-                  @case ('logo_plate') { <ng-container [ngTemplateOutlet]="levels" [ngTemplateOutletContext]="{ k, inh, desc, conf, off }" /> }
                   @default {
-                    <input type="text" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off"
+                    <input type="text" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc" [value]="shownValue(k)" [attr.placeholder]="placeholder(k)" [readOnly]="ro()" [disabled]="off || ro()"
                       [attr.aria-invalid]="fieldError(k) ? true : null" [attr.aria-describedby]="conf ? uid + 'tag-' + k : null" (input)="set(k, $event)" (blur)="leave(k)" />
                   }
                 }
@@ -159,9 +141,9 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
             @let img = imageShown(w);
             <div class="kit-row">
               <div class="lbl">
-                <span class="adm-label">{{ label(w) | t }}</span>
+                <span class="kit-label">{{ label(w) | t }}</span>
                 @if (w === 'logo') { <span class="muted small">{{ 'admin.theme.logo_where' | t }}</span> }
-                @if (conf) { <span><span class="kit-pill" [id]="uid + 'tag-' + w"><idp-icon name="lock" class="lock" />{{ conf }}</span></span> }
+                @if (conf) { <span><span class="kit-pill" [id]="uid + 'tag-' + w"><kit-icon name="lock" class="lock" />{{ conf }}</span></span> }
               </div>
               <div class="val">
                 @if (w === 'background') {
@@ -182,18 +164,21 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
                   @if (imageFollows(w)) { <span class="visually-hidden">{{ 'admin.theme.follows' | t }}</span> }
                   @if (img) {
                     <img [class]="'thumb ' + w" [src]="img.url" [alt]="label(w) | t" />
+                  } @else if (w === 'logo') {
+                    <idp-brand-mark class="builtin-thumb" />
+                    <i class="muted">{{ 'admin.theme.builtin_default' | t }}</i>
                   } @else {
-                    <span class="muted">{{ (w === 'logo' ? 'admin.theme.builtin_logo' : 'admin.theme.no_image') | t }}</span>
+                    <span class="muted">{{ 'admin.theme.no_image' | t }}</span>
                   }
                   @if (editing() && !lock && !conf) {
                     <span class="box-actions">
                       <label class="kit-btn">
-                        <idp-icon name="upload" /> {{ 'admin.theme.upload' | t }}
+                        <kit-icon name="upload" /> {{ 'admin.theme.upload' | t }}
                         <input type="file" class="visually-hidden" accept="image/png,image/jpeg,image/webp" [attr.aria-label]="'admin.theme.upload_aria' | t: { name: name(w) }"
                           [disabled]="busy()" (change)="pick(w, $event)" />
                       </label>
                       @if (!client() && ownImage(w)) {
-                        <button type="button" [attr.aria-label]="'admin.theme.remove_aria' | t: { name: name(w) }" [disabled]="busy()" (click)="unset(w)"><idp-icon name="delete" /> {{ 'admin.common.remove' | t }}</button>
+                        <button type="button" [attr.aria-label]="'admin.theme.remove_aria' | t: { name: name(w) }" [disabled]="busy()" (click)="unset(w)"><kit-icon name="delete" /> {{ 'admin.common.remove' | t }}</button>
                       }
                     </span>
                   }
@@ -206,14 +191,14 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
           }
           <!-- The preview in the value column, as wide as the fields (theming-panel-tweaks). -->
           <div class="kit-row pv">
-            <div class="lbl"><span class="adm-label">{{ 'admin.theme.preview' | t }}</span></div>
+            <div class="lbl"><span class="kit-label">{{ 'admin.theme.preview' | t }}</span></div>
             <div class="val"><idp-theme-preview [theme]="preview()" [band]="band()" /></div>
           </div>
         </div>
       </form>
     }
 
-    <!-- A choice among levels (corners, shadow; theme-looks; top bar and logo plate, topbar-style), drawn like the font's. -->
+    <!-- A choice among levels (top bar, topbar-style), drawn like the choices of theme-looks. -->
     <ng-template #levels let-k="k" let-inh="inh" let-desc="desc" let-conf="conf" let-off="off">
       <div class="levels" role="radiogroup" [attr.aria-label]="label(k) | t" [id]="uid + k" [class.inh]="inh" [attr.aria-description]="desc"
         [attr.aria-describedby]="conf ? uid + 'tag-' + k : null">
@@ -228,15 +213,15 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     <ng-template #right let-k="k">
       <div class="side">
         @if (!client()) {
-          <idp-toggle [checked]="overridable(k)" [label]="'admin.theme.may_override' | t: { name: name(k) }" [readonly]="!ovrEditable()"
+          <kit-toggle [checked]="overridable(k)" [label]="'admin.theme.may_override' | t: { name: name(k) }" [readonly]="!ovrEditable()"
             (changed)="setOverridable(k, $event)" />
         } @else if (locked(k)) {
           <span class="lockmark" [attr.title]="'admin.theme.lock_title' | t: { name: name(k) }">
-            <idp-icon name="lock" class="lock" [label]="'admin.theme.lock_label' | t: { name: name(k) }" />
+            <kit-icon name="lock" class="lock" [label]="'admin.theme.lock_label' | t: { name: name(k) }" />
           </span>
         } @else if (resettable(k)) {
           <button type="button" class="kit-btn ghost icon" [title]="'admin.theme.use_default' | t" [attr.aria-label]="'admin.theme.use_default_aria' | t: { name: name(k) }"
-            [disabled]="busy()" (click)="unset(k)"><idp-icon name="reset" /></button>
+            [disabled]="busy()" (click)="unset(k)"><kit-icon name="reset" /></button>
         }
       </div>
     </ng-template>
@@ -246,7 +231,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
       <div class="kept muted">
         <span>@if (v) { {{ 'admin.theme.kept_value' | t: { client: client()!.client_id, name: name(k), value: v } }} } @else { {{ 'admin.theme.kept' | t: { client: client()!.client_id, name: name(k) } }} }</span>
         @if (configTag(k); as t) {
-          <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span>
+          <span class="kit-pill"><kit-icon name="lock" class="lock" />{{ t }}</span>
         } @else if (editing()) {
           <button type="button" class="kit-btn ghost" [disabled]="busy()" [attr.aria-label]="'admin.theme.clear_aria' | t: { client: client()!.client_id, name: name(k) }"
             (click)="unset(k)">{{ 'admin.theme.clear' | t }}</button>
@@ -255,8 +240,10 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     </ng-template>
   `,
   styles: [`
+    /* The editor is the card itself (a padded card, from its host): its head sits directly in it. */
+    :host { display: block; }
     form { display: flex; flex-direction: column; gap: var(--space-4); }
-    .intro { margin: calc(-1 * var(--space-2)) 0 var(--space-4); font-size: var(--font-size-s); }
+    .intro { margin-bottom: var(--space-4); font-size: var(--font-size-s); }
     /* label | value | right: a client's right column is one icon wide, the default's as wide as its header. */
     .grid { display: grid; grid-template-columns: 9rem minmax(0, 1fr) var(--control-height); gap: var(--space-3); align-items: start; }
     .grid.def { grid-template-columns: 9rem minmax(0, 1fr) max-content; }
@@ -275,27 +262,23 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .val { min-width: 0; }
     .val input[type=text] { width: 100%; box-sizing: border-box; }
     /* Own values in full contrast in read mode too; an inherited value dashed and muted (theming-panel-tweaks). */
-    input[type=text]:read-only:not(:disabled), textarea:read-only:not(:disabled) { color: var(--color-text); background-color: var(--color-surface); }
+    /* Own values in full contrast while the form is locked (not editing): disabled, so they take no focus. */
+    input[type=text]:disabled:not(.inh) { color: var(--color-text); background-color: var(--color-surface); -webkit-text-fill-color: var(--color-text); opacity: 1; }
     .grid .val .inh { border-style: dashed; color: var(--color-text-muted); background-color: var(--color-surface-sunken); }
     .pv > div { margin-top: var(--space-3); }
-    input::placeholder, textarea::placeholder { color: var(--color-text-muted); opacity: 1; }
-    textarea { display: block; width: 100%; box-sizing: border-box; height: calc(4 * 1.5em + 2 * var(--space-2) + 2px); padding: var(--space-2) var(--space-3);
-      font: inherit; line-height: 1.5; resize: none; color: var(--color-text); background: var(--color-surface);
-      border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); }
-    textarea:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
-    textarea:disabled { color: var(--color-disabled-text); background-color: var(--color-disabled-bg); border-color: var(--color-disabled-border); cursor: not-allowed; }
+    input::placeholder { color: var(--color-text-muted); opacity: 1; }
     .accent { position: relative; display: flex; gap: var(--space-2); }
-    /* The font choice: two options, each in its font (theme-fonts). */
-    .fonts, .levels { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-pill, 999px); background: var(--color-surface-hover); }
-    .fonts button, .levels button { border: 0; border-radius: var(--radius-pill, 999px); padding: 0.3rem 0.9rem; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-m); }
-    .fonts button.on, .levels button.on { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-1); }
-    .fonts button:disabled, .levels button:disabled { cursor: default; }
-    .fonts button.on:disabled, .levels button.on:disabled { color: var(--color-text); }
-    .fonts.inh, .levels.inh { border-style: dashed; }
-    .fonts.inh button.on, .levels.inh button.on { color: var(--color-text-muted); box-shadow: none; }
+    /* The choice among levels: options in a segmented control. */
+    .levels { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-pill, 999px); background: var(--color-surface-hover); }
+    .levels button { border: 0; border-radius: var(--radius-pill, 999px); padding: 0.3rem 0.9rem; background: transparent; color: var(--color-text-muted); font-size: var(--font-size-m); }
+    .levels button.is-current { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-1); }
+    .levels button:disabled { cursor: default; }
+    .levels button.is-current:disabled { color: var(--color-text); }
+    .levels.inh { border-style: dashed; }
+    .levels.inh button.is-current { color: var(--color-text-muted); box-shadow: none; }
     .accent input { flex: 1 1 auto; min-width: 0; }
-    idp-icon.lock { width: 1rem; height: 1rem; color: var(--color-text-muted); }
-    .kit-pill idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
+    kit-icon.lock { width: 1rem; height: 1rem; color: var(--color-text-muted); }
+    .kit-pill kit-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; }
     .lockmark { display: inline-flex; }
     button.icon { width: var(--control-height); min-height: var(--control-height); padding: 0; }
     .swatch { flex: none; width: var(--control-height); height: var(--control-height); padding: 3px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface); cursor: pointer; }
@@ -318,6 +301,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .thumb-box.inherit img { opacity: 0.5; }
     .thumb-box.over { border: 2px dashed var(--color-primary); background: var(--color-primary-subtle); }
     .box-actions { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
+    .builtin-thumb { display: block; flex: none; height: 2.25rem; }
     .thumb.logo { display: block; max-height: calc(4rem - 2 * var(--space-2)); max-width: 16rem; min-width: 0; }
     .thumb.background { display: block; height: calc(4rem - 2 * var(--space-2)); aspect-ratio: 16 / 10; object-fit: cover; border-radius: 4px; }
     .kept { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--space-2));
@@ -334,10 +318,10 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; padding: 3px; border: 1px solid var(--color-border);
       border-radius: var(--radius-m); background: var(--color-surface); color: var(--color-text-muted); font-size: var(--font-size-xs); cursor: pointer; }
     .tile .sw { display: block; width: 4.5rem; height: 2.75rem; border-radius: 4px; }
-    .tile.on { border-color: var(--color-primary); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-primary); }
+    .tile.is-current { border-color: var(--color-primary); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-primary); }
     .tile:disabled { cursor: default; }
-    .tiles.inh .tile.on { border-style: dashed; box-shadow: none; color: var(--color-text-muted); }
-    .tiles.inh .tile.on .sw { opacity: 0.6; }
+    .tiles.inh .tile.is-current { border-style: dashed; box-shadow: none; color: var(--color-text-muted); }
+    .tiles.inh .tile.is-current .sw { opacity: 0.6; }
   `, PRESET_STYLES],
 })
 export class ThemeEditor {
@@ -353,8 +337,6 @@ export class ThemeEditor {
   protected readonly bgPresets = BACKGROUND_PRESETS;
   protected readonly images = IMAGES;
   protected readonly presets = PRESETS;
-  protected readonly fonts = FONTS;
-  protected readonly stack = fontStack;
 
   /** Loading is keyed on this (design Decision 13): another client's id resets the editor. */
   private readonly id = computed(() => this.client()?.id ?? null);
@@ -476,7 +458,7 @@ export class ThemeEditor {
     return t('admin.settings.configured');
   }
 
-  /** A field's name in running text: "heading". */
+  /** A field's name in running text: "accent". */
   protected name(k: ThemeField): string {
     return t(NAME(k));
   }
@@ -492,7 +474,7 @@ export class ThemeEditor {
   }
 
   protected placeholder(k: ThemeText): string {
-    return this.inherited(k) || (k === 'message' ? t('admin.theme.no_message') : '');
+    return this.inherited(k);
   }
 
   /**
@@ -631,16 +613,6 @@ export class ThemeEditor {
    */
   protected leave(k: ThemeText): void {
     if (this.client() && this.editing() && this.form()[k] === '') this.typed.update((t) => t.filter((x) => x !== k));
-  }
-
-  /** The font a choice shows as chosen: the own, inherited or built-in one. */
-  protected fontShown(): string {
-    return this.shownValue('font') || BUILT_IN.font;
-  }
-
-  /** A font chosen: on the default the built-in Roboto Condensed is '' (nothing of the theme's own). */
-  protected pickFont(v: string): void {
-    this.setValue('font', !this.client() && v === BUILT_IN.font ? '' : v);
   }
 
   /** A preset: sets the field and closes the picker. */

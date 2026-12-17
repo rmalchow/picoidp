@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { type Application, type Page, type ThemeBrand, followLanguage } from '@idp/kit';
+import { type Application, type Page, type ThemeBrand, followLanguage } from '@idp/shared';
 import { firstValueFrom } from 'rxjs';
 import { KINDS, PLURAL } from './rules';
 
@@ -168,7 +168,7 @@ export interface Session {
 }
 
 /** A page of a cursor listing: `next` is the cursor of the following page, null at the end. */
-export type { Page } from '@idp/kit';
+export type { Page } from '@idp/shared';
 
 /** A membership, a row of a group's members or of a user's memberships, newest first; it names its user and group by id only. */
 export interface Membership {
@@ -253,15 +253,6 @@ export interface AclEntry {
   via?: Ref;
 }
 
-export interface Effective {
-  permissions: Permission[];
-  entries: AclEntry[];
-  /** `read` held without an entry giving it: the user holds access to objects below (read extends upwards). */
-  read_from_below: boolean;
-  /** `read` held as a current member of this group, without an entry giving it. */
-  read_as_member: boolean;
-}
-
 export interface AuditEvent {
   id: string;
   occurred_at: string;
@@ -303,17 +294,10 @@ export interface ThemeImage {
  */
 export interface LoginTheme {
   wordmark: string;
-  heading: string;
-  message: string;
   accent: string;
-  /** `roboto-condensed` or `noto-sans`; '' inherits (theme-fonts). */
-  font: string;
-  /** theme-looks: the corners, the card's shadow, and the background preset (the background image's alternative); '' inherits. */
-  corners: string;
-  shadow: string;
-  /** topbar-style: the top bar's style (follow, dark or accent) and the logo plate (none or light); '' inherits. */
+  /** topbar-style: the top bar's style (follow, dark or accent); '' inherits. */
   topbar: string;
-  logo_plate: string;
+  /** theme-looks: the background preset (the background image's alternative); '' inherits. */
   background_preset: string;
   logo: ThemeImage | null;
   background: ThemeImage | null;
@@ -334,8 +318,8 @@ export interface LoginTheme {
 /** A theme's values, as the default's values in a client's answer. */
 export type ThemeValuesOf = Pick<LoginTheme, ThemeText | ThemeImageField>;
 
-/** The theme's string fields: the texts, the accent, the font and the looks (theme-looks). */
-export type ThemeText = 'wordmark' | 'heading' | 'message' | 'accent' | 'font' | 'corners' | 'shadow' | 'topbar' | 'logo_plate' | 'background_preset';
+/** The theme's string fields: the wordmark, the accent, the top bar style and the background preset (theme-looks). */
+export type ThemeText = 'wordmark' | 'accent' | 'topbar' | 'background_preset';
 export type ThemeImageField = 'logo' | 'background';
 /** The fields "Clients may override" names: the background covers its preset. */
 export type ThemeField = Exclude<ThemeText, 'background_preset'> | ThemeImageField;
@@ -536,9 +520,6 @@ export class AdminApi {
     await firstValueFrom(this.http.delete(`/api/objects/${enc(id)}/acl/${enc(entryId)}`));
   }
 
-  effective(id: string, userId?: string): Promise<Effective> {
-    return this.get<Effective>(`/api/objects/${enc(id)}/effective`, userId ? { user: userId } : undefined);
-  }
 
   /** "Send sign-in": mails the user where to sign in (no secret) and opens their address to sign-in codes for 7 days. */
   async sendSignIn(id: string): Promise<void> {
@@ -665,8 +646,14 @@ export class AdminApi {
   }
 
   /** `since` (inclusive) and `until` (exclusive): RFC 3339 times. */
-  audit(opts: { object?: string; before?: string; since?: string; until?: string; limit?: number } = {}): Promise<Page<AuditEvent>> {
+  /** The audit trail, newest first; `actor` is a principal's id, `action` one of auditActions(). */
+  audit(opts: { object?: string; actor?: string; action?: string; before?: string; since?: string; limit?: number } = {}): Promise<Page<AuditEvent>> {
     return this.get<Page<AuditEvent>>('/api/audit', params(opts));
+  }
+
+  /** Every action an audit event is recorded with: the values the audit trail's action filter takes. */
+  auditActions(): Promise<string[]> {
+    return this.get<{ actions: string[] }>('/api/audit/actions').then((r) => r.actions);
   }
 }
 

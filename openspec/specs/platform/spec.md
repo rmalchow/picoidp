@@ -409,20 +409,28 @@ SHALL NOT create, change or delete clients, users, groups or folders.
 - **WHEN** `IDP_SETTING_REQUIRE_MFA=true` is set
 - **THEN** the binary refuses to start and the message names `IDP_SETTING_REQUIRE_MFA`
 
+#### Scenario: Removed theme field in the file
+- **WHEN** the settings file sets `default.font: noto-sans`
+- **THEN** the binary refuses to start and the message names `default.font` as an unknown key
+
+#### Scenario: Removed theme field by variable
+- **WHEN** `IDP_SETTING_TOPBAR=dark` is set
+- **THEN** the binary refuses to start and the message names `IDP_SETTING_TOPBAR` as an unknown setting
+
 #### Scenario: Empty variable
 - **WHEN** the settings file sets `default.accent: "#0b5cad"` and `IDP_SETTING_ACCENT` is set to the empty string
 - **THEN** the default's accent is `#0b5cad`
 
 #### Scenario: Theme overrides from the file
-- **WHEN** the settings file sets `default.theme_overridable: [wordmark, heading]`
-- **THEN** clients may override exactly the wordmark and the heading of the theme
+- **WHEN** the settings file sets `default.theme_overridable: [wordmark, accent]`
+- **THEN** clients may override exactly the wordmark and the accent of the theme
 
 #### Scenario: Theme overrides by variable
-- **WHEN** `IDP_SETTING_THEME_OVERRIDABLE=[heading, message]` is set
-- **THEN** clients may override exactly the heading and the message of the theme
+- **WHEN** `IDP_SETTING_THEME_OVERRIDABLE=[accent, logo]` is set
+- **THEN** clients may override exactly the accent and the logo of the theme
 
 #### Scenario: Sign-in field in the theme list
-- **WHEN** the settings file sets `default.theme_overridable: [heading, second_factor_methods]`
+- **WHEN** the settings file sets `default.theme_overridable: [wordmark, second_factor_methods]`
 - **THEN** the binary refuses to start and the message names `default.theme_overridable`
 
 #### Scenario: Settings file missing
@@ -478,15 +486,15 @@ SHALL NOT create, change or delete clients, users, groups or folders.
 - **THEN** the binary refuses to start, and the message names `clients.crm.allow_signup` and says that it is server-wide
 
 #### Scenario: Theme overrides on a client
-- **WHEN** the settings file sets `clients.crm.theme_overridable: [heading]`
+- **WHEN** the settings file sets `clients.crm.theme_overridable: [wordmark]`
 - **THEN** the binary refuses to start and the message names `clients.crm.theme_overridable`
 
 #### Scenario: Client theme value under a configured lock
-- **WHEN** the settings file sets `default.theme_overridable: [heading]` and `clients.crm.logo`
+- **WHEN** the settings file sets `default.theme_overridable: [wordmark]` and `clients.crm.logo`
 - **THEN** the binary refuses to start and the message names `clients.crm.logo`
 
 #### Scenario: Client not found
-- **WHEN** the settings file sets `clients.billing.heading` and no client `billing` exists
+- **WHEN** the settings file sets `clients.billing.wordmark` and no client `billing` exists
 - **THEN** the binary starts, logs a warning naming `clients.billing`, and configures nothing for any client `billing`
 
 #### Scenario: Client created after the start
@@ -522,15 +530,15 @@ that apply. Configured values SHALL NOT be recorded in the audit trail.
 - **THEN** `/theme/default.css` sets `#0b5cad`
 
 #### Scenario: Configured client without a stored row
-- **WHEN** crm has no stored settings and the settings file sets `clients.crm.heading: Sign in to Sales CRM`
-- **THEN** crm's sign-in page shows `Sign in to Sales CRM` and links `/theme/{crm}.css`, which is served
+- **WHEN** crm has no stored settings and the settings file sets `clients.crm.wordmark: Sales CRM`
+- **THEN** crm's sign-in page title ends in `· Sales CRM` and links `/theme/{crm}.css`, which is served
 
 #### Scenario: Configured logo of a client without a stored row
 - **WHEN** crm has no stored settings, the settings file sets `clients.crm.logo`, and crm's sign-in page is served
 - **THEN** the page shows crm's configured logo from `/theme/{crm}/logo`, not the default's
 
 #### Scenario: Configured client deleted
-- **WHEN** the settings file sets `clients.crm.heading`, and crm is deleted while the binary runs
+- **WHEN** the settings file sets `clients.crm.wordmark`, and crm is deleted while the binary runs
 - **THEN** `/theme/{crm}.css` answers 404
 
 #### Scenario: Sign-in decision

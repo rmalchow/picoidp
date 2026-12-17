@@ -6,7 +6,7 @@ order: 4
 
 ## What it is for
 
-Theme (wordmark, heading, message, accent, logo, background, which theme fields clients may
+Theme (wordmark, accent, logo, background, which theme fields clients may
 override), sign-in (whether a second factor is required, which methods count, the mail fallback, whether a
 passkey signs in alone, and the admin app's own requirement) and sign-up (allow sign-up, require
 approval, sign-up folder) are normally set by administrators in the admin app (Settings, and each
@@ -47,9 +47,6 @@ Start from `deploy/settings.example.yaml`. Every key is optional.
 default:
   # Theme of the sign-in pages.
   wordmark: ACME                     # at most 40 characters; "" fixes the built-in one
-  heading: Sign in to ACME           # at most 80 characters, one line
-  message: |                         # at most 500 characters; line breaks are kept
-    Use your company account.
   accent: "#0b5cad"                  # QUOTED; any colour, text on it is chosen automatically
   logo: /config/logo.png            # absolute path; PNG, JPEG or WebP, at most 2 MiB
   background: /config/background.jpg
@@ -75,11 +72,10 @@ default:
 
   # Theme fields clients may set for themselves; [] fixes "none". Leave it out and every theme
   # field stays overridable (unless an administrator locks some in the admin app).
-  theme_overridable: [wordmark, heading, message, accent, logo]
+  theme_overridable: [wordmark, accent, logo, background]
 
 clients:
   crm:                               # a client id (not the display name)
-    heading: Sign in to Sales CRM
     accent: "#c2410c"
     logo: /config/crm-logo.png       # theme fields only; each allowed by default.theme_overridable
 ```
@@ -88,10 +84,10 @@ Keys:
 
 | Key | Type | Default scope | Client scope |
 |---|---|---|---|
-| `wordmark`, `heading`, `message` | text | yes | yes, if overridable |
+| `wordmark` | text | yes | yes, if overridable |
 | `accent` | `"#rrggbb"` | yes | yes, if overridable |
 | `logo`, `background` | absolute file path | yes | yes, if overridable |
-| `theme_overridable` | list of the six theme field names | yes | **no** |
+| `theme_overridable` | list of the four theme field names | yes | **no** |
 | `second_factor_methods` | list of `totp`, `passkey`, each once; `[]` for none ([how strongly users sign in](/docs/admin/configuration/#how-strongly-users-sign-in)) | yes | **no** |
 | `admin_second_factor_methods` | list of `totp`, `passkey`, each once; `[]` for the server's | yes | **no** |
 | `second_factor_required`, `second_factor_user_verification`, `mail_fallback`, `passkey_first_factor` | `true` / `false` | yes | **no** |
@@ -122,6 +118,7 @@ Each of these **stops the start**, naming the key and its line:
 
 - a file that is missing, unreadable, not a regular file, or larger than 64 KiB;
 - invalid YAML, or more than one document (`---`);
+- a removed theme key (`heading`, `message`, `font`, `corners`, `shadow`, `logo_plate`);
 - an unknown key (`sign_inn`) or a duplicate key, including the removed sign-in keys (`require_mfa`,
   `require_passkey`, `passkey_key_uv`, `passkey_key`, `passkey_synced_uv`, `passkey_synced`,
   `overridable`) and any sign-in or sign-up key under a client;
@@ -134,7 +131,7 @@ Each of these **stops the start**, naming the key and its line:
 - any value or image the admin API would refuse (too long, a malformed accent, image too large or
   not PNG/JPEG/WebP);
 - a malformed client id or folder path, or the built-in client id `idp-admin`;
-- `theme_overridable` under a client, or a field in it that is not one of the six theme fields;
+- `theme_overridable` under a client, or a field in it that is not one of the four theme fields;
 - a client theme field that the configured `default.theme_overridable` does not let clients override
   (the configuration contradicts itself).
 
@@ -181,7 +178,7 @@ configured field as **Set by configuration**, whichever of the two set it.
 | Kind | In the file | Shell or `docker run -e` | compose `environment:` (map form) | Kubernetes `env:` / Helm `env:` |
 |---|---|---|---|---|
 | Text | `wordmark: ACME` | `IDP_SETTING_WORDMARK=ACME` | `IDP_SETTING_WORDMARK: ACME` | `value: "ACME"` |
-| Text with spaces | `heading: Sign in to ACME` | `IDP_SETTING_HEADING="Sign in to ACME"` | `IDP_SETTING_HEADING: Sign in to ACME` | `value: "Sign in to ACME"` |
+| Text with spaces | `wordmark: Example Corp` | `IDP_SETTING_WORDMARK="Example Corp"` | `IDP_SETTING_WORDMARK: Example Corp` | `value: "Example Corp"` |
 | Yes/no | `allow_signup: false` | `IDP_SETTING_ALLOW_SIGNUP=false` | `IDP_SETTING_ALLOW_SIGNUP: "false"` | `value: "false"` |
 | Colour (starts with `#`) | `accent: "#0b5cad"` | `IDP_SETTING_ACCENT='"#0b5cad"'` | `IDP_SETTING_ACCENT: "'#0b5cad'"` | `value: "'#0b5cad'"` |
 | Path or folder | `signup_folder: /signups` | `IDP_SETTING_SIGNUP_FOLDER=/signups` | `IDP_SETTING_SIGNUP_FOLDER: /signups` | `value: "/signups"` |
@@ -246,8 +243,6 @@ IDP_SETTING_THEME_OVERRIDABLE='[]'                    # no item
 
 ```sh
 IDP_SETTING_WORDMARK=ACME
-IDP_SETTING_HEADING="Sign in to ACME"
-IDP_SETTING_MESSAGE="Use your company account."
 IDP_SETTING_ACCENT='"#0b5cad"'
 IDP_SETTING_LOGO=/config/logo.png
 IDP_SETTING_BACKGROUND=/config/background.jpg
@@ -261,12 +256,17 @@ IDP_SETTING_ADMIN_REFUSE_MAIL_FALLBACK=true
 IDP_SETTING_ALLOW_SIGNUP=false
 IDP_SETTING_REQUIRE_APPROVAL=true
 IDP_SETTING_SIGNUP_FOLDER=/signups
-IDP_SETTING_THEME_OVERRIDABLE='[wordmark, heading, message]'
+IDP_SETTING_THEME_OVERRIDABLE='[wordmark, accent, logo, background]'
 ```
 
 **Upgrading from 0.7.** Up to 0.7 the variables had a syntax of their own. Lists were comma lists
 (`totp,passkey`, now `[totp, passkey]`), `none` was the empty methods list (now `[]`), and the name
 had to be upper-case. A comma list or `none` now stops the start with `must be a list of …`.
+
+**Theme keys removed.** The keys `heading`, `message`, `font`, `corners`, `shadow` and `logo_plate`
+are no longer settings, in the file and as `IDP_SETTING_*` variables. Delete them before upgrading: the start
+is refused while any of them is set. `theme_overridable` names only `wordmark`, `accent`, `topbar`, `logo` and `background`.
+The top bar style, `topbar`, is still a setting.
 
 ## Caveats
 

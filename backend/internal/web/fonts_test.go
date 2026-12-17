@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"io"
 	"regexp"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"gorm.io/gorm"
 
 	"gitlab.rand0m.me/share/idp/backend/internal/db/dbtest"
-	"gitlab.rand0m.me/share/idp/backend/internal/directory"
 )
 
 // TestFonts: the one copy of the fonts (theme-fonts): fonts.css revalidated and compressed when
@@ -75,22 +73,10 @@ func TestFonts(t *testing.T) {
 			}
 		}
 
-		// The pages link the stylesheet and preload the head's latin slice; a theme of Noto Sans
-		// alone links a theme stylesheet and preloads Noto Sans.
+		// The pages link the stylesheet and preload the head's latin slice, with or without a theme.
 		page := body(f.do(t, "GET", "/login", "", nil))
-		if !strings.Contains(page, `<link rel="stylesheet" href="/static/fonts/fonts.css">`) || !strings.Contains(page, fontPreload[""]) || keyOf(page) != "" {
+		if !strings.Contains(page, `<link rel="stylesheet" href="/static/fonts/fonts.css">`) || !strings.Contains(page, fontPreload) || keyOf(page) != "" {
 			t.Errorf("built-in page: %s", page)
-		}
-		noto := "noto-sans"
-		if _, err := f.dir.UpdateTheme(context.Background(), directory.System, directory.DefaultSettingsID, directory.ThemePatch{Font: &noto}); err != nil {
-			t.Fatal(err)
-		}
-		page = body(f.do(t, "GET", "/login", "", nil))
-		if !strings.Contains(page, fontPreload["noto-sans"]) || keyOf(page) != "default" {
-			t.Errorf("Noto Sans page: %s", page)
-		}
-		if b := body(f.do(t, "GET", "/theme/default.css", "", nil)); !strings.Contains(b, "--font: 'Noto Sans';") {
-			t.Errorf("theme stylesheet: %q", b)
 		}
 	})
 }

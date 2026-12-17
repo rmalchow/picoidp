@@ -37,7 +37,7 @@ async function setup(entries: Entry[] = []) {
   await new Promise((r) => setTimeout(r));
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('.add-row button')].map((b) => b.textContent!.trim());
+  const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('.kit-add-row button')].map((b) => b.textContent!.trim());
   return { fixture, el, buttons, api };
 }
 
@@ -66,8 +66,8 @@ describe('Relations memberships', () => {
 describe('Relations add row', () => {
   it('ends the list with only the search until a pick, then the form with Cancel and Add bottom right', async () => {
     const { fixture, el, buttons } = await setup();
-    const row = el.querySelector('.add-row')!;
-    expect(row).toBe(el.querySelector('section')!.querySelector('.kit-rows ~ .add-row'));
+    const row = el.querySelector('.kit-add-row')!;
+    expect(row).toBe(el.querySelector('section')!.querySelector('.kit-rows ~ .kit-add-row'));
     expect(row.querySelector('input')!.placeholder).toBe('Add…');
     expect(row.querySelector('input[type=date]')).toBeNull();
     expect(buttons()).toEqual([]);
@@ -77,8 +77,8 @@ describe('Relations add row', () => {
     // the picked chips come first, then the search, then expiry and note
     expect([...row.children].map((c) => c.tagName.toLowerCase()).slice(0, 2)).toEqual(['ul', 'idp-picker']);
     expect(row.querySelector('input[type=date]')).not.toBeNull();
-    expect([...row.querySelectorAll('.form-foot button')].map((b) => b.textContent!.trim())).toEqual(['Cancel', 'Add']);
-    (row.querySelector('.form-foot button.ghost') as HTMLButtonElement).click();
+    expect([...row.querySelectorAll('.kit-form-foot button')].map((b) => b.textContent!.trim())).toEqual(['Cancel', 'Add']);
+    (row.querySelector('.kit-form-foot button.ghost') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(row.querySelector('input[type=date]')).toBeNull();
     expect(row.textContent).not.toContain('nina');
@@ -131,6 +131,6 @@ describe('Relations add row', () => {
     expect(text).toContain('Temporary');
     expect(row.querySelector('a.kit-chip-name')).toBeNull();
     expect(row.querySelector('button[title="Renew"]')).toBeNull();
-    expect(row.querySelector('idp-confirm')).not.toBeNull();
+    expect(row.querySelector('kit-confirm')).not.toBeNull();
   });
 });

@@ -1,40 +1,48 @@
 import { TestBed } from '@angular/core/testing';
-import { UserMenu } from '@idp/kit';
+import { UserMenu } from '@idp/shared';
 
-describe('UserMenu (kit)', () => {
-  beforeEach(() => {
-    localStorage.removeItem('idp.theme');
-    document.documentElement.removeAttribute('data-theme');
-  });
-
+describe('UserMenu (shared)', () => {
   function setup() {
     const fixture = TestBed.createComponent(UserMenu);
     fixture.componentRef.setInput('user', { display_name: 'Erika Admin', avatar_url: null });
+    fixture.componentRef.setInput('accountLabel', 'Account of Erika Admin');
     fixture.componentRef.setInput('profileHref', 'https://www.idp.acmealias.org/profile/');
+    fixture.componentRef.setInput('profileLabel', 'My profile');
+    fixture.componentRef.setInput('adminLabel', 'Administration');
+    fixture.componentRef.setInput('lightLabel', 'Light mode');
+    fixture.componentRef.setInput('darkLabel', 'Dark mode');
+    fixture.componentRef.setInput('signOutLabel', 'Sign out');
+    fixture.componentRef.setInput('signOutHref', '/logout');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     const button = el.querySelector<HTMLButtonElement>('button.who')!;
     return { fixture, el, button };
   }
 
-  it('offers My profile, the other theme by name, and Sign out last', async () => {
+  it('offers the given links, the other mode by its label, and Sign out last', () => {
     const { fixture, el, button } = setup();
     expect(button.getAttribute('aria-haspopup')).toBe('menu');
+    expect(button.getAttribute('aria-label')).toBe('Account of Erika Admin');
     button.click();
     fixture.detectChanges();
     const items = [...el.querySelectorAll('[role=menuitem]')].map((i) => i.textContent!.trim());
     expect(items).toEqual(['My profile', 'Dark mode', 'Sign out']);
     expect(el.querySelector('a[role=menuitem]')!.getAttribute('href')).toBe('https://www.idp.acmealias.org/profile/');
-    el.querySelectorAll<HTMLButtonElement>('button[role=menuitem]')[0].click();
-    fixture.detectChanges();
-    expect(document.documentElement.dataset['theme']).toBe('dark');
-    expect(localStorage.getItem('idp.theme')).toBe('dark');
-    button.click();
-    fixture.detectChanges();
-    expect(el.querySelector('button[role=menuitem]')!.textContent!.trim()).toBe('Light mode');
   });
 
-  it('posts Sign out to the given action, else links the confirmation page', () => {
+  it('emits the mode switch when the mode item is chosen, and closes', () => {
+    const { fixture, el, button } = setup();
+    const switched = vi.fn();
+    fixture.componentInstance.themeSwitch.subscribe(switched);
+    button.click();
+    fixture.detectChanges();
+    el.querySelectorAll<HTMLButtonElement>('button[role=menuitem]')[0].click();
+    fixture.detectChanges();
+    expect(switched).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[role=menu]')).toBeNull();
+  });
+
+  it('posts Sign out to the given action, else links the given address', () => {
     const { fixture, el, button } = setup();
     button.click();
     fixture.detectChanges();

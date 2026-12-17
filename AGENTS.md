@@ -12,8 +12,9 @@ stays small on purpose: when in doubt, leave it out.
 
 ```
 backend/            Go module: cmd/idp (the one binary), internal/, migrations/<dialect>/, scripts/ (what CI runs)
-frontend/           Angular workspace, two apps (profile, admin) and a shared kit; built into backend/internal/spa/dist, embedded
-i18n/               every text the code shows, per language (README.md); frontend/scripts/i18n.mjs generates the files the code reads
+frontend/           Angular workspace, two apps (profile, admin) and a shared kit; built into backend/internal/spa/dist, embedded.
+                    Also `reference`, the development-only shared-components page (`ng serve reference`, port 4440), never built into the apps
+i18n/               every text the code shows, per language (README.md); frontend/shared-ui/i18n/i18n.mjs generates the files the code reads
 development/        local stack: `development/dev` is the entry point
 deploy/             production Dockerfile, compose/{sqlite,postgres,mariadb}, helm/picoidp (chart)
 docs/               development.md (local stack), proposals/ (shaping)

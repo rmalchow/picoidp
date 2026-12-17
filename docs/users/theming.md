@@ -1,6 +1,6 @@
 ---
 title: "Theming"
-description: "Branding the sign-in pages: wordmark, heading, message, accent colour, font, corners, shadow, top bar, logo plate, logo and background, by default and per application."
+description: "Branding the sign-in pages: wordmark, accent colour, logo and background, by default and per application."
 order: 9
 ---
 
@@ -8,25 +8,18 @@ order: 9
 
 Theming changes the look of the idp's **sign-in pages**: sign-in, the second step, sign-up, password
 reset, sign-out, and the error and notice pages. The default theme also brands My profile and the admin app:
-their accent, their font and their top bar's logo and wordmark (from their next load). The sign-in pages and the apps
+their accent and their top bar's logo and wordmark (from their next load). The sign-in pages and the apps
 share one top bar: the logo on the left (on a phone the logo alone), and once signed in the account menu on the right.
 
 | Field | Where it shows | Rules |
 |---|---|---|
 | Wordmark | Every page title (`Sign in · ACME`), the top bar logo's text alternative, and text beside the logo in the top bar (not on a phone). The default theme's wordmark also shows in the apps' top bar | Plain text, one line, at most 40 characters |
-| Heading | Replaces "Sign in" on the sign-in page. Shown as written in every language: leave it empty to keep the built-in heading, which follows the page's language | Plain text, one line, at most 80 characters |
-| Message | Under the heading on the sign-in page, line breaks kept; shown as written in every language | Plain text, at most 500 characters |
-| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The default theme's accent also colours My profile and the administration (from their next load) | `#` and six hex digits; any colour |
-| Font | The text of every page: **Roboto Condensed** (the built-in font) or **Noto Sans**, wider and rounder. The default theme's font is also the apps' | One of the two |
-| Corners | How round the card, fields and buttons of the sign-in pages are: **Square**, **Small**, **Medium** (built-in), **Large** or **Round** (pill-shaped fields and buttons). The apps keep their own | One of the five |
-| Shadow | The sign-in card's shadow: **None**, **Soft** (built-in) or **Strong** | One of the three |
-| Top bar | The colour of the top bar on the sign-in pages and in the apps: **Follow the colour scheme** (built-in: white in light mode, dark grey in dark mode), **Dark** (dark in both modes) or **Accent** (the accent colour, with white or black text, whichever reads better). The page below keeps its colour scheme | One of the three |
-| Logo plate | Whether the logo sits on a light plate in the top bar: **None** (built-in) or **Light**. A plate is drawn only on a dark or accent bar, and on a bar that follows the colour scheme in dark mode; a dark logo on a dark bar needs **Light** | One of the two |
-| Organisation logo | The top bar, in place of the built-in logo, at most 2rem high and 10rem wide; on a light plate where the logo plate says so. The default theme's logo also heads the apps' top bar. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
+| Accent | Buttons, links and the focus ring; lighter and darker shades are derived from it. The top bar is filled with it when its style is Accent. The default theme's accent also colours My profile and the administration (from their next load) | `#` and six hex digits; any colour |
+| Organisation logo | The top bar, in place of the built-in logo, at most 2rem high and 10rem wide, set on the accent-filled bar without a plate. The default theme's logo also heads the apps' top bar. My apps and the admin Overview show the client's own [logo](/docs/users/applications/#logo) instead | PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 512 × 128 |
 | Background | Fills the page behind the sign-in card: either one of the included backgrounds, drawn in the accent colour (**Plain**, **Aurora** (built-in: the accent and its opposite colour glowing on a sky of a third colour), **Gradient**, **Dots**, **Grid**, and the bolder **Spectrum**, a rainbow from the accent to its opposite colour, and **Deep**, dark in both schemes). **Dots** and **Grid** have patches of brighter dots or lines that seem to stand off the page, arranged differently on every page load; or your own image, shown as it is, with a soft glow under the card (darker in light mode, lighter in dark mode). Choosing one replaces the other | An included background, or PNG, JPEG or WebP, upload ≤ 2 MiB; scaled down to fit 2560 × 1600, stored as JPEG |
 
-**Languages.** Both fonts cover Latin (with Central European and Vietnamese letters), Cyrillic and
-Greek. Hebrew is drawn in Noto Sans Hebrew whichever font is chosen; a browser downloads only the
+**Fonts and languages.** Every page is set in Roboto Condensed, which covers Latin (with Central European
+and Vietnamese letters), Cyrillic and Greek. Hebrew is drawn in Noto Sans Hebrew; a browser downloads only the
 parts of the fonts a page shows, so an English page loads no Hebrew font. Chinese, Japanese, Korean
 and other scripts use the system's fonts, which every desktop and phone ships.
 
@@ -39,15 +32,19 @@ and the other lines and marks drawn in the accent use its text shade, the accent
 lightened) only as far as needed to stay readable on the page: `#0b5cad` keeps its colour, `#f59e0b`
 becomes `#935f07` for links. The administration follows the same rule.
 
-Without any theme, the pages show the built-in look: the built-in lockup (the card and the name PicoIDP,
-in the accent), the heading "Sign in", the accent `#0b5cad`, and the title
-`Sign in · PicoIDP`.
+Without any theme, the pages show the built-in look: the built-in card in the accent, with the name PicoIDP beside it, the accent `#0b5cad`, and the title `Sign in · PicoIDP`. The sign-in pages have no heading
+row and no message: the top bar carries the name.
 
-**The top bar always shows a logo: yours, else the built-in one; the wordmark beside it only when you
-set one.** With a wordmark and no logo, the bar shows the built-in card with your wordmark beside it; with
-neither, the built-in lockup, card and name PicoIDP in one. The wordmark sits on the baseline the name has
-in the lockup, in any font, and your logo is centred on the wordmark's capitals. The built-in logo and
-lockup are drawn in the accent's text shade (above), so a client with its own accent gets them in its colour.
+**The top bar has a style**: **Follow the colour scheme** (the default: white in the light scheme, dark grey in the
+dark one), **Dark** (dark in both schemes, light text), or **Accent** (filled with the accent, white or black text,
+whichever reads better; the built-in blue `#0b5cad` where no accent is set). Set it in the Theme editor; a client
+may choose its own only where the default lets clients override it.
+
+**The top bar always shows a logo: yours, else the built-in one, without a plate; the wordmark beside it only
+when you set one.** With a wordmark and no logo, the bar shows the built-in card with your wordmark beside it; with
+neither, the built-in card with the name PicoIDP beside it. The wordmark sits on the baseline the name has
+beside the card, in Roboto Condensed, and your logo is centred on the wordmark's capitals. The built-in logo is
+drawn in a shade of the accent, and near-black on an Accent bar, so they stay readable.
 The bar stays opaque over a background image. The built-in logo is also available as an SVG in any
 colour: `docs/brand/builtin-logo.svg` in the repository, drawn in `currentColor`.
 
@@ -61,7 +58,7 @@ wins, anything it leaves empty comes from the default, and anything empty in bot
 look.
 
 **The default decides which fields clients may override.** Each field of the default theme has a
-"Clients may override" switch; all six are on unless switched off. A field switched off is **locked**:
+"Clients may override" switch; all four are on unless switched off. A field switched off is **locked**:
 a client cannot set it, and every client's sign-in page shows the default's value for it. A value a
 client already had before the lock is **kept but has no effect**: the client's Theming tab names it
 ("crm's own organisation logo has no effect") and offers to clear it. Switching the field back on brings that value
@@ -72,8 +69,6 @@ Example, as the development data sets it up:
 | Field | Default theme | crm's theme | crm's sign-in page shows |
 |---|---|---|---|
 | Wordmark | `ACME` | — | `ACME` (title `Sign in · ACME`) |
-| Heading | `Sign in to ACME` | `Sign in to Sales CRM` | `Sign in to Sales CRM` |
-| Message | `Use your company account.` | — | `Use your company account.` |
 | Accent | `#0b5cad` | `#c2410c` | orange `#c2410c` |
 | Logo | blue ACME logo | orange logo | crm's logo |
 | Background | — | — | Aurora, in orange |
@@ -120,7 +115,6 @@ switch it between the two colour schemes; it starts in the one the admin app sho
 - **A locked field** (one the default does not let clients override) shows the default's value in the
   same following look on the client, cannot be changed, and has a lock right of it. A value the
   client kept from before the lock is named under the row; while editing, **Clear** empties it on Save.
-- **Corners, shadow, top bar and logo plate** are rows of buttons, like the font: the chosen one is marked.
 - **Background** shows the seven included backgrounds as tiles, drawn in the accent being edited,
   above the image's box. Choosing a tile drops the uploaded image on Save, and uploading an image
   deselects the tiles.

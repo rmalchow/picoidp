@@ -1,0 +1,610 @@
+/*
+ * Lists of directory objects, shared by both apps: the list's rows and row actions, the entity chip, pills,
+ * the toolbar and its search field, the empty state. Kind accents and app-only layout are in the apps'
+ * own stylesheets (app-prefixed). Kit components live in the kit layer (2.3).
+ */
+@layer kit {
+  /* ---- pills (kit-pill, with tones) ---------------------------------------------------------- */
+  .kit-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: none;
+    padding: 0.05rem var(--space-2);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    background: var(--color-surface-hover);
+    kit-icon {
+      width: 0.9em;
+      height: 0.9em;
+    }
+  }
+  .kit-pill.bad {
+    color: var(--tone-bad);
+    background: var(--tone-bad-bg);
+  }
+  .kit-pill.warn {
+    color: var(--tone-warn);
+    background: var(--tone-warn-bg);
+  }
+  .kit-pill.ok {
+    color: var(--tone-ok);
+    background: var(--tone-ok-bg);
+  }
+  .kit-pill.info {
+    color: var(--tone-info);
+    background: var(--tone-info-bg);
+  }
+
+  /* A permission held (a pill whose revoke button is always visible). */
+.kit-pill > button {
+  display: inline-flex;
+  width: 1.5rem;
+  min-height: 1.5rem;
+  margin: -0.25rem -0.5rem -0.25rem 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+.kit-pill > button kit-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: auto;
+}
+.kit-pill > button:hover {
+  background: var(--color-danger-subtle);
+  color: var(--color-danger);
+}
+
+  /* A line between a toolbar's filters and the pager (or between two groups of controls). */
+.kit-toolbar-divider {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  min-height: var(--control-height);
+  background: var(--color-border);
+}
+
+  /* ---- the entity chip (chip.ts) -------------------------------------------------------------- */
+  .kit-chip {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  /* A list chip with one line (a folder) centres it on its icon, like the two-line rows beside it. */
+  .kit-chip.kit-chip-list {
+    align-items: center;
+  }
+  .kit-chip-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    overflow: hidden;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    color: var(--k);
+    background: var(--k-bg);
+    kit-icon {
+      width: 1.125rem;
+      height: 1.125rem;
+    }
+    kit-avatar {
+      width: 100%;
+      height: 100%;
+      color: var(--k);
+      background: var(--k-bg);
+    }
+    kit-app-logo {
+      --app-logo-size: 100%;
+    }
+  }
+  .kit-chip-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.35;
+  }
+  .kit-chip-l1 {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    min-width: 0;
+    min-height: 1.35em;
+  }
+  .kit-chip-name {
+    font-weight: 500;
+    color: var(--color-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  a.kit-chip-name:hover {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+  .kit-chip-email {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    overflow-wrap: anywhere;
+  }
+  .kit-chip-l1 .kit-pill {
+    align-self: center;
+  }
+  .kit-chip-path {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.3rem;
+    font-size: var(--font-size-s);
+    color: var(--color-text-muted);
+  }
+  .kit-chip-path a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .kit-chip-path a:hover {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+  .kit-chip-path .sep {
+    opacity: 0.55;
+  }
+  .kit-chip-l3 {
+    font-size: var(--font-size-s);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+  /* A gone or disabled object: its name and icon read as inactive, the state is also in its text (case 3). */
+  .kit-chip.is-inactive .kit-chip-name {
+    color: var(--color-text-muted);
+  }
+  .kit-chip.is-inactive .kit-chip-ico {
+    opacity: 0.6;
+  }
+  /* Compact: the icon centred against the text; name, kind and email share one baseline. */
+  .kit-chip.kit-chip-compact {
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .kit-chip-compact .kit-chip-ico {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .kit-chip-compact .kit-chip-ico kit-icon {
+    width: 1rem;
+    height: 1rem;
+  }
+  .kit-chip-compact .kit-chip-ico kit-avatar {
+    font-size: 0.7rem;
+  }
+  .kit-chip.kit-chip-inline {
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .kit-chip-inline .kit-chip-ico {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .kit-chip-inline .kit-chip-ico kit-icon {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+
+  /* ---- rows ------------------------------------------------------------------------------------ */
+  .kit-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .kit-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 3rem;
+    padding: var(--space-2) var(--space-5);
+  }
+  .kit-row:hover {
+    background: var(--color-surface-hover);
+  }
+  .kit-row > .kit-row-chip {
+    flex: 1;
+  }
+  /* Separators span the row inside its padding. `~`, not `+`: a row after an inserted item keeps its separator. */
+  .kit-row ~ .kit-row::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: var(--space-5);
+    left: var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+  .kit-row-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-1) var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    text-align: right;
+  }
+  /* Row actions are visible at rest in muted text (6.1.5, F5); the hover only adds the colour. */
+  .kit-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: none;
+    color: var(--color-text-muted);
+  }
+  /* While a row asks, its other actions step aside. */
+  .kit-row-actions:has(.asking) > :not(.asking) {
+    display: none;
+  }
+  /* A row's yes/no actions (approve, apply; reject, withdraw): round, tinted on hover or focus. */
+  .kit-btn.icon.ok {
+    border-radius: 50%;
+  }
+  .kit-btn.icon.danger {
+    border-radius: 50%;
+  }
+  .kit-row:is(:hover, :focus-within) .kit-btn.icon.ok,
+  .kit-btn.icon.ok:hover {
+    color: var(--tone-ok);
+    background: var(--tone-ok-bg);
+  }
+  .kit-row:is(:hover, :focus-within) .kit-btn.icon.danger {
+    color: var(--color-danger);
+    background: var(--color-danger-subtle);
+  }
+  .kit-btn.icon.ok:hover:not(:disabled) {
+    color: var(--color-text-inverse);
+    background: var(--tone-ok);
+  }
+  .kit-btn.icon.danger:hover:not(:disabled) {
+    color: var(--color-text-inverse);
+    background: var(--color-danger);
+  }
+  @media (hover: none) {
+    .kit-btn.icon.ok {
+      color: var(--tone-ok);
+      background: var(--tone-ok-bg);
+    }
+    .kit-btn.icon.danger {
+      color: var(--color-danger);
+      background: var(--color-danger-subtle);
+    }
+  }
+  .kit-list-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+  }
+  .kit-row-error {
+    padding: 0 var(--space-5) var(--space-3);
+  }
+
+  /* ---- bars: a card head and a toolbar share one pattern. Left: a headline or the filters; right: the pager, action
+     buttons or nothing. One band of at least --card-head-height; content that wraps or expands makes the bar grow (a minimum,
+     never a fixed height). ----------- */
+  .kit-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    box-sizing: border-box;
+    min-height: var(--card-head-height);
+    padding: 0 var(--space-5);
+    border-bottom: 1px solid var(--color-border);
+  }
+  /* The filters: always visible; `[ Filters ]` and `[ Clear ]` belong to the box, which takes the bar's left slot. */
+  .kit-filters {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+  }
+  .kit-filters-title {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  /* Two slots: the left one (a headline or the filters) takes the rest of the bar; the right one (the pager, action
+     buttons) takes the room its content needs, counted from the end. With no right slot, the left runs the full width. */
+  .kit-toolbar > kit-pager,
+  .kit-toolbar > .kit-pager-host,
+  .kit-toolbar > .kit-actions {
+    flex: none;
+    margin-inline-start: auto;
+  }
+  .kit-card-head > h2 {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  /* One height for every control in a bar: inputs (dates included), selects, buttons, the pager's. */
+  .kit-toolbar :is(input, select, button) {
+    box-sizing: border-box;
+    height: var(--control-height);
+    min-height: var(--control-height);
+  }
+  /* A card head's action slot for filters and the pager (a card without a headline): the controls are sized as in
+     a toolbar, with no padding or border of the slot's own; the head carries the divider. */
+  .kit-card-head > .kit-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    flex: none;
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+  .kit-card-head > .kit-card-actions > kit-pager,
+  .kit-card-head > .kit-card-actions > .kit-pager-host {
+    flex: none;
+  }
+  .kit-card-head > .kit-card-actions :is(input, select, button) {
+    box-sizing: border-box;
+    height: var(--control-height);
+    min-height: var(--control-height);
+  }
+  .kit-search-field {
+    flex: 1 1 16rem;
+    min-width: 0;
+    max-width: var(--card-narrow);
+  }
+
+  /* ---- empty states --------------------------------------------------------------------------- */
+  .kit-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: center;
+    padding: var(--space-7) var(--space-5);
+    color: var(--color-text-muted);
+  }
+  .kit-empty p {
+    margin: 0;
+    max-width: 32rem;
+  }
+  .kit-empty .kit-big-ico {
+    width: 3rem;
+    height: 3rem;
+  }
+  .kit-empty .kit-big-ico kit-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .kit-empty.sm {
+    padding: var(--space-5);
+    gap: var(--space-2);
+  }
+
+  /* ---- narrow: the page padding ---------------------------------------------------------------- */
+  @media (max-width: 48rem) {
+    .kit-row,
+    .kit-toolbar,
+    .kit-list-foot {
+      padding-left: var(--space-4);
+      padding-right: var(--space-4);
+    }
+    .kit-row ~ .kit-row::before {
+      left: var(--space-4);
+      right: var(--space-4);
+    }
+    .kit-card-head,
+    .kit-card > .kit-card-pad,
+    .kit-card-body {
+      padding-inline: var(--space-4);
+    }
+    .kit-card.kit-card-hpadded > :not(.kit-card-head, .kit-toolbar, .kit-card-pad) {
+      margin-inline: var(--space-4);
+    }
+    .kit-row {
+      flex-wrap: wrap;
+    }
+    .kit-row > .kit-row-chip {
+      flex: 1 1 0;
+    }
+    .kit-row-meta {
+      order: 3;
+      flex-basis: 100%;
+      justify-content: flex-start;
+      text-align: left;
+      padding-left: 2.5rem;
+    }
+  }
+}
+
+/* Kind accents: the colour of a directory object's kind (the icon and its tint). Shared by both apps. */
+@layer kit {
+  .kit-k-folder {
+    --k: var(--kind-folder);
+    --k-bg: var(--kind-folder-bg);
+  }
+  .kit-k-user {
+    --k: var(--kind-user);
+    --k-bg: var(--kind-user-bg);
+  }
+  .kit-k-group {
+    --k: var(--kind-group);
+    --k-bg: var(--kind-group-bg);
+  }
+  .kit-k-client {
+    --k: var(--kind-client);
+    --k-bg: var(--kind-client-bg);
+  }
+  /* A page that is no kind of object (Audit log, Search): the same circle, neutral. */
+  .kit-big-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    color: var(--k);
+    background: var(--k-bg);
+  }
+  .kit-big-ico kit-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .kit-big-ico kit-avatar {
+    width: 100%;
+    height: 100%;
+    font-size: var(--font-size-m);
+    color: var(--k);
+    background: var(--k-bg);
+  }
+  .kit-big-ico.plain {
+    --k: var(--color-text-muted);
+    --k-bg: var(--color-surface-hover);
+  }
+
+  /* One line between a card's head and its rows: the head's divider. A toolbar right under the head draws none of its
+     own, and a table right under a toolbar draws no top line of its header. */
+  .kit-card-head + .kit-toolbar {
+    border-bottom: 0;
+  }
+  .kit-toolbar + .kit-table th {
+    border-top: 0;
+  }
+  /* A data table's header cells: the list header's words (font, weight, case, colour, padding), on any table of .kit-table. */
+  .kit-table th {
+    padding: var(--space-3) var(--space-5) var(--space-2);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    text-align: start;
+  }
+
+/* ---- list pages: the grid of a list row at 64rem and up (object-list.ts) ----------------------- */
+  /* A row: flex by default (icon | main | end); a row that uses the kit-list-* cells gets the grid at 64rem. */
+  .kit-list-row {
+    display: flex; align-items: flex-start; gap: var(--space-2) var(--space-3); min-width: 0; padding-block: var(--row-py);
+  }
+  .kit-list-row > .kit-list-name {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .kit-list-row > .kit-list-path,
+  .kit-list-row > .kit-list-state {
+    padding-left: 2.75rem;
+    font-size: var(--font-size-s);
+    color: var(--color-text-muted);
+  }
+  .kit-list-row > .kit-list-path:empty,
+  .kit-list-row > .kit-list-state:empty {
+    display: none;
+  }
+  .kit-list-row > .kit-list-act {
+    display: none;
+  }
+  .kit-list-path {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.3rem;
+    min-width: 0;
+  }
+  .kit-list-path a {
+    color: var(--color-text-muted);
+    text-decoration: none;
+  }
+  .kit-list-path a:hover {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+  .kit-list-path .sep {
+    opacity: 0.55;
+  }
+  .kit-list-state {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  /* Narrow: the last sign-in under the state, labelled, as the column head is not shown. */
+  .kit-list-row > .kit-list-seen {
+    padding-left: 2.75rem;
+    font-size: var(--font-size-s);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  @media (min-width: 64rem) {
+    /* Only rows that use the columns (the name cell); a row of other content keeps its own layout. */
+    .kit-list-row:has(> .kit-list-name) {
+      display: grid;
+      grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) auto;
+      column-gap: var(--space-4);
+      min-block-size: 3rem;
+    }
+    .kit-list-row > .kit-list-name {
+      flex: none;
+    }
+    .kit-list-row > .kit-list-path,
+    .kit-list-row > .kit-list-state,
+    .kit-list-row > .kit-list-seen {
+      padding-left: 0;
+    }
+    .kit-list-row > .kit-list-path:empty,
+    .kit-list-row > .kit-list-state:empty {
+      display: block;
+    }
+    .kit-list-row > .kit-list-act {
+      display: flex;
+    }
+    .kit-list-head {
+      display: grid;
+      grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 2.5rem;
+      column-gap: var(--space-4);
+      padding: var(--space-3) var(--space-5) var(--space-2);
+      font-size: var(--font-size-xs);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--color-text-muted);
+    }
+    /* Users: a Last sign-in column before the action. */
+    .kit-list-row.kit-list-users {
+      grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 7rem auto;
+    }
+    .kit-list-head.kit-list-users {
+      grid-template-columns: minmax(16rem, 1.4fr) minmax(12rem, 1fr) minmax(10rem, 0.8fr) 7rem 2.5rem;
+    }
+    .kit-list-seen .kit-list-label {
+      display: none;
+    }
+  }
+  .kit-list-head {
+    display: none;
+  }
+  @media (min-width: 64rem) {
+    .kit-list-head {
+      display: grid;
+    }
+  }
+}

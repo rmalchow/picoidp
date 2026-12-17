@@ -9,29 +9,18 @@ import (
 	"unicode/utf8"
 )
 
-// Theme text limits, in characters; also the MariaDB column lengths (login-theming design.md
+// The theme's text limit, in characters; also the MariaDB column length (login-theming design.md
 // Decision 3).
-const (
-	maxWordmark = 40
-	maxHeading  = 80
-	maxMessage  = 500
-)
+const maxWordmark = 40
 
 // Theme is the login theme, the first group of columns of a Settings row. Every field is ""
 // when it inherits: from the default theme for a client's, from the built-in look for the
 // default's. The images' bytes are not part of it (ThemeImage).
 type Theme struct {
 	Wordmark string `gorm:"column:wordmark"`
-	Heading  string `gorm:"column:heading"`
-	Message  string `gorm:"column:message"` // may hold "\n"
-	Accent   string `gorm:"column:accent"`  // "#rrggbb", lower case
-	Font     string `gorm:"column:font"`    // one of Fonts
-	Corners  string `gorm:"column:corners"` // one of CornersValues
-	Shadow   string `gorm:"column:shadow"`  // one of ShadowValues
-	// Topbar is the top bar's style, one of TopbarValues, and LogoPlate whether a logo sits on a light
-	// plate, one of LogoPlateValues (topbar-style design.md Decision 1).
-	Topbar    string `gorm:"column:topbar"`
-	LogoPlate string `gorm:"column:logo_plate"`
+	Accent   string `gorm:"column:accent"` // "#rrggbb", lower case
+	// Topbar is the top bar's style, one of TopbarValues (topbar-style design.md Decision 1).
+	Topbar string `gorm:"column:topbar"`
 	// BackgroundPreset is the background drawn by the pages' stylesheet, one of BackgroundPresets;
 	// at most one of it and the background image is stored (theme-looks design.md Decision 2).
 	BackgroundPreset string `gorm:"column:background_preset"`
@@ -51,33 +40,30 @@ func (t Theme) IsZero() bool { return t == Theme{} }
 // ThemePatch changes the non-nil fields; "" makes a field inherit again. Overridable, the
 // default's only, replaces the fields clients may override when non-nil.
 type ThemePatch struct {
-	Wordmark, Heading, Message, Accent, Font *string
-	Corners, Shadow, BackgroundPreset        *string
-	Topbar, LogoPlate                        *string
-	Overridable                              *[]string
+	Wordmark, Accent *string
+	Topbar           *string
+	BackgroundPreset *string
+	Overridable      *[]string
 }
 
 // ThemeFields are the theme's field names, in canonical order: the API's field names and the
-// names in the default's lists of fields clients may or may not override.
-var ThemeFields = []string{"wordmark", "heading", "message", "accent", "font", "corners", "shadow", "topbar", "logo_plate", "logo", "background"}
+// names in the default's lists of fields clients may or may not override. The theme cut
+// (login-theme-cut) left the wordmark, accent, logo and background; the top bar style came back
+// (topbar-style-restore).
+var ThemeFields = []string{"wordmark", "accent", "topbar", "logo", "background"}
 
-// The values of the theme's choices (theme-looks design.md Decisions 3, 4), each list's built-in
-// value named by BuiltinLooks. background_preset is not a name of ThemeFields: it is half of the
-// background, locked and overridden with it.
-var (
-	BackgroundPresets = []string{"plain", "aurora", "gradient", "dots", "grid", "spectrum", "deep"}
-	CornersValues     = []string{"square", "small", "medium", "large", "round"}
-	ShadowValues      = []string{"none", "soft", "strong"}
-	// TopbarValues: follow the colour scheme (today's look), dark in both, or the accent.
-	TopbarValues    = []string{"follow", "dark", "accent"}
-	LogoPlateValues = []string{"none", "light"}
-	// BuiltinLooks are the values the built-in look draws, by field.
-	BuiltinLooks = map[string]string{"background_preset": "aurora", "corners": "medium", "shadow": "soft", "topbar": "follow", "logo_plate": "none"}
-)
+// The values of the theme's choices (theme-looks design.md Decision 3). background_preset is not a
+// name of ThemeFields: it is half of the background, locked and overridden with it.
+var BackgroundPresets = []string{"plain", "aurora", "gradient", "dots", "grid", "spectrum", "deep"}
+
+// TopbarValues: follow the colour scheme (today's look), dark in both, or the accent.
+var TopbarValues = []string{"follow", "dark", "accent"}
+
+// BuiltinLooks are the values the built-in look draws, by field.
+var BuiltinLooks = map[string]string{"background_preset": "aurora", "topbar": "follow"}
 
 // lookValues are the choices' fields with their values.
-var lookValues = map[string][]string{"background_preset": BackgroundPresets, "corners": CornersValues, "shadow": ShadowValues,
-	"topbar": TopbarValues, "logo_plate": LogoPlateValues}
+var lookValues = map[string][]string{"background_preset": BackgroundPresets, "topbar": TopbarValues}
 
 // LockName is the name of the theme field that locks field: background_preset is locked as the
 // background; every other field by its own name.
@@ -87,10 +73,6 @@ func LockName(field string) string {
 	}
 	return field
 }
-
-// Fonts are the values of a theme's font (theme-fonts design.md Decision 7): the built-in Roboto
-// Condensed, stored so that a client can return to it under a default of Noto Sans, and Noto Sans.
-var Fonts = []string{"roboto-condensed", "noto-sans"}
 
 // LockedList is the default's theme fields clients may not override (empty, never nil).
 func (t Theme) LockedList() []string {
@@ -147,9 +129,8 @@ func (t Theme) Image(which string) (contentType, digest string) {
 }
 
 // normalizeText applies Decision 3's steps to a theme text: line breaks to "\n", white space at
-// both ends trimmed, no control character (but "\n" where multiline), no format character, at
-// most max characters.
-func normalizeText(field, v string, max int, multiline bool) (string, error) {
+// both ends trimmed, one line, no control character, no format character, at most max characters.
+func normalizeText(field, v string, max int) (string, error) {
 	if !utf8.ValidString(v) {
 		return "", invalid(field, "not_utf8", "not valid UTF-8")
 	}
@@ -158,7 +139,6 @@ func normalizeText(field, v string, max int, multiline bool) (string, error) {
 	v = strings.TrimSpace(v)
 	for _, r := range v {
 		switch {
-		case r == '\n' && multiline:
 		case r == '\n' || r == '\t':
 			return "", invalid(field, "one_line", "must be one line")
 		case unicode.Is(unicode.Cc, r):
@@ -187,31 +167,16 @@ func normalizeAccent(v string) (string, error) {
 	return v, nil
 }
 
-// NormalizeThemeText checks and normalises a theme text ("wordmark", "heading" or "message") by
-// the admin API's own rules; settings configuration uses it so that the two cannot drift.
+// NormalizeThemeText checks and normalises the theme's wordmark by the admin API's own rules;
+// settings configuration uses it so that the two cannot drift.
 func NormalizeThemeText(field, v string) (string, error) {
-	switch field {
-	case "wordmark":
-		return normalizeText(field, v, maxWordmark, false)
-	case "heading":
-		return normalizeText(field, v, maxHeading, false)
-	case "message":
-		return normalizeText(field, v, maxMessage, true)
+	if field != "wordmark" {
+		return "", invalid(field, "not_text", "not a theme text")
 	}
-	return "", invalid(field, "not_text", "not a theme text")
+	return normalizeText(field, v, maxWordmark)
 }
 
-// NormalizeFont accepts "" or one of Fonts.
-func NormalizeFont(v string) (string, error) {
-	v = strings.TrimSpace(v)
-	if v != "" && !slices.Contains(Fonts, v) {
-		return "", invalid("font", "one_of", "must be one of "+strings.Join(Fonts, ", "))
-	}
-	return v, nil
-}
-
-// NormalizeLook accepts "" or one of the values of the choice field ("background_preset",
-// "corners", "shadow", "topbar" or "logo_plate").
+// NormalizeLook accepts "" or one of the values of the choice field ("background_preset" or "topbar").
 func NormalizeLook(field, v string) (string, error) {
 	v = strings.TrimSpace(v)
 	vals, ok := lookValues[field]
@@ -250,25 +215,12 @@ func ParseAccent(v string) ([3]uint8, bool) {
 // normalize validates p, returning the normalised values.
 func (p ThemePatch) normalize() (ThemePatch, error) {
 	out := ThemePatch{Overridable: p.Overridable}
-	for _, f := range []struct {
-		field     string
-		in        *string
-		out       **string
-		max       int
-		multiline bool
-	}{
-		{"wordmark", p.Wordmark, &out.Wordmark, maxWordmark, false},
-		{"heading", p.Heading, &out.Heading, maxHeading, false},
-		{"message", p.Message, &out.Message, maxMessage, true},
-	} {
-		if f.in == nil {
-			continue
-		}
-		v, err := normalizeText(f.field, *f.in, f.max, f.multiline)
+	if p.Wordmark != nil {
+		v, err := normalizeText("wordmark", *p.Wordmark, maxWordmark)
 		if err != nil {
 			return out, err
 		}
-		*f.out = &v
+		out.Wordmark = &v
 	}
 	if p.Accent != nil {
 		v, err := normalizeAccent(*p.Accent)
@@ -277,29 +229,19 @@ func (p ThemePatch) normalize() (ThemePatch, error) {
 		}
 		out.Accent = &v
 	}
-	if p.Font != nil {
-		v, err := NormalizeFont(*p.Font)
+	if p.Topbar != nil {
+		v, err := NormalizeLook("topbar", *p.Topbar)
 		if err != nil {
 			return out, err
 		}
-		out.Font = &v
+		out.Topbar = &v
 	}
-	for _, f := range []struct {
-		field string
-		in    *string
-		out   **string
-	}{
-		{"corners", p.Corners, &out.Corners}, {"shadow", p.Shadow, &out.Shadow}, {"background_preset", p.BackgroundPreset, &out.BackgroundPreset},
-		{"topbar", p.Topbar, &out.Topbar}, {"logo_plate", p.LogoPlate, &out.LogoPlate},
-	} {
-		if f.in == nil {
-			continue
-		}
-		v, err := NormalizeLook(f.field, *f.in)
+	if p.BackgroundPreset != nil {
+		v, err := NormalizeLook("background_preset", *p.BackgroundPreset)
 		if err != nil {
 			return out, err
 		}
-		*f.out = &v
+		out.BackgroundPreset = &v
 	}
 	return out, nil
 }

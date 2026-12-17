@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { type ApiError, Icon, Toggle, apiError } from '@idp/kit';
+import { type ApiError, Icon, Toggle, apiError } from '@idp/shared';
 import {
   AdminApi, type ConfiguredField, type EffectivePolicy, type ListObj, type Enrolment, POLICY_FIELDS, type Policy, type PolicyField, type PolicyPatch, type PolicyValues,
   type Ref, SECOND_FACTOR_METHODS, type SecondFactor,
@@ -98,20 +98,20 @@ function valuesOf(p: Policy | null): PolicyValues {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (loadError(); as e) {
-      <section class="kit-card"><p class="kit-notice bad" role="alert">{{ e }}</p></section>
+      <section class="kit-card kit-card-vpadded kit-card-hpadded"><p class="kit-notice bad" role="alert">{{ e }}</p></section>
     }
     @if (loaded()) {
       @for (sec of sections; track sec) {
-        <section class="kit-card" [attr.data-section]="sec">
+        <section class="kit-card kit-card-vpadded kit-card-hpadded" [attr.data-section]="sec">
           <div class="kit-card-head">
             <h2>{{ heading[sec] | t }}</h2>
             @if (editable()) {
-              <div class="kit-form-actions actions">
+              <div class="kit-form-actions">
                 @if (editing() === sec) {
-                  <button type="submit" [attr.form]="uid + sec" class="kit-btn primary" [disabled]="busy()"><idp-icon name="check" /> {{ 'admin.common.save' | t }}</button>
+                  <button type="submit" [attr.form]="uid + sec" class="kit-btn primary" [disabled]="busy()"><kit-icon name="check" /> {{ 'admin.common.save' | t }}</button>
                   <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'admin.common.cancel' | t }}</button>
                 } @else if (editing() === null && !allConfigured(sec)) {
-                  <button type="button" (click)="edit(sec)" [disabled]="busy()"><idp-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
+                  <button type="button" (click)="edit(sec)" [disabled]="busy()"><kit-icon name="edit" /> {{ 'admin.common.edit' | t }}</button>
                 }
               </div>
             }
@@ -122,11 +122,11 @@ function valuesOf(p: Policy | null): PolicyValues {
               <div class="setting">
                 <span class="lbl">{{ 'admin.policy.first_factor' | t }}</span>
                 <div class="opts thirds">
-                  <idp-toggle [checked]="true" [readonly]="true" [label]="'admin.policy.password' | t">{{ 'admin.policy.password' | t }} <span class="muted small">{{ 'admin.policy.always' | t }}</span></idp-toggle>
+                  <kit-toggle [checked]="true" [readonly]="true" [label]="'admin.policy.password' | t">{{ 'admin.policy.password' | t }} <span class="muted small">{{ 'admin.policy.always' | t }}</span></kit-toggle>
                   <span class="field" data-field="passkey_first_factor">
-                    <idp-toggle [checked]="shown().passkey_first_factor" [label]="'admin.policy.passkey_alone' | t" [readonly]="!editableField('passkey_first_factor')"
-                      (changed)="set({ passkey_first_factor: $event })">{{ 'admin.policy.passkey_alone' | t }}</idp-toggle>
-                    @if (configTag('passkey_first_factor'); as t) { <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
+                    <kit-toggle [checked]="shown().passkey_first_factor" [label]="'admin.policy.passkey_alone' | t" [readonly]="!editableField('passkey_first_factor')"
+                      (changed)="set({ passkey_first_factor: $event })">{{ 'admin.policy.passkey_alone' | t }}</kit-toggle>
+                    @if (configTag('passkey_first_factor'); as t) { <span class="kit-pill"><kit-icon name="lock" class="lock" />{{ t }}</span> }
                     @if (fieldError('passkey_first_factor'); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
                   </span>
                 </div>
@@ -136,23 +136,23 @@ function valuesOf(p: Policy | null): PolicyValues {
                 <div class="col">
                   <div class="opts thirds">
                     <span class="field" data-field="second_factor_required">
-                      <idp-toggle [checked]="shown().second_factor_required" [label]="'admin.policy.required' | t" [readonly]="!editableField('second_factor_required')"
-                        (changed)="set({ second_factor_required: $event })">{{ 'admin.policy.required' | t }}</idp-toggle>
+                      <kit-toggle [checked]="shown().second_factor_required" [label]="'admin.policy.required' | t" [readonly]="!editableField('second_factor_required')"
+                        (changed)="set({ second_factor_required: $event })">{{ 'admin.policy.required' | t }}</kit-toggle>
                     </span>
                     @for (m of methods; track m) {
-                      <idp-toggle [checked]="shown().second_factor_methods.includes(m)" [label]="methodLabel[m] | t" [readonly]="!editableField('second_factor_methods')"
-                        (changed)="setFactor(m, $event)">{{ methodLabel[m] | t }}</idp-toggle>
+                      <kit-toggle [checked]="shown().second_factor_methods.includes(m)" [label]="methodLabel[m] | t" [readonly]="!editableField('second_factor_methods')"
+                        (changed)="setFactor(m, $event)">{{ methodLabel[m] | t }}</kit-toggle>
                     }
                     <span class="field" data-field="second_factor_user_verification">
-                      <idp-toggle [checked]="shown().second_factor_user_verification" [label]="'admin.policy.uv' | t"
-                        [readonly]="!editableField('second_factor_user_verification')" (changed)="set({ second_factor_user_verification: $event })">{{ 'admin.policy.uv' | t }}</idp-toggle>
+                      <kit-toggle [checked]="shown().second_factor_user_verification" [label]="'admin.policy.uv' | t"
+                        [readonly]="!editableField('second_factor_user_verification')" (changed)="set({ second_factor_user_verification: $event })">{{ 'admin.policy.uv' | t }}</kit-toggle>
                     </span>
                     <span class="field" data-field="mail_fallback">
-                      <idp-toggle [checked]="shown().mail_fallback" [label]="'admin.policy.mail_fallback' | t" [readonly]="!editableField('mail_fallback')"
-                        (changed)="set({ mail_fallback: $event })">{{ 'admin.policy.mail_fallback' | t }}</idp-toggle>
+                      <kit-toggle [checked]="shown().mail_fallback" [label]="'admin.policy.mail_fallback' | t" [readonly]="!editableField('mail_fallback')"
+                        (changed)="set({ mail_fallback: $event })">{{ 'admin.policy.mail_fallback' | t }}</kit-toggle>
                     </span>
                     @for (f of signInTags; track f) {
-                      @if (configTag(f); as t) { <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
+                      @if (configTag(f); as t) { <span class="kit-pill"><kit-icon name="lock" class="lock" />{{ t }}</span> }
                     }
                   </div>
                   @if (needing(); as n) {
@@ -177,26 +177,26 @@ function valuesOf(p: Policy | null): PolicyValues {
                 <span class="lbl">{{ 'admin.policy.second_factor' | t }}</span>
                 <div class="col">
                   <div class="opts thirds">
-                    <idp-toggle [checked]="shown().admin_require_second_factor" [readonly]="true" [label]="'admin.policy.admin_label' | t: { label: ('admin.policy.required' | t) }">{{ 'admin.policy.required' | t }}</idp-toggle>
+                    <kit-toggle [checked]="shown().admin_require_second_factor" [readonly]="true" [label]="'admin.policy.admin_label' | t: { label: ('admin.policy.required' | t) }">{{ 'admin.policy.required' | t }}</kit-toggle>
                     @for (m of methods; track m) {
                       @if (adminMethodOff(m); as why) {
-                        <span [attr.title]="why"><idp-toggle [checked]="false" [disabled]="true" [label]="'admin.policy.admin_why' | t: { label: (methodLabel[m] | t), why }">{{ methodLabel[m] | t }}</idp-toggle></span>
+                        <span [attr.title]="why"><kit-toggle [checked]="false" [disabled]="true" [label]="'admin.policy.admin_why' | t: { label: (methodLabel[m] | t), why }">{{ methodLabel[m] | t }}</kit-toggle></span>
                       } @else {
-                        <idp-toggle [checked]="shown().admin_second_factor_methods.includes(m)" [label]="'admin.policy.admin_label' | t: { label: (methodLabel[m] | t) }"
-                          [readonly]="!editableField('admin_second_factor_methods')" (changed)="setAdminFactor(m, $event)">{{ methodLabel[m] | t }}</idp-toggle>
+                        <kit-toggle [checked]="shown().admin_second_factor_methods.includes(m)" [label]="'admin.policy.admin_label' | t: { label: (methodLabel[m] | t) }"
+                          [readonly]="!editableField('admin_second_factor_methods')" (changed)="setAdminFactor(m, $event)">{{ methodLabel[m] | t }}</kit-toggle>
                       }
                     }
                     @for (b of adminBools; track b.f) {
                       <span class="field" [attr.data-field]="b.f">
                         @if (adminForced(b.f); as w) {
-                          <span [attr.title]="w.why"><idp-toggle [checked]="w.on" [disabled]="true" [label]="'admin.policy.admin_why' | t: { label: (b.label | t), why: w.why }">{{ b.label | t }}</idp-toggle></span>
+                          <span [attr.title]="w.why"><kit-toggle [checked]="w.on" [disabled]="true" [label]="'admin.policy.admin_why' | t: { label: (b.label | t), why: w.why }">{{ b.label | t }}</kit-toggle></span>
                         } @else {
-                          <idp-toggle [checked]="shown()[b.f]" [label]="'admin.policy.admin_label' | t: { label: (b.label | t) }" [readonly]="!editableField(b.f)" (changed)="setBool(b.f, $event)">{{ b.label | t }}</idp-toggle>
+                          <kit-toggle [checked]="shown()[b.f]" [label]="'admin.policy.admin_label' | t: { label: (b.label | t) }" [readonly]="!editableField(b.f)" (changed)="setBool(b.f, $event)">{{ b.label | t }}</kit-toggle>
                         }
                       </span>
                     }
                     @for (f of adminTags; track f) {
-                      @if (configTag(f); as t) { <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
+                      @if (configTag(f); as t) { <span class="kit-pill"><kit-icon name="lock" class="lock" />{{ t }}</span> }
                     }
                   </div>
                   @for (f of adminTags; track f) {
@@ -219,8 +219,8 @@ function valuesOf(p: Policy | null): PolicyValues {
                 <div class="setting" [attr.data-field]="f.f">
                   <span class="lbl">{{ f.label | t }}</span>
                   <div class="opts">
-                    <idp-toggle [checked]="shown()[f.f]" [label]="f.label | t" [readonly]="!editableField(f.f)" (changed)="setBool(f.f, $event)" />
-                    @if (configTag(f.f); as t) { <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
+                    <kit-toggle [checked]="shown()[f.f]" [label]="f.label | t" [readonly]="!editableField(f.f)" (changed)="setBool(f.f, $event)" />
+                    @if (configTag(f.f); as t) { <span class="kit-pill"><kit-icon name="lock" class="lock" />{{ t }}</span> }
                     @if (fieldError(f.f); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
                   </div>
                 </div>
@@ -231,7 +231,7 @@ function valuesOf(p: Policy | null): PolicyValues {
                   <idp-folder-field [label]="'admin.policy.signup_folder' | t" need="create" [refusal]="'admin.policy.no_create' | t"
                     [readonly]="!editableField('signup_folder_id')" [value]="folderRef(shown().signup_folder_id)"
                     [placeholder]="folderPlaceholder()" (picked)="setFolder($event)" (cleared)="set({ signup_folder_id: null })" />
-                  @if (configTag('signup_folder_id'); as t) { <span class="kit-pill"><idp-icon name="lock" class="lock" />{{ t }}</span> }
+                  @if (configTag('signup_folder_id'); as t) { <span class="kit-pill"><kit-icon name="lock" class="lock" />{{ t }}</span> }
                   @if (fieldError('signup_folder_id'); as m) { <div class="kit-field-error" role="alert">{{ m }}</div> }
                 </div>
               </div>
@@ -246,7 +246,6 @@ function valuesOf(p: Policy | null): PolicyValues {
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--section-gap); }
-    .actions { min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
     form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
     form > .kit-notice { align-self: stretch; margin: 0; }
     /* One grid for the whole section: the labels take the first third, everything else starts at the
@@ -280,7 +279,7 @@ function valuesOf(p: Policy | null): PolicyValues {
       .opts.thirds { grid-template-columns: minmax(0, 1fr); }
     }
     .signup-clients { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-    idp-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; color: var(--color-text-muted); }
+    kit-icon.lock { width: 0.75rem; height: 0.75rem; margin-right: var(--space-1); vertical-align: -0.1em; color: var(--color-text-muted); }
   `,
 })
 export class PolicyEditor {

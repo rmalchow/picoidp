@@ -505,7 +505,7 @@ func recordedName(d map[string]any) string {
 func auditQuery(w http.ResponseWriter, r *http.Request) (directory.AuditQuery, bool) {
 	v := r.URL.Query()
 	q := directory.AuditQuery{Limit: 50}
-	for name, dst := range map[string]**uuid.UUID{"object": &q.Object, "before": &q.Before} {
+	for name, dst := range map[string]**uuid.UUID{"object": &q.Object, "actor": &q.Actor, "before": &q.Before} {
 		if s := v.Get(name); s != "" {
 			id, err := uuid.Parse(s)
 			if err != nil {
@@ -514,6 +514,13 @@ func auditQuery(w http.ResponseWriter, r *http.Request) (directory.AuditQuery, b
 			}
 			*dst = &id
 		}
+	}
+	if s := v.Get("action"); s != "" {
+		if !directory.ValidAuditAction(s) {
+			badParam(w, "action")
+			return q, false
+		}
+		q.Action = s
 	}
 	if s := v.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)
@@ -534,6 +541,12 @@ func auditQuery(w http.ResponseWriter, r *http.Request) (directory.AuditQuery, b
 		}
 	}
 	return q, true
+}
+
+// auditActions lists every action an audit event is recorded with (directory.AuditActions), for the
+// admin app's action filter. Any admin caller may read it; it names no data.
+func (h *handler) auditActions(w http.ResponseWriter, r *http.Request, _ adm) {
+	writeJSON(w, http.StatusOK, map[string][]string{"actions": directory.AuditActions})
 }
 
 // visibleEvents keeps the events of an object's trail the caller may see: those whose target it

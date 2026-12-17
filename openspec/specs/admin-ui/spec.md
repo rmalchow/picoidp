@@ -112,10 +112,12 @@ origin.
 The app SHALL offer a sidebar with Overview, Approvals (the Pending approvals page) only when offered, Users, Groups, Clients and Folders and, under the heading
 "Administration", Audit log and Settings, each only when offered, the heading only when one of them is,
 marking the section of the current view. The
-content area SHALL start at the same position on every page: every page SHALL open with a head of fixed
+content area SHALL start at the same position on every page: every page SHALL open with a head of a minimum
 height holding a breadcrumb row, a headline carrying the icon of its kind or view (a client's own logo, or the
-generic application icon when it has none), a line below it and a
-tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. Each object SHALL be
+generic application icon when it has none) and, on its right, the actions of the page (such as "New"), a line below it
+and a tab bar, each row kept, empty, when the page has nothing for it, also while its data loads. A row SHALL grow
+beyond its minimum height only when its content needs the room, as a very long title may push the content below down;
+the rows SHALL NOT overlap or lose their place in the order above. Each object SHALL be
 shown under `/admin/objects/{id}/{section}` with these sections: Attributes for every kind; Access, as the
 Access section requires; Theming for a client; and Audit, only when the object's permissions include `admin`, in that order. The Attributes section of a group SHALL list its members, that of a user
 its memberships, and that of a folder its readable children of every kind in one paged list, ending, when
@@ -549,7 +551,14 @@ SHALL take at most 100 characters, the API's limit for `q`.
 The app SHALL show an object's audit events in its Audit section, offered as the Directory browser
 requirement says, and the whole directory's under
 `/admin/audit`, newest first, in pages by the admin API's cursor, each as one row of a detail control,
-time, actor, action and target, in that order, the target omitted in an object's section. These views SHALL
+time, actor, action and target, in that order, the target omitted in an object's section. The whole log's toolbar SHALL
+hold, in this order, an actor field, an action field, the time range, a clear slot and the pager at its end. The actor
+field SHALL be a combobox that searches people, groups and clients as its text is typed and sets the actor filter when
+one is picked; an emptied field ends that filter. The action field SHALL be a combobox over the actions the admin API
+lists, each shown in words, that filters the list as its text is typed and sets the action filter when one is picked.
+The clear slot SHALL show only while a filter is set and SHALL reset every filter. The filters SHALL be the URL's
+parameters `actor`, `action`, `period`, `from` and `to`, so that the page reached by such an address shows the
+filtered trail, and any change of a filter SHALL return to the first page. These views SHALL
 offer a time range as a From and a To day, always shown, and a choice of any time, the last 24 hours, week
 or month, or a custom range: a preset SHALL fill the days and disable them, a custom range SHALL enable them,
 and any time SHALL clear them; a preset SHALL reach back from the present moment, a custom range SHALL span
@@ -563,6 +572,18 @@ the root folder with `admin` among its permissions; `/admin/audit` SHALL lead an
 Overview. An action SHALL be named in words and marked as adding, removing or changing. A sign-in's
 factor kinds and methods, and the kind of its passkey answer, SHALL be shown in words, older events'
 methods included.
+
+#### Scenario: Actor picked
+- **WHEN** an administrator types "ali" into the whole log's actor field and picks alice
+- **THEN** the URL carries `actor` with alice's id, the trail lists only her actor's events, and the clear slot is shown
+
+#### Scenario: Action filtered by typing
+- **WHEN** an administrator types "theme" into the action field
+- **THEN** the field lists the actions whose words contain it, such as "Theme changed", and picking one sets `action`
+
+#### Scenario: Clear slot resets the filters
+- **WHEN** an administrator with an actor, an action and the period "Last week" set chooses the clear slot
+- **THEN** the URL holds none of these parameters, the fields are empty and the trail is listed again from its first page
 
 #### Scenario: Whole log refused
 - **WHEN** walter, holding only `read` on the root folder, opens `/admin/audit`
@@ -892,7 +913,7 @@ filters: the page size, previous, the previous page's number, the current page's
 number, and next, in this order. The page sizes SHALL be 10, 25, 50 and 100, 25 by default, and SHALL be
 offered as numbers alone. A control without a page to go to SHALL be disabled, and an absent page number
 SHALL keep its place empty, so that no control moves while paging. Changing the page size, the search text
-or a filter SHALL return to the first page. Every control of the pager SHALL carry an accessible name.
+or a filter SHALL return to the first page. The rows shown SHALL stay until the answer to the request arrives, then SHALL be replaced by it, and the list's card SHALL be marked busy while the request is in progress. A failed load (a new filter, a new page size) SHALL show its error and no rows. Every control of the pager SHALL carry an accessible name.
 
 #### Scenario: First page
 - **WHEN** an administrator opens Users while 60 active users are readable
@@ -909,6 +930,10 @@ or a filter SHALL return to the first page. Every control of the pager SHALL car
 #### Scenario: Page size changed
 - **WHEN** an administrator on page 3 of Users chooses 50 as page size
 - **THEN** page 1 is shown with up to 50 users
+
+#### Scenario: Filter changed while rows are shown
+- **WHEN** an administrator types a search text into Users showing 25 users
+- **THEN** the 25 rows stay visible until the answer arrives, and are then replaced by its rows
 
 #### Scenario: Large folder
 - **WHEN** an administrator opens a folder holding 60 users
@@ -1004,20 +1029,17 @@ editing the default theme. `/admin/settings`, and a tab the page does not offer,
 
 ### Requirement: Theme editing
 The default theme's Theming section and a client's Theming section SHALL show and edit the theme's
-wordmark, heading, message, accent, font, corners, shadow, logo and background, each as one row of a label and its field, the
-same controls in the same places whether viewed or edited, read-only outside editing, so that switching
-modes moves nothing. Every change, images included, SHALL be made through an edit that is saved or
-cancelled as a whole: a save SHALL send only what differs from the theme as loaded, and a cancel SHALL
-discard everything not yet stored, images included. The message SHALL be edited on several lines; the accent
+wordmark, accent, top bar style, logo and background, each as one row of a label and its field, the same controls in the same
+places whether viewed or edited, read-only outside editing, so that switching modes moves nothing. Every change,
+images included, SHALL be made through an edit that is saved or cancelled as a whole: a save SHALL send only what
+differs from the theme as loaded, and a cancel SHALL discard everything not yet stored, images included. The accent
 SHALL be edited both as its hexadecimal text and through a colour picker offering preset colours and the
-browser's full colour choice, a click on a preset choosing it and closing the picker; the font SHALL
-be chosen among the fonts the idp offers, each option named and drawn in its font; the corners and the
-shadow SHALL each be chosen among their levels, in order. The background SHALL be chosen among the
-background presets, each shown as a small picture of itself in the theme's accent, and an uploaded image,
-choosing one dropping the other. On the default,
-an empty text or accent SHALL show the built-in value as its placeholder, an empty font, corners, shadow or
-background the built-in choice, sent as an empty string when chosen, an empty accent's swatch
-that colour marked as not the theme's own. On a client, a field that inherits, a locked one included,
+browser's full colour choice, a click on a preset choosing it and closing the picker. The top bar style SHALL be chosen among `follow`, `dark` and `accent`, in that order, as a choice of levels. The background SHALL be
+chosen among the background presets, each shown as a small picture of itself in the theme's accent, and an
+uploaded image, choosing one dropping the other. On the default,
+an empty wordmark or accent SHALL show the built-in value as its placeholder, an empty top bar style or background the built-in
+choice, sent as an empty string when chosen, and an empty accent's swatch SHALL show that colour marked as not the
+theme's own. On a client, a field that inherits, a locked one included,
 SHALL show the value that applies instead, the default's or the built-in one, as its value, in a look
 distinct from an own value's: a dashed outline with muted text and background, an accent's swatch and
 an image dimmed; where no theme sets an image it SHALL name the built-in logo or no background in that
@@ -1049,20 +1071,20 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **THEN** `PATCH /api/theme` is sent with `{"wordmark": "ACME"}`
 
 #### Scenario: Built-in value shown
-- **WHEN** the default theme sets no heading and the Settings page is opened
-- **THEN** the heading field is empty with the placeholder `Sign in`
+- **WHEN** the default theme sets no wordmark and the Settings page is opened
+- **THEN** the wordmark field is empty with the built-in wordmark as its placeholder
 
 #### Scenario: Default value shown
 - **WHEN** the default wordmark is `ACME`, crm's theme sets none, and crm's Theming section is opened
 - **THEN** crm's wordmark field shows `ACME` in the inherited look, described as following the default, and no toggle is shown
 
 #### Scenario: Own value typed
-- **WHEN** crm's theme sets no heading and an administrator holding `write` on crm edits its Theming section, types `CRM sign-in` into the heading and saves
-- **THEN** `PATCH /api/clients/{crm}/theme` is sent with `{"heading": "CRM sign-in"}`
+- **WHEN** crm's theme sets no accent and an administrator holding `write` on crm edits its Theming section, types `#c2410c` into the accent and saves
+- **THEN** `PATCH /api/clients/{crm}/theme` is sent with `{"accent": "#c2410c"}`
 
 #### Scenario: Back to the default
-- **WHEN** an administrator editing crm's Theming section uses the control right of crm's own heading `Sign in to Sales CRM` and saves
-- **THEN** `PATCH /api/clients/{crm}/theme` is sent with `{"heading": ""}`, and the heading field shows the default's heading in the inherited look
+- **WHEN** an administrator editing crm's Theming section uses the control right of crm's own wordmark `Sales CRM` and saves
+- **THEN** `PATCH /api/clients/{crm}/theme` is sent with `{"wordmark": ""}`, and the wordmark field shows the default's wordmark in the inherited look
 
 #### Scenario: Inherited accent
 - **WHEN** crm's theme sets no accent and the default accent is `#0b5cad`
@@ -1073,12 +1095,12 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **THEN** the wordmark turns to the own look with the reset control as the first character is typed, and `PATCH /api/clients/{crm}/theme` is sent with `{"wordmark": "ACME CRM"}`
 
 #### Scenario: Own value emptied
-- **WHEN** an administrator editing crm's Theming section clears the text of crm's own heading and leaves the field
-- **THEN** the heading shows the default's heading in the inherited look, and a save sends `{"heading": ""}`
+- **WHEN** an administrator editing crm's Theming section clears the text of crm's own wordmark and leaves the field
+- **THEN** the wordmark shows the default's wordmark in the inherited look, and a save sends `{"wordmark": ""}`
 
 #### Scenario: Inherited value only focused
-- **WHEN** an administrator editing crm's Theming section tabs through its inherited wordmark, heading and accent, changes the message and saves
-- **THEN** the three keep the inherited look, and `PATCH /api/clients/{crm}/theme` is sent with the message alone
+- **WHEN** an administrator editing crm's Theming section tabs through its inherited wordmark and accent, picks a PNG as crm's logo and saves
+- **THEN** the wordmark and the accent keep the inherited look, and only the logo upload is sent
 
 #### Scenario: Nothing moves on Edit
 - **WHEN** an administrator opens crm's Theming section and then edits it
@@ -1086,11 +1108,7 @@ SHALL be read-only for a caller without `write` on the theme's object.
 
 #### Scenario: Override column
 - **WHEN** the Settings page's Theming tab is opened
-- **THEN** a header row reads "Clients may override" over one column of nine toggles, one per field, the logo's and the background's in line with the texts'
-
-#### Scenario: Font chosen
-- **WHEN** an administrator edits the default's Theming section, chooses Noto Sans and saves
-- **THEN** `PATCH /api/theme` is sent with `{"font": "noto-sans"}`
+- **THEN** a header row reads "Clients may override" over one column of five toggles, one per field, the logo's and the background's in line with the texts'
 
 #### Scenario: Override switched off
 - **WHEN** an administrator edits the default's Theming section, switches off "Clients may override" for the logo and saves
@@ -1109,8 +1127,8 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **THEN** `DELETE /api/clients/{crm}/theme/logo` is sent, and nothing before the save
 
 #### Scenario: Kept value not sent
-- **WHEN** crm keeps its own heading while the default does not let clients override the heading, and an administrator editing crm's Theming section changes the message and saves
-- **THEN** `PATCH /api/clients/{crm}/theme` is sent with the message alone
+- **WHEN** crm keeps its own wordmark while the default does not let clients override the wordmark, and an administrator editing crm's Theming section changes the accent to `#c2410c` and saves
+- **THEN** `PATCH /api/clients/{crm}/theme` is sent with the accent alone
 
 #### Scenario: Light accent saved
 - **WHEN** an administrator saves the accent `#f59e0b`
@@ -1137,8 +1155,8 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **THEN** the refusal is shown at the background at once, and nothing is sent
 
 #### Scenario: Image refused
-- **WHEN** an administrator editing the default's Theming section picks a PNG declaring 30000×30000 pixels as the background, types a new heading and saves
-- **THEN** the refusal is shown at the background, the previous background stays stored, and the typed heading is still being edited and not sent
+- **WHEN** an administrator editing the default's Theming section picks a PNG declaring 30000×30000 pixels as the background, changes the accent and saves
+- **THEN** the refusal is shown at the background, the previous background stays stored, and the changed accent is still being edited and not sent
 
 #### Scenario: Partial save cancelled
 - **WHEN** an administrator editing crm's Theming section picks a logo, picks a background the server refuses, saves, and then cancels
@@ -1149,7 +1167,7 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **THEN** every text field is read-only, and neither the swatch, a "Clients may override" toggle nor Upload can be used
 
 #### Scenario: Another client
-- **WHEN** an administrator editing crm's heading follows a link to `wiki`'s Theming section
+- **WHEN** an administrator editing crm's accent follows a link to `wiki`'s Theming section
 - **THEN** wiki's theme is shown, not being edited, and nothing typed or picked for crm is shown or sent
 
 #### Scenario: Read-only theme
@@ -1168,16 +1186,12 @@ SHALL be read-only for a caller without `write` on the theme's object.
 - **WHEN** the save of the case above is answered
 - **THEN** the accent still shows `#0b5cad` with the lock, marked as set by configuration
 
-#### Scenario: Configured client heading
-- **WHEN** the settings file sets `clients.crm.heading` and an administrator holding `write` on `crm` edits its Theming section
-- **THEN** the heading shows the configured value marked as set by configuration, and offers no control to empty it
-
 #### Scenario: Configured logo
 - **WHEN** the default's logo is configured and the default's Theming section is edited by an administrator holding `write` on the root folder
 - **THEN** the logo's thumbnail is shown, marked as set by configuration, and neither upload nor removal is offered
 
 #### Scenario: Configured overrides
-- **WHEN** the settings file sets `default.theme_overridable: [heading]` and the default's Theming section is edited
+- **WHEN** the settings file sets `default.theme_overridable: [wordmark]` and the default's Theming section is edited
 - **THEN** the "Clients may override" header carries the lock marked as set by configuration, and no toggle of its column can be changed
 
 #### Scenario: Preset chosen over an image
@@ -1187,10 +1201,6 @@ SHALL be read-only for a caller without `write` on the theme's object.
 #### Scenario: Image chosen over a preset
 - **WHEN** crm's background preset is `grid` and an administrator editing crm's Theming section picks a PNG as the background and saves
 - **THEN** `PUT /api/clients/{crm}/theme/background` is sent and the preset is no longer shown as chosen
-
-#### Scenario: Corners chosen
-- **WHEN** an administrator edits the default's Theming section, chooses the corners Round and saves
-- **THEN** `PATCH /api/theme` is sent with `{"corners": "round"}`
 
 #### Scenario: Image dropped while editing
 - **WHEN** an administrator edits crm's Theming section and drops a PNG on the logo's box
@@ -1202,25 +1212,25 @@ SHALL be read-only for a caller without `write` on the theme's object.
 
 ### Requirement: Theme preview
 Each Theming section SHALL show a static preview of the theme as the sign-in page would apply it, drawn by
-the app from the values, not by embedding a page of the sign-in flow: the opaque top bar with the logo, or
-else the built-in logo, or with no wordmark set the built-in lockup, drawn in the shade of the accent that
-the light-scheme sign-in page draws it in, and beside a logo the wordmark when a theme sets one; the heading; the message with its line
-breaks; a button filled with the accent, with the text colour the accent contrast rule gives;
-the background image or preset; the card's, field's and button's corners and the card's shadow; the page's text in the theme's font; the page title the wordmark gives; and, in a client's preview only, the client band at the
-top of the card with the client's stored logo, or the generic application icon, and display name. A client's preview SHALL merge its theme over the
-default theme and the built-in look field by field, taking a field the default does not let clients
-override from the default. While the theme is edited, the preview SHALL show the edited values, picked
-images included. The preview SHALL be a row of the section's fields, labelled "Preview" as the fields
-are, the preview as wide as the fields, its page keeping its proportions as it scales. A switch below
-the preview SHALL show it in the light or the dark colour scheme, starting in the admin app's own.
+the app from the values, not by embedding a page of the sign-in flow: the opaque top bar, drawn in the style the theme sets (the top bar style of the theming capability), with the logo drawn on
+it without a plate, or else the built-in logo, drawn in the shade of the accent that the light-scheme sign-in page draws it in, and
+beside the logo the wordmark when a theme sets one, else the name `PicoIDP` as text; a button filled
+with the accent, with the text colour the accent contrast rule gives;
+the background image or preset; the page title the wordmark gives; and, in a client's preview only, the client
+band at the top of the card with the client's stored logo, or the generic application icon, and display name. A
+client's preview SHALL merge its theme over the default theme and the built-in look field by field, taking a
+field the default does not let clients override from the default. While the theme is edited, the preview SHALL
+show the edited values, picked images included. The preview SHALL be a row of the section's fields, labelled
+"Preview" as the fields are, the preview as wide as the fields, its page keeping its proportions as it scales. A
+switch below the preview SHALL show it in the light or the dark colour scheme, starting in the admin app's own.
 
 #### Scenario: Preview in the dark scheme
 - **WHEN** an administrator chooses Dark below the default theme's preview with the background `aurora`
 - **THEN** the preview shows the dark page, card and texts, and Aurora at the strength the dark sign-in page draws it
 
 #### Scenario: Merged preview
-- **WHEN** the default theme has the wordmark `ACME`, the message `Use your company account.` and a logo, and crm's theme has the heading `Sign in to Sales CRM`, the accent `#c2410c` and its own logo
-- **THEN** crm's preview shows crm's logo with `ACME` beside it, `Sign in to Sales CRM`, `Use your company account.`, a button filled with `#c2410c`, and the title `Sign in · ACME`
+- **WHEN** the default theme has the wordmark `ACME` and a logo, and crm's theme has the accent `#c2410c` and its own logo
+- **THEN** crm's preview shows a top bar in the style crm's theme sets, `follow` (white in the light scheme) where none is set, with crm's logo and `ACME` beside it, a button filled with `#c2410c`, and the title `Sign in · ACME`
 
 #### Scenario: Locked field previewed
 - **WHEN** the case above holds except that the default does not let clients override the logo
@@ -1232,11 +1242,11 @@ the preview SHALL show it in the light or the dark colour scheme, starting in th
 
 #### Scenario: Nothing stored
 - **WHEN** no theme is stored and the Settings page is opened
-- **THEN** the preview's top bar shows the built-in lockup, card and name `PicoIDP`, in `#0b5cad`, and the preview shows the `aurora` background, the heading `Sign in`, no message, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
+- **THEN** the preview's top bar is white and shows the built-in logo in `#0b5cad` with the text `PicoIDP` beside it, the preview shows the `aurora` background, a button filled with `#0b5cad`, and the title `Sign in · PicoIDP`
 
 #### Scenario: Edited values previewed
-- **WHEN** an administrator editing crm's theme types the heading `CRM sign-in` without saving
-- **THEN** the preview shows `CRM sign-in`
+- **WHEN** an administrator editing crm's theme types the wordmark `CRM` without saving
+- **THEN** the preview shows the title `Sign in · CRM`
 
 #### Scenario: Picked image previewed
 - **WHEN** an administrator editing crm's theme picks a background without saving
@@ -1256,15 +1266,11 @@ the preview SHALL show it in the light or the dark colour scheme, starting in th
 
 #### Scenario: Client band previewed
 - **WHEN** crm, named `Sales CRM` with an uploaded logo, has its Theming section opened, and the Settings page's Theming tab is opened
-- **THEN** crm's preview begins its card with a band showing that logo and `Sales CRM` above the heading, and the default theme's preview shows no band
+- **THEN** crm's preview begins its card with a band showing that logo and `Sales CRM`, and the default theme's preview shows no band
 
-#### Scenario: Font previewed
-- **WHEN** the default theme's font is Roboto Condensed and an administrator editing crm's theme chooses Noto Sans without saving
-- **THEN** crm's preview draws its heading, message and button in Noto Sans, and the default's preview stays in Roboto Condensed
-
-#### Scenario: Looks previewed
-- **WHEN** an administrator editing crm's theme chooses the preset Grid, the corners Square and the shadow None without saving
-- **THEN** the preview shows the grid behind the card, square corners on the card, field and button, and no shadow under the card
+#### Scenario: Preset previewed
+- **WHEN** an administrator editing crm's theme chooses the preset Grid without saving
+- **THEN** the preview shows the grid behind the card
 
 ### Requirement: Sign-in policy editing
 The Sign-in tab of the Settings page SHALL show the sign-in setting in three sections, "Sign-in", "Admin
@@ -1403,7 +1409,7 @@ window, SHALL show the default theme's brand as the profile app's top bar does.
 
 #### Scenario: Built-in logo without a brand
 - **WHEN** the default theme sets neither a wordmark nor a logo
-- **THEN** the admin app's top bar shows the built-in lockup, named `PicoIDP`, and "Administration" beside it on the lockup name's baseline
+- **THEN** the admin app's top bar shows the built-in logo with the text `PicoIDP` beside it, and "Administration" beside that text on its baseline
 
 ### Requirement: Sign-in statistics
 For a caller offered the whole directory's audit log, the Overview SHALL show a card with the numbers
@@ -1524,16 +1530,11 @@ licence text, and stating that the marks are their owners' trademarks.
 - **THEN** they list `forgejo` with `CC-BY-SA-4.0`, its author, its source and the change made, and `harbor` as used under its owner's own terms, linking them
 
 ### Requirement: Top bar style editing
-The Theme editor SHALL offer the top bar style as three choices (`follow`, `dark`, `accent`) and the logo plate as
-two (`none`, `light`), after the shadow. Each choice's preview SHALL draw the top bar in that style, and a logo in
-the preview SHALL sit on a plate only where the plate rule of the theming capability draws one. Changing either
-choice SHALL enable Save; Save SHALL store both with the other fields of the theme.
+The Theme editor SHALL offer the top bar style as three choices (`follow`, `dark`, `accent`), after the accent. Each
+choice's preview SHALL draw the top bar in that style. Changing the choice SHALL enable Save; Save SHALL store it with
+the other fields of the theme.
 
 #### Scenario: Accent previewed
 - **WHEN** an administrator opens the Theme editor of the default theme with the accent `#c2410c` and selects the top bar `accent`
 - **THEN** the preview's bar is `#c2410c` with white text, and Save becomes enabled
-
-#### Scenario: Plate in the preview
-- **WHEN** the top bar is `follow` and the logo plate is `light`
-- **THEN** the preview's light scheme shows the logo without a plate, and the dark scheme shows it on a light plate
 

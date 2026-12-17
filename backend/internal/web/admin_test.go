@@ -484,6 +484,35 @@ func TestAdminAPI(t *testing.T) {
 			t.Errorf("full last page: next %v, %d of %d items", p["next"], len(p["items"].([]any)), len(all))
 		}
 
+		// Actor and action filters: an unknown action and a malformed actor are refused by name; the
+		// filters select their events, and the action list is the enum the filter takes.
+		for _, bad := range []string{"action=nope", "actor=not-an-id"} {
+			resp := f.req("GET", h, "/api/audit?"+bad, nil, admin)
+			field := strings.SplitN(bad, "=", 2)[0]
+			if resp.StatusCode != 400 || jsonOf(t, resp)["field"] != field {
+				t.Errorf("%s: %d", bad, resp.StatusCode)
+			}
+		}
+		if acts := jsonOf(t, f.req("GET", h, "/api/audit/actions", nil, admin))["actions"].([]any); !slices.Contains(acts, any("signin.success")) {
+			t.Errorf("actions: %v", acts)
+		}
+		for _, e := range jsonOf(t, f.req("GET", h, "/api/audit?action=user.update&limit=200", nil, admin))["items"].([]any) {
+			if e.(map[string]any)["action"] != "user.update" {
+				t.Errorf("action filter: %v", e)
+			}
+		}
+		for _, e := range all {
+			actor := e.(map[string]any)["actor"].(map[string]any)["id"]
+			if actor == nil {
+				continue
+			}
+			for _, x := range jsonOf(t, f.req("GET", h, "/api/audit?actor="+actor.(string)+"&limit=200", nil, admin))["items"].([]any) {
+				if id := x.(map[string]any)["actor"].(map[string]any)["id"]; id != actor {
+					t.Errorf("actor filter: %v", x)
+				}
+			}
+			break
+		}
 		// Search.
 		if items := jsonOf(t, f.req("GET", h, "/api/search?q=ALI", nil, carol))["items"].([]any); len(items) != 1 {
 			t.Errorf("search: %v", items)

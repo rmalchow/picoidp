@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AppLogo, Avatar, Icon } from '@idp/kit';
+import { AppLogo, Avatar, Icon } from '@idp/shared';
 import type { Kind, PathRef, Ref } from './admin-api';
 import { type Key, T, t } from './i18n';
 import { KIND_ICON, can, day, displayName } from './rules';
@@ -39,16 +39,17 @@ export function marksOf(o: Ref): Mark[] {
   host: {
     '[class]': '"kit-chip kit-chip-" + size() + " k-" + kind()',
     '[class.is-inactive]': 'dim()',
+    '[class.kit-row-chip]': 'true',
   },
   template: `
     <span class="visually-hidden">{{ kindWord() | t }}: </span>
     <span class="kit-chip-ico" aria-hidden="true">
       @if (kind() === 'user' && size() !== 'inline') {
-        <idp-avatar [name]="obj().display_name || name()" [src]="obj().avatar_url ?? null" />
+        <kit-avatar [name]="obj().display_name || name()" [src]="obj().avatar_url ?? null" />
       } @else if (kind() === 'client') {
-        <idp-app-logo [src]="obj().logo_url ?? null" />
+        <kit-app-logo [src]="obj().logo_url ?? null" />
       } @else {
-        <idp-icon [name]="icon()" />
+        <kit-icon [name]="icon()" />
       }
     </span>
     <span class="kit-chip-body">
@@ -61,7 +62,7 @@ export function marksOf(o: Ref): Mark[] {
         @if (size() === 'compact' && obj().email) { <span class="kit-chip-email">{{ obj().email }}</span> }
         @for (m of shownMarks(); track m.text) {
           <span class="kit-pill" [class]="'pill ' + m.tone">
-            @if (m.tone === 'warn') { <idp-icon name="clock" /> }
+            @if (m.tone === 'warn') { <kit-icon name="clock" /> }
             {{ m.text }}
           </span>
         }

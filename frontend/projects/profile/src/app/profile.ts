@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { type ApiError, Avatar, Icon, apiError } from '@idp/kit';
+import { type ApiError, Avatar, Icon, PageHead, apiError } from '@idp/shared';
 import { type Key, T, t } from './i18n';
 import { MeApi, type ProfileField } from './me-api';
 
@@ -25,20 +25,20 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
  */
 @Component({
   selector: 'idp-profile',
-  imports: [Avatar, Icon, T],
+  imports: [Avatar, Icon, PageHead, T],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <h1 class="kit-page-title">{{ 'profile.nav.profile' | t }}</h1>
+    <kit-page-head><div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="user" /></span><h1>{{ 'profile.nav.profile' | t }}</h1></div></kit-page-head>
     @if (me.profile(); as p) {
-      <section class="kit-card">
+      <section class="kit-card kit-card-vpadded kit-card-hpadded">
         <div class="kit-card-head">
-          <div class="kit-form-actions actions">
+          <div class="kit-form-actions">
             @if (editing()) {
-              <button type="submit" form="names" class="kit-btn primary" [disabled]="busy() || !dirty()"><idp-icon name="check" /> {{ 'profile.common.save' | t }}</button>
+              <button type="submit" form="names" class="kit-btn primary" [disabled]="busy() || !dirty()"><kit-icon name="check" /> {{ 'profile.common.save' | t }}</button>
               <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'profile.common.cancel' | t }}</button>
             } @else {
-              <button type="button" (click)="edit()"><idp-icon name="edit" /> {{ 'profile.common.edit' | t }}</button>
+              <button type="button" (click)="edit()"><kit-icon name="edit" /> {{ 'profile.common.edit' | t }}</button>
             }
           </div>
         </div>
@@ -46,7 +46,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
         @if (topError(); as e) { <p class="kit-notice bad" role="alert">{{ e.message }}</p> }
         <div class="body">
           <div class="picture">
-            <idp-avatar class="avatar" [name]="me.profile()?.display_name ?? ''" [src]="shownAvatar()" [alt]="'profile.picture' | t" />
+            <kit-avatar class="avatar" [name]="me.profile()?.display_name ?? ''" [src]="shownAvatar()" [alt]="'profile.picture' | t" />
             @if (editing()) {
               <div class="picture-edit">
                 <label
@@ -57,12 +57,12 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
                   (dragleave)="dragging.set(false)"
                   (drop)="drop($event)"
                 >
-                  <idp-icon name="upload" />
+                  <kit-icon name="upload" />
                   <span>{{ 'profile.drop' | t }}</span>
                   <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" (change)="pick($event)" [disabled]="busy()" />
                 </label>
                 @if (shownAvatar()) {
-                  <button type="button" class="kit-btn danger" (click)="removePicture()" [disabled]="busy()"><idp-icon name="delete" /> {{ 'profile.remove_picture' | t }}</button>
+                  <button type="button" class="kit-btn danger" (click)="removePicture()" [disabled]="busy()"><kit-icon name="delete" /> {{ 'profile.remove_picture' | t }}</button>
                 }
               </div>
             }
@@ -107,7 +107,6 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
       &.warn { color: var(--tone-warn); background: var(--tone-warn-bg); }
     }
     /* The header's actions keep their size when Edit turns into Save / Cancel (as in the admin Sign-in panel). */
-    .actions { margin-inline-start: auto; min-width: 12rem; min-height: var(--control-height); justify-content: flex-end; align-items: center; }
     .body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-5); align-items: start; }
     /* Fixed width, so the names do not shift sideways when Edit is clicked. */
     .picture { width: 9rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }

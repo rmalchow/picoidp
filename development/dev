@@ -17,7 +17,9 @@ DEV_GID=$(id -g)
 IDP_DEV_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/idp"
 # Bump the tag when development/go-dev/Dockerfile changes.
 IDP_GO_DEV_IMAGE=idp-go-dev:1.26-air1.67.4-sqlite1
-export DEV_UID DEV_GID IDP_DEV_CACHE IDP_GO_DEV_IMAGE
+# The reference page's screenshot check (development/reference-shots/Dockerfile). Bump the tag when it changes.
+IDP_REFERENCE_SHOTS_IMAGE=idp-reference-shots:1.66.0-1
+export DEV_UID DEV_GID IDP_DEV_CACHE IDP_GO_DEV_IMAGE IDP_REFERENCE_SHOTS_IMAGE
 
 compose() { docker compose -f "$dev/docker-compose.yml" "$@"; }
 
@@ -86,6 +88,26 @@ prepare() {
 	export DEV_DB COMPOSE_PROFILES DEV_DATABASE_URL
 }
 
+# reference_shots [--update-baseline]: the reference page's screenshot check (openspec reference-screenshots). The
+# repository is mounted read-only; the baseline is writable only with --update-baseline.
+reference_shots() {
+	if ! docker image inspect "$IDP_REFERENCE_SHOTS_IMAGE" >/dev/null 2>&1; then
+		echo "building $IDP_REFERENCE_SHOTS_IMAGE"
+		docker build -q -t "$IDP_REFERENCE_SHOTS_IMAGE" "$dev/reference-shots" >/dev/null
+	fi
+	baseline_mode=ro
+	[ "${1:-}" = --update-baseline ] && baseline_mode=rw
+	mkdir -p "$dev/reference-shots/out" "$dev/reference-shots/baseline"
+	# The reference app runs on the host (cd frontend && ng serve reference, port 4440, angular.json); host networking
+	# lets the container's browser reach it.
+	docker run --rm --network host --user "$DEV_UID:$DEV_GID" -e HOME=/tmp \
+		-v "$root:/src:ro" \
+		-v "$dev/reference-shots/baseline:/baseline:$baseline_mode" \
+		-v "$dev/reference-shots/out:/out" \
+		"$IDP_REFERENCE_SHOTS_IMAGE" python3 /src/development/reference-shots/shots.py --url http://localhost:4440/ \
+		--baseline /baseline --out /out "$@"
+}
+
 usage() {
 	cat <<'USAGE'
 usage: development/dev <command>
@@ -101,8 +123,10 @@ usage: development/dev <command>
                         postgres-test and mariadb-test); --race adds the race detector, as the
                         release pipeline does (several times slower)
   check                 the structural checks, as CI runs them
-  ui-check              frontend build and unit tests, documentation build (frontend/scripts/check.sh),
-                        as CI runs them
+  ui-check [--update-baseline]
+                        frontend build and unit tests, documentation build (frontend/scripts/check.sh),
+                        as CI runs them; then the reference page's screenshot check against the running
+                        `ng serve reference` (a difference fails; --update-baseline rewrites its baseline on purpose)
   seed                  add the sample directory (25 people, groups, grants, clients); rerunnable
 USAGE
 }
@@ -144,6 +168,7 @@ status)
 	echo "profile   https://www.$domain/profile/   (ng serve: http://127.0.0.1:$(setting DEV_PROFILE_UI_PORT 4420)/profile/)"
 	echo "admin     https://admin.$domain/admin/   (signs in through www; ng serve: http://127.0.0.1:$(setting DEV_ADMIN_UI_PORT 4410)/admin/)"
 	echo "docs      https://www.$domain/docs/   (astro dev: http://127.0.0.1:$(setting DEV_DOCS_PORT 4430)/docs/)"
+	echo "reference http://localhost:4440/   (ng serve reference, from frontend/: the shared components, development only)"
 	echo "idp       http://127.0.0.1:$(setting DEV_IDP_PORT 8380)   (/livez, /readyz)"
 	case "$DEV_DB" in
 	sqlite) echo "database  sqlite: development/data/sqlite/idp.db" ;;
@@ -186,6 +211,13 @@ check)
 	compose --profile tools run --rm --no-deps tools scripts/check.sh
 	;;
 ui-check)
+	case "${1:-}" in
+	""|--update-baseline) ;;
+	*)
+		echo "usage: development/dev ui-check [--update-baseline]" >&2
+		exit 2
+		;;
+	esac
 	prepare
 	# The one-off container inherits the service's Traefik labels; without traefik.enable=false
 	# Traefik would balance live /profile requests onto it while the check runs. The install runs
@@ -194,6 +226,7 @@ ui-check)
 	# documentation site's node_modules, shared with the docs service's astro dev.
 	compose run --rm --no-deps --label traefik.enable=false profile-ui sh -c \
 		"flock /cache/npm/install.lock sh -c '[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; cd ../docs/site && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; }' && exec sh scripts/check.sh"
+	reference_shots "$@"
 	;;
 seed)
 	prepare

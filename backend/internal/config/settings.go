@@ -35,7 +35,6 @@ const (
 const (
 	kText = iota
 	kAccent
-	kFont
 	kLook
 	kImage
 	kBool
@@ -52,9 +51,8 @@ type settingField struct {
 }
 
 var settingFields = []settingField{
-	{"wordmark", "wordmark", kText}, {"heading", "heading", kText}, {"message", "message", kText},
-	{"accent", "accent", kAccent}, {"font", "font", kFont},
-	{"corners", "corners", kLook}, {"shadow", "shadow", kLook}, {"topbar", "topbar", kLook}, {"logo_plate", "logo_plate", kLook},
+	{"wordmark", "wordmark", kText}, {"accent", "accent", kAccent},
+	{"topbar", "topbar", kLook},
 	{"logo", "logo", kImage}, {"background", "background", kImage},
 	{"background_preset", "background_preset", kLook},
 	{"passkey_first_factor", "passkey_first_factor", kBool}, {"second_factor_required", "second_factor_required", kBool},
@@ -342,7 +340,7 @@ func (r *settingsReader) value(f settingField, v *yaml.Node, prefix, path string
 			msg = "must be true or false"
 		}
 	case kThemeOverridable, kMethods:
-		listMsg := "must be a list of theme fields, like [wordmark, heading]"
+		listMsg := "must be a list of theme fields, like [wordmark, accent]"
 		if f.kind == kMethods {
 			listMsg = "must be a list of methods, like [totp, passkey]; [] for none"
 			if f.api == "admin_second_factor_methods" {
@@ -393,40 +391,21 @@ func (r *settingsReader) set(sc *directory.ConfiguredScope, api string, kind int
 		if err != nil {
 			return fail(reason(err))
 		}
-		switch api {
-		case "wordmark":
-			st.Theme.Wordmark = v
-		case "heading":
-			st.Theme.Heading = v
-		case "message":
-			st.Theme.Message = v
-		}
+		st.Theme.Wordmark = v
 	case kAccent:
 		v, err := directory.NormalizeAccent(val.(string))
 		if err != nil {
 			return fail(reason(err))
 		}
 		st.Theme.Accent = v
-	case kFont:
-		v, err := directory.NormalizeFont(val.(string))
-		if err != nil {
-			return fail(reason(err))
-		}
-		st.Theme.Font = v
 	case kLook:
 		v, err := directory.NormalizeLook(api, val.(string))
 		if err != nil {
 			return fail(reason(err))
 		}
 		switch api {
-		case "corners":
-			st.Theme.Corners = v
-		case "shadow":
-			st.Theme.Shadow = v
 		case "topbar":
 			st.Theme.Topbar = v
-		case "logo_plate":
-			st.Theme.LogoPlate = v
 		case "background_preset":
 			st.Theme.BackgroundPreset = v
 		}

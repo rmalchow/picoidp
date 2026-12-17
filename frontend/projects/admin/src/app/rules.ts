@@ -1,6 +1,6 @@
-import type { AclEntry, DirObject, Factors, Kind, Permission, Ref } from './admin-api';
+import type { AclEntry, DirObject, Factors, Kind, Permission } from './admin-api';
 import { type Key, t } from './i18n';
-import { type IconName, listOf } from '@idp/kit';
+import { type IconName, listOf } from '@idp/shared';
 
 /** Whether the server lists permission p on obj. The app never derives a permission itself (design Decision 6). */
 export function can(obj: { permissions?: Permission[] } | null | undefined, p: Permission): boolean {
