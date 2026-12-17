@@ -192,7 +192,9 @@ The combobox SHALL be one component, `kit-combobox`, in `shared-ui/angular/`, wi
 keyboard SHALL be the reference's: ArrowDown and ArrowUp open the list and move the active option, with wrap-around;
 Home and End move to the first and last option while the list is open; Enter picks the active option; Escape closes the
 list and keeps the text, and a second Escape clears the text; Tab closes the list and picks nothing. Focus SHALL stay in
-the field, and the active option SHALL be named by `aria-activedescendant`. An app SHALL NOT keep its own keyboard handling
+the field, and the active option SHALL be named by `aria-activedescendant`. Taking the focus SHALL open the list and run the
+search for the field's text when the text is at least the field's minimum length, so that the matches show at once;
+below the minimum the list stays closed, as on a click. An app SHALL NOT keep its own keyboard handling
 for a combobox. The component SHALL take its labels and texts as inputs and SHALL NOT name a route, a product or an
 `idp-` selector.
 
@@ -224,9 +226,9 @@ for a combobox. The component SHALL take its labels and texts as inputs and SHAL
 - **WHEN** the reader types and stops for 250 ms
 - **THEN** the search runs once for the current text, the first option becomes active, and an answer for an older text is dropped
 
-#### Scenario: Focus does not open the list
-- **WHEN** the field gets focus by Tab
-- **THEN** the list stays closed until a click, ArrowDown or ArrowUp opens it
+#### Scenario: Focus opens the list
+- **WHEN** the field gets focus by Tab or by a click
+- **THEN** the list opens and the search runs for the field's text at once, the first option becomes active, and Tab out of the field closes the list
 
 #### Scenario: The top search uses the shared combobox
 - **WHEN** the admin app's top search is used

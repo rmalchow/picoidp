@@ -22,7 +22,8 @@ const PAUSE = 250;
  * it is open; Enter picks the active row, and with none it emits `submitted` with the text and submits no form;
  * Escape closes, and a second Escape clears; Tab closes without picking anything. Focus stays in the field:
  * the active row is named by aria-activedescendant. Typing searches after a pause, the first row becomes
- * active, and an answer for an older text is dropped. A click opens the list; focus alone does not.
+ * active, and an answer for an older text is dropped. Focus and a click open the list and run the search, when the text
+ * meets the minimum length (the list stays closed below it).
  *
  * The field is the element's own <input>; anything projected after it (a key hint, an icon) sits beside it.
  * The list is drawn under the field, absolutely placed, so the host needs position: relative (the class
@@ -48,6 +49,7 @@ const PAUSE = 250;
       [value]="query()"
       (input)="type($any($event.target).value)"
       (keydown)="key($event)"
+      (focus)="show()"
       (click)="show()"
       (blur)="close()"
       [class.has-clear]="!!clearLabel() && !!query()"
