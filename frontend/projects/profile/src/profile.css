@@ -1,0 +1,28 @@
+/*
+ * The profile app's own layout, loaded after the shared kit and unlayered, so that it wins over the kit's unlayered
+ * page rules. The shared page head keeps room for an empty
+ * breadcrumb, sub line and tab row on every page (the admin app and the other apps rely on that); the profile app
+ * shows the mark and the headline, and its tabs where a page has them, so its head takes only that room.
+ */
+/* A flex column, not the shared grid: the grid's minimum row heights would keep the empty rows. */
+.kit-page-head {
+  display: flex;
+  flex-direction: column;
+  row-gap: 0;
+  margin-bottom: 0;
+}
+.kit-page-head > .kit-ph-crumbs:empty,
+.kit-page-head > .kit-ph-sub:empty {
+  display: none;
+}
+.kit-page-head > .kit-ph-title {
+  margin-bottom: 0;
+}
+/* Without tabs, the tab row is only the divider line under the headline. */
+.kit-page-head > .kit-ph-tabs:empty {
+  min-height: var(--space-2);
+}
+/* The space below the divider is the section gap less the head's own, so the first card sits close under it. */
+.kit-stack > .kit-page-head {
+  margin-bottom: calc(var(--space-3) - var(--section-gap));
+}

@@ -60,7 +60,7 @@
   "profile.security.forget": "忘记",
   "profile.security.signed_in": "{date} 登录",
   "profile.security.last_seen": "最近活动 {date}",
-  "profile.security.end": "结束",
+  "profile.security.end": "退出",
   "profile.security.allowed_apps": "已允许的应用",
   "profile.security.since": "自 {date} 起",
   "profile.security.revoke": "撤销",

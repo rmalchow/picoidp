@@ -60,7 +60,7 @@
   "profile.security.forget": "Forget",
   "profile.security.signed_in": "signed in {date}",
   "profile.security.last_seen": "last seen {date}",
-  "profile.security.end": "End",
+  "profile.security.end": "Sign out",
   "profile.security.allowed_apps": "Allowed apps",
   "profile.security.since": "since {date}",
   "profile.security.revoke": "Revoke",

@@ -28,7 +28,7 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
     <idp-mfa (changed)="loadSessions()" />
 
     <section class="kit-card">
-      <h2>{{ 'profile.security.sign_ins' | t }}</h2>
+      <div class="kit-card-head"><h2>{{ 'profile.security.sign_ins' | t }}</h2></div>
       @if (sessionsError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       <ul class="sessions">
         @for (r of remembered(); track r.id) {
@@ -57,7 +57,7 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: Key }[] = [
     </section>
 
     <section class="kit-card">
-      <h2>{{ 'profile.security.allowed_apps' | t }}</h2>
+      <div class="kit-card-head"><h2>{{ 'profile.security.allowed_apps' | t }}</h2></div>
       @if (consentsError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       @if (consents(); as list) {
         @if (list.length) {

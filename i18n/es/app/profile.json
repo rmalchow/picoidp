@@ -60,7 +60,7 @@
   "profile.security.forget": "Olvidar",
   "profile.security.signed_in": "sesión iniciada el {date}",
   "profile.security.last_seen": "última actividad el {date}",
-  "profile.security.end": "Finalizar",
+  "profile.security.end": "Cerrar sesión",
   "profile.security.allowed_apps": "Aplicaciones permitidas",
   "profile.security.since": "desde el {date}",
   "profile.security.revoke": "Revocar",

@@ -60,7 +60,7 @@
   "profile.security.forget": "Vergessen",
   "profile.security.signed_in": "angemeldet {date}",
   "profile.security.last_seen": "zuletzt aktiv {date}",
-  "profile.security.end": "Beenden",
+  "profile.security.end": "Abmelden",
   "profile.security.allowed_apps": "Erlaubte Anwendungen",
   "profile.security.since": "seit {date}",
   "profile.security.revoke": "Widerrufen",

@@ -60,7 +60,7 @@
   "profile.security.forget": "삭제",
   "profile.security.signed_in": "로그인: {date}",
   "profile.security.last_seen": "마지막 활동: {date}",
-  "profile.security.end": "종료",
+  "profile.security.end": "로그아웃",
   "profile.security.allowed_apps": "허용한 앱",
   "profile.security.since": "{date}부터",
   "profile.security.revoke": "취소",

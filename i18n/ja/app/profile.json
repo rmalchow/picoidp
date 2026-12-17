@@ -60,7 +60,7 @@
   "profile.security.forget": "記憶を削除",
   "profile.security.signed_in": "{date} にサインイン",
   "profile.security.last_seen": "最終アクセス {date}",
-  "profile.security.end": "終了",
+  "profile.security.end": "サインアウト",
   "profile.security.allowed_apps": "許可したアプリ",
   "profile.security.since": "{date} から",
   "profile.security.revoke": "取り消し",

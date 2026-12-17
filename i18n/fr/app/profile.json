@@ -60,7 +60,7 @@
   "profile.security.forget": "Oublier",
   "profile.security.signed_in": "connexion le {date}",
   "profile.security.last_seen": "dernière activité le {date}",
-  "profile.security.end": "Terminer",
+  "profile.security.end": "Se déconnecter",
   "profile.security.allowed_apps": "Applications autorisées",
   "profile.security.since": "depuis le {date}",
   "profile.security.revoke": "Révoquer",

@@ -36,7 +36,8 @@
               "shared-ui/styles/lists.css",
               "shared-ui/styles/sidenav.css",
               "shared-ui/styles/page.css",
-              "shared-ui/styles/menu.css"
+              "shared-ui/styles/menu.css",
+              "projects/profile/src/profile.css"
             ]
           },
           "configurations": {

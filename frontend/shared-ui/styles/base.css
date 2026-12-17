@@ -4,6 +4,10 @@
  * without !important (2.3.1). Element rules use :where() (zero specificity).
  */
 @layer kit {
+  /* A page's content keeps its place when a scrollbar appears: the gutter is always there (every app). */
+  :where(html) {
+    scrollbar-gutter: stable;
+  }
   *,
   *::before,
   *::after {
