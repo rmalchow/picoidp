@@ -66,8 +66,8 @@
 
   /* The one focus ring (6.1.7): drawn on every focusable element, never removed except on main. */
   :focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
   :where(h1:focus, main:focus) {
     outline: none;

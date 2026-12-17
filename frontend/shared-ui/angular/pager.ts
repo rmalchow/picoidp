@@ -29,7 +29,7 @@ import { PAGE_SIZES, type Paging } from './paging';
       width: var(--control-height); height: var(--control-height); padding: 0; font: inherit; font-size: var(--font-size-s);
       color: var(--color-text); background: none; border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-s); cursor: pointer; }
     button.slot:hover { background: var(--color-surface-hover); }
-    button.slot:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+    button.slot:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     button.slot:disabled { color: var(--color-disabled-text); cursor: default; }
   `,
 })

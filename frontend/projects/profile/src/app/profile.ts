@@ -121,7 +121,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
     /* Only the label is a drag target: no dragleave flicker over its icon and text. */
     .drop > * { pointer-events: none; }
     .drop:hover, .drop.dragging { color: var(--color-text); background: var(--color-surface-hover); border-color: var(--color-primary); }
-    .drop:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
+    .drop:has(input:focus-visible) { box-shadow: var(--focus-ring); }
     .drop.disabled { cursor: not-allowed; opacity: 0.6; }
     .hint { font-size: var(--font-size-xs); margin-top: var(--space-1); }
     /* Full width; the columns stack when the section gets narrow. */

@@ -118,8 +118,9 @@
     0 2px 10px light-dark(rgb(22 26 32 / 0.06), transparent);
 
   /* Focus and logo */
-  --focus-ring: 2px solid var(--color-primary);
-  --focus-ring-offset: 2px;
+  /* A small, soft glow in the accent (box-shadow, so it can blur); every focus ring uses it. */
+  --focus-ring: 0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, transparent),
+    0 0 6px 1px color-mix(in srgb, var(--color-primary) 35%, transparent);
 
   /* Type (3.2). The font files are /static/fonts/fonts.css (generated, theme-fonts). */
   --font-sans: 'Roboto Condensed', system-ui, sans-serif;

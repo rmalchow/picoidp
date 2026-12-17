@@ -46,7 +46,7 @@ import { Picker } from './picker';
     }
     .box.ro { cursor: default; padding-right: var(--space-3); }
     .kit-empty { color: var(--color-text-muted); font-size: var(--font-size-s); }
-    .box:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+    .box:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .grow { flex: 1; }
     .kit-btn.icon { width: 1.5rem; height: 1.5rem; min-height: 0; }
   `,

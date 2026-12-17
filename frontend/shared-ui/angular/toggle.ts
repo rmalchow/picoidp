@@ -29,7 +29,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       background: var(--color-surface); box-shadow: var(--shadow-1); transition: transform var(--transition-fast); }
     input:checked + .track { background: var(--color-primary); }
     input:checked + .track::after { transform: translateX(1rem); }
-    input:focus-visible + .track { outline: var(--focus-ring); outline-offset: 2px; }
+    input:focus-visible + .track { outline: none; box-shadow: var(--focus-ring); }
     /* Disabled, and read-only alike (a value this view does not edit): the plain disabled look, greyed
        track and knob, yet on and off stay apart: on keeps a muted primary track with the knob right. */
     label:has(input:disabled) { cursor: not-allowed; }

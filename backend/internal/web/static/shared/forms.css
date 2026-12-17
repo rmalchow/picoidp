@@ -52,7 +52,7 @@
   }
   :where(input, select):focus-visible {
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent);
+    box-shadow: var(--focus-ring);
   }
   :where(input):read-only {
     background-color: var(--color-surface-sunken);

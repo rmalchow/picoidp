@@ -293,7 +293,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     .preset { width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 4px; cursor: pointer; }
     .preset[aria-pressed=true] { box-shadow: 0 0 0 2px var(--color-surface-raised), 0 0 0 4px var(--color-primary); }
     .more { align-self: flex-start; margin: 0; font-size: var(--font-size-s); color: var(--color-link); cursor: pointer; }
-    .more:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+    .more:has(input:focus-visible) { outline: none; box-shadow: var(--focus-ring); }
     /* An image: the box spans the value column, Upload (and the default's Remove) inside it at its right end. */
     .thumb-box { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; height: 4rem; padding: 0 var(--space-3);
       border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-radius: var(--radius-m); }

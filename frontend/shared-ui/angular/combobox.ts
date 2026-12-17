@@ -100,7 +100,7 @@ const PAUSE = 250;
     /* The clear control sits inside the field's right end while the field holds a value (the reserved slot idea of ui.md 4.4.6). */
     .clear { position: absolute; top: 50%; right: var(--space-2); transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; padding: 0; border: 0; background: none; color: var(--color-text-muted); cursor: pointer; border-radius: var(--radius-s); }
     .clear:hover { color: var(--color-text); }
-    .clear:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+    .clear:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .clear svg { width: 1rem; height: 1rem; }
     input.has-clear { padding-right: 2.25rem; }
   `,
