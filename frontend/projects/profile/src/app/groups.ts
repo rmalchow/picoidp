@@ -16,13 +16,13 @@ export const GROUPS_PAGE = 10;
   host: { class: 'kit-stack' },
   template: `
     <kit-page-head><div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="users" /></span><h1>{{ 'profile.nav.groups' | t }}</h1></div></kit-page-head>
-    <section class="kit-card">
+    <section class="kit-card"><div class="kit-card-body">
       <nav class="kit-tabs sub" [attr.aria-label]="'profile.nav.groups' | t">
         <a routerLink="mine" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'profile.groups.mine' | t }}</a>
         <a routerLink="available" routerLinkActive="active" ariaCurrentWhenActive="page">{{ 'profile.groups.available' | t }}</a>
       </nav>
       <router-outlet />
-    </section>
+    </div></section>
   `,
   styles: `
     .sub { margin: 0; padding: var(--space-2) var(--space-5) 0; > a { padding: var(--space-2) var(--space-1); margin-inline-end: var(--space-4); } }
@@ -46,11 +46,13 @@ type Entry = MyGroup | AvailableGroup;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="kit-toolbar">
+      <div class="kit-bar-start">
       <div class="kit-search kit-search-field">
         <kit-icon name="search" />
         <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'profile.groups.search' | t" [placeholder]="'profile.groups.search_placeholder' | t" [value]="text()" (input)="type($event)" />
       </div>
-      <idp-pager [paging]="paging" />
+      </div>
+      <div class="kit-bar-end"><kit-pager [paging]="paging" /></div>
     </div>
     @if (paging.error(); as e) { <p class="kit-notice bad msg" role="alert">{{ e }}</p> }
     <ul class="kit-rows" [class]="'rows ' + which()">

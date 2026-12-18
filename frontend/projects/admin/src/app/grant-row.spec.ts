@@ -51,6 +51,19 @@ describe('GrantRow', () => {
     expect(el.querySelector('.hint')!.textContent).toContain('Pick whom to grant to.');
   });
 
+  it('Add and Cancel appear once one thing is chosen; Add stays disabled and says what is missing', () => {
+    const { el, pick, tick, grantBtn } = setup(sales, 'incoming');
+    expect(el.querySelector('.grant-foot')).toBeNull();
+    tick('read');
+    expect(el.querySelector('.grant-foot')).not.toBeNull();
+    expect(grantBtn()!.textContent).toContain('Add');
+    expect(grantBtn()!.disabled).toBe(true);
+    expect(el.querySelector('.hint')!.textContent).toContain('Pick whom to grant to.');
+    pick(o('sales-team', 'group'));
+    expect(grantBtn()!.disabled).toBe(false);
+    expect(el.querySelector('.hint')).toBeNull();
+  });
+
   it('Grant disabled with no permission ticked', () => {
     const { el, pick, grantBtn } = setup(sales, 'incoming');
     pick(o('sales-team', 'group'));

@@ -215,6 +215,7 @@ export function range(preset: string, now: Date): { since?: string } {
   template: `
     @if (paged()) {
       <div class="kit-toolbar">
+        <div class="kit-bar-start">
         <div class="kit-filters"><span class="kit-filters-title">{{ 'admin.list.filters' | t }}</span>
         <kit-combobox
           class="kit-search actor"
@@ -257,7 +258,8 @@ export function range(preset: string, now: Date): { since?: string } {
           <button type="button" class="kit-btn ghost clear" (click)="clearAll()">{{ 'admin.audit.clear' | t }}</button>
         }
         </div>
-        <idp-pager [paging]="paging" />
+        </div>
+        <div class="kit-bar-end"><kit-pager [paging]="paging" /></div>
       </div>
     }
     @if (paging.error(); as e) { <p class="kit-notice bad" role="alert">{{ apiError(e).message }}</p> }

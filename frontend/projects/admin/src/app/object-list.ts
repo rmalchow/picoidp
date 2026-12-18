@@ -30,8 +30,9 @@ import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, day, displayName, factorPills, la
       }
       <idp-notice-row class="kit-ph-notice" />
     </kit-page-head>
-    <section class="kit-card" [attr.aria-busy]="paging.loading() || null">
+    <section class="kit-card" [attr.aria-busy]="paging.loading() || null"><div class="kit-card-body">
       <div class="kit-toolbar">
+        <div class="kit-bar-start">
         <div class="kit-search kit-search-field">
           <kit-icon name="search" />
           <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="k('search') | t" [placeholder]="placeholder()" [value]="text()" (input)="type($event)" />
@@ -42,7 +43,8 @@ import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, day, displayName, factorPills, la
           <!-- Awaiting users are inactive: while that filter is on, the inactive switch stays in its place, disabled (ui.md 4.4.9). -->
           <kit-toggle [checked]="inactive() === '1'" [disabled]="awaiting() === '1'" (changed)="setParams({ inactive: $event ? '1' : null })">{{ 'admin.list.include_inactive' | t }}</kit-toggle>
         }
-        <idp-pager [paging]="paging" />
+        </div>
+        <div class="kit-bar-end"><kit-pager [paging]="paging" /></div>
       </div>
       @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ apiError(e).message }}</p> }
       @if (paging.items().length) {
@@ -91,7 +93,7 @@ import { KIND_ICON, PLURAL, TITLE, UNVERIFIED, day, displayName, factorPills, la
           <span>{{ 'admin.common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span>
         </div>
       }
-    </section>
+    </div></section>
   `,
   styles: `
     .kit-toolbar .kit-search-field { flex-basis: 20rem; position: relative; }

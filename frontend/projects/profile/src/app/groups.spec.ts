@@ -135,7 +135,7 @@ describe('Groups', () => {
 
   it('pages forward by the cursor, 10 a page', async () => {
     const { fixture, http, el, rows } = await shown('available');
-    expect(el.querySelector<HTMLSelectElement>('idp-pager select')!.value).toBe('10');
+    expect(el.querySelector<HTMLSelectElement>('kit-pager select')!.value).toBe('10');
     el.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click();
     http
       .expectOne((r) => r.url === '/api/me/groups/available' && r.params.get('after') === 'c1')

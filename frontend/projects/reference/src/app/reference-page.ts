@@ -44,8 +44,8 @@ const BRAND: ThemeBrand = { wordmark: 'Example', logo_url: null, topbar: 'follow
 
       <section aria-labelledby="s-pager">
         <h2 id="s-pager">Pager</h2>
-        <idp-pager [paging]="firstPage" />
-        <idp-pager [paging]="middlePage" />
+        <kit-pager [paging]="firstPage" />
+        <kit-pager [paging]="middlePage" />
       </section>
 
       <section aria-labelledby="s-combobox">
@@ -88,7 +88,7 @@ const BRAND: ThemeBrand = { wordmark: 'Example', logo_url: null, topbar: 'follow
           <span class="kit-pill info">Info</span>
           <span class="kit-pill">Neutral</span>
         </div>
-        <div class="kit-card">
+        <div class="kit-card"><div class="kit-card-body">
           <div class="kit-rows">
             <div class="kit-row">
               <div class="kit-chip"><div class="kit-chip-body"><div class="kit-chip-l1"><span class="kit-chip-name">Row one</span></div></div></div>
@@ -99,16 +99,16 @@ const BRAND: ThemeBrand = { wordmark: 'Example', logo_url: null, topbar: 'follow
             </div>
           </div>
           <div class="kit-list-foot">Two rows shown</div>
-        </div>
+        </div></div>
       </section>
 
       <section aria-labelledby="s-cards">
         <h2 id="s-cards">Cards, tabs, buttons and fields</h2>
         <div class="ref-grid">
-          <section class="kit-card kit-card-vpadded kit-card-hpadded">
-            <div class="kit-card-head">Card head</div>
+          <section class="kit-card">
+            <div class="kit-card-head">Card head</div><div class="kit-card-body-padded">
             <div class="kit-card-pad">Card body with padding.</div>
-          </section>
+          </div></section>
         </div>
         <nav class="kit-tabs" aria-label="Tabs"><a href="#s-cards" aria-current="page">Active tab</a><a href="#s-cards">Second tab</a></nav>
         <div class="kit-stack">

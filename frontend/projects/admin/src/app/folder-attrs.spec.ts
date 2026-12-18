@@ -23,7 +23,7 @@ describe('FolderAttrs', () => {
     const rows = [...el.querySelectorAll('li.kit-row')].map((r) => r.textContent!.replace(/\s+/g, ' '));
     expect(rows.length).toBe(3);
     expect(rows[1]).toContain('user');
-    expect(el.querySelector('idp-pager')).not.toBeNull();
+    expect(el.querySelector('kit-pager')).not.toBeNull();
     expect(el.querySelectorAll('.kit-add-row a').length).toBe(0); // the menu opens on "New ▾"
     el.querySelector<HTMLButtonElement>('.kit-add-row .idp-pop > button')!.click();
     fixture.detectChanges();

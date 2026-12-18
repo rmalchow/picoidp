@@ -20,7 +20,7 @@ describe('AuditList', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const next = el.querySelector<HTMLButtonElement>('idp-pager button[aria-label="Next page"]')!;
+    const next = el.querySelector<HTMLButtonElement>('kit-pager button[aria-label="Next page"]')!;
     expect(next.disabled).toBe(false);
     expect(el.textContent).not.toContain('Target'); // an object's own log hides the column
     next.click();

@@ -27,15 +27,16 @@ import { SecretBox } from './secret-box';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <section class="kit-card">
+    <section class="kit-card"><div class="kit-card-body">
       <idp-attr-form [title]="'admin.client.identity_protocol' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)" />
-    </section>
+    </div></section>
     <idp-client-logo [obj]="obj()" (changed)="changed.emit($event)" />
     <section class="kit-card" [attr.aria-busy]="paging.loading() || null">
       <div class="kit-card-head">
         <h2>{{ 'admin.client.who' | t }}</h2>
-      </div>
+      </div><div class="kit-card-body">
       <div class="kit-toolbar">
+        <div class="kit-bar-start">
         <div class="kit-search kit-search-field">
           <kit-icon name="search" />
           <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="'admin.client.filter_who' | t" [placeholder]="'admin.client.filter' | t" [value]="q()" (input)="type($event)" />
@@ -44,8 +45,8 @@ import { SecretBox } from './secret-box';
           <option value="" [selected]="!kind()">{{ 'admin.client.all_kinds' | t }}</option>
           @for (k of kinds; track k) { <option [value]="k" [selected]="kind() === k">{{ kindLabel[k] | t }}</option> }
         </select>
-        <span class="kit-toolbar-divider" aria-hidden="true"></span>
-        <idp-pager [paging]="paging" />
+        </div>
+        <div class="kit-bar-end"><kit-pager [paging]="paging" /></div>
       </div>
       @if (paging.error() || error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ text(e) }}</p> }
       <ul class="kit-rows">
@@ -88,7 +89,7 @@ import { SecretBox } from './secret-box';
         <div class="kit-list-foot"><span>{{ 'admin.common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
       }
       <p class="muted foot">{{ 'admin.client.foot' | t }}</p>
-    </section>
+    </div></section>
     @if (obj().confidential && can(obj(), 'credentials')) {
       <section class="kit-card">
         <div class="kit-card-head">
@@ -98,7 +99,7 @@ import { SecretBox } from './secret-box';
           }
         </div>
         @if (secretError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
-        <div class="kit-card-body">
+        <div class="kit-card-body-padded">
           @if (secret(); as s) {
             <idp-secret-box [secret]="s" [doneLabel]="'admin.common.close' | t" (done)="secret.set(null)" />
           } @else {

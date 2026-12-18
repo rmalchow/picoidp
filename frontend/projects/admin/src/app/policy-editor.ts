@@ -98,11 +98,11 @@ function valuesOf(p: Policy | null): PolicyValues {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (loadError(); as e) {
-      <section class="kit-card kit-card-vpadded kit-card-hpadded"><p class="kit-notice bad" role="alert">{{ e }}</p></section>
+      <section class="kit-card"><div class="kit-card-body-padded"><p class="kit-notice bad" role="alert">{{ e }}</p></div></section>
     }
     @if (loaded()) {
       @for (sec of sections; track sec) {
-        <section class="kit-card kit-card-vpadded kit-card-hpadded" [attr.data-section]="sec">
+        <section class="kit-card" [attr.data-section]="sec">
           <div class="kit-card-head">
             <h2>{{ heading[sec] | t }}</h2>
             @if (editable()) {
@@ -115,7 +115,7 @@ function valuesOf(p: Policy | null): PolicyValues {
                 }
               </div>
             }
-          </div>
+          </div><div class="kit-card-body-padded">
           <form [id]="uid + sec" novalidate (submit)="save($event)">
             @if (generalError() && errAt() === sec) { <p class="kit-notice bad" role="alert">{{ generalError() }}</p> }
             @if (sec === 'sign-in') {
@@ -237,7 +237,7 @@ function valuesOf(p: Policy | null): PolicyValues {
               </div>
             }
           </form>
-        </section>
+        </div></section>
       }
     }
     <ng-template #wayBack>

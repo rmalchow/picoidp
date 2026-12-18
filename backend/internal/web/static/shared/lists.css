@@ -62,15 +62,6 @@
   color: var(--color-danger);
 }
 
-  /* A line between a toolbar's filters and the pager (or between two groups of controls). */
-.kit-toolbar-divider {
-  flex: none;
-  align-self: stretch;
-  width: 1px;
-  min-height: var(--control-height);
-  background: var(--color-border);
-}
-
   /* ---- the entity chip (chip.ts) -------------------------------------------------------------- */
   .kit-chip {
     display: inline-flex;
@@ -333,40 +324,33 @@
     text-transform: uppercase;
     color: var(--color-text-muted);
   }
-  /* Two slots: the left one (a headline or the filters) takes the rest of the bar; the right one (the pager, action
-     buttons) takes the room its content needs, counted from the end. With no right slot, the left runs the full width. */
-  .kit-toolbar > kit-pager,
-  .kit-toolbar > .kit-pager-host,
-  .kit-toolbar > .kit-actions {
-    flex: none;
-    margin-inline-start: auto;
-  }
-  .kit-card-head > h2 {
-    flex: 1 1 0;
+  /* The slots of a bar (a card head, or a toolbar row). The start slot (kit-bar-start: a headline, the filters, the search
+     field) takes the rest of the line and wraps its own items; the end slot (kit-bar-end: the pager, action buttons) takes
+     only the width its content needs and is pushed to the end. When both do not fit, the end slot moves to a line of its own,
+     aligned to the end. Usage: shared-ui/USAGE.md. */
+  .kit-bar-start {
+    flex: 1 1 16rem;
     min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
   }
-  /* One height for every control in a bar: inputs (dates included), selects, buttons, the pager's. */
-  .kit-toolbar :is(input, select, button) {
-    box-sizing: border-box;
-    height: var(--control-height);
-    min-height: var(--control-height);
-  }
-  /* A card head's action slot for filters and the pager (a card without a headline): the controls are sized as in
-     a toolbar, with no padding or border of the slot's own; the head carries the divider. */
-  .kit-card-head > .kit-card-actions {
+  .kit-bar-end {
+    flex: 0 0 auto;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    flex: none;
-    min-width: 0;
     margin-inline-start: auto;
   }
-  .kit-card-head > .kit-card-actions > kit-pager,
-  .kit-card-head > .kit-card-actions > .kit-pager-host {
-    flex: none;
+  .kit-bar-start > h2 {
+    margin: 0;
+    min-width: 0;
   }
-  .kit-card-head > .kit-card-actions :is(input, select, button) {
+  /* One height for every control in a bar: inputs (dates included), selects, buttons, the pager's. */
+  .kit-card-head :is(input, select, button),
+  .kit-toolbar :is(input, select, button) {
     box-sizing: border-box;
     height: var(--control-height);
     min-height: var(--control-height);
@@ -418,11 +402,8 @@
     }
     .kit-card-head,
     .kit-card > .kit-card-pad,
-    .kit-card-body {
+    .kit-card-body-padded {
       padding-inline: var(--space-4);
-    }
-    .kit-card.kit-card-hpadded > :not(.kit-card-head, .kit-toolbar, .kit-card-pad) {
-      margin-inline: var(--space-4);
     }
     .kit-row {
       flex-wrap: wrap;

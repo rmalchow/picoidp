@@ -1,21 +1,11 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { Pager as SharedPager, type Paging } from '@shared-ui';
-import { KitT } from './messages';
+import { KIT_PAGER_TEXTS } from '@shared-ui';
+import { kt } from './messages';
 
 /**
- * <idp-pager [paging]="…" />: the shared pager (kit-pager) with the kit's translated labels. Lists keep this selector;
- * the labels are the kit's text, so the shared component stays free of words.
+ * The pager's words, from the kit's translations (kit.json: pager.label, pager.size, pager.prev, pager.next). Every app
+ * provides it once in its configuration; the shared pager (kit-pager) reads it and draws no words of its own.
  */
-@Component({
-  selector: 'idp-pager',
-  imports: [SharedPager, KitT],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'kit-pager-host' },
-  template: `
-    <kit-pager [paging]="paging()" [label]="'pager.label' | t" [sizeLabel]="'pager.size' | t"
-      [prevLabel]="'pager.prev' | t" [nextLabel]="'pager.next' | t" />
-  `,
-})
-export class Pager {
-  readonly paging = input.required<Paging<unknown>>();
-}
+export const kitPagerTexts = {
+  provide: KIT_PAGER_TEXTS,
+  useValue: () => ({ label: kt('pager.label'), size: kt('pager.size'), prev: kt('pager.prev'), next: kt('pager.next') }),
+};

@@ -114,8 +114,8 @@
     }
   }
 
-  /* kit-card: the one card (2.8). No padding: its lists, toolbars and heads run edge to edge. `kit-card-vpadded` and `kit-card-hpadded` add the
-     section padding for a card of forms and detail content; its head and body then sit inside that padding. */
+  /* kit-card: the one card (2.8). No padding of its own: its head and its body wrapper carry all inset. A card of forms and
+     detail content puts its body in kit-card-body-padded (usage: shared-ui/USAGE.md); a list card keeps kit-card-body (flush). */
   .kit-card {
     background: var(--color-surface-raised);
     border: 1px solid var(--card-border);
@@ -131,25 +131,15 @@
       border-bottom-right-radius: var(--radius-l);
     }
   }
-  /* A card's body inset. kit-card-vpadded: the top (after a head or toolbar) and the bottom. kit-card-hpadded: the sides.
-     The head and the toolbar stay edge to edge; an inline notice (kit-card-pad) keeps its own inset. */
-  .kit-card.kit-card-vpadded {
-    padding-bottom: var(--section-padding);
+  /* A card's body is always one of two wrappers (usage: shared-ui/USAGE.md). kit-card-body is flush: no inset of its own,
+     the content insets itself (a list's rows carry the side inset). kit-card-body-padded is the section inset: the
+     section padding above and below, the head's side inset on the sides. The card element itself takes no inset. */
+  .kit-card-body-padded {
+    padding: var(--section-padding) var(--space-5);
   }
-  .kit-card.kit-card-vpadded > :first-child:not(.kit-card-head, .kit-toolbar, .kit-card-pad),
-  .kit-card.kit-card-vpadded > :is(.kit-card-head, .kit-toolbar) + :not(.kit-card-head, .kit-toolbar, .kit-card-pad) {
-    margin-top: var(--section-padding);
-  }
-  .kit-card.kit-card-hpadded > :not(.kit-card-head, .kit-toolbar, .kit-card-pad) {
-    margin-inline: var(--space-5);
-  }
+  /* An inline notice inside a card keeps its own side inset. */
   .kit-card > .kit-card-pad {
     padding-inline: var(--space-5);
-  }
-  /* A card's body for forms and detail content: the section inset (the sides as the head's, the bottom as the section's).
-     Lists take none: their rows run edge to edge. A card with this body has no padding class of its own. */
-  .kit-card-body {
-    padding: var(--section-padding) var(--space-5);
   }
 
   /* A card's header: its title, and its actions (Edit, Save / Cancel) on the right. */

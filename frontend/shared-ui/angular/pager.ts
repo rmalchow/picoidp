@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { KIT_PAGER_TEXTS } from './pager-texts';
 import { PAGE_SIZES, type Paging } from './paging';
 
 /**
- * <kit-pager [paging]="…" [label]="…" [sizeLabel]="…" [prevLabel]="…" [nextLabel]="…" />: a list's pager, at the end of
- * its toolbar: page size, previous chevron, next chevron. No page numbers, in every list, whether or not the API
- * returns a total (owner decision, 2026-12-16). Every control keeps its place.
+ * <kit-pager [paging]="…" />: a list's pager, in the end slot of a bar (usage: `shared-ui/USAGE.md`): page size, previous
+ * chevron, next chevron. No page numbers, in every list, whether or not the API returns a total (owner decision,
+ * 2026-12-16). Every control keeps its place. Its words come from the app's KIT_PAGER_TEXTS provider, not from inputs.
  */
 @Component({
   selector: 'kit-pager',
@@ -22,7 +23,7 @@ import { PAGE_SIZES, type Paging } from './paging';
     </button>
   `,
   styles: `
-    :host { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; padding-inline-start: var(--space-5); }
+    :host { display: inline-flex; align-items: center; gap: var(--space-1); }
     .size { width: 4.25rem; margin-inline-end: var(--space-2); font-size: var(--font-size-s); cursor: pointer; }
     svg { flex: none; width: 1.1em; height: 1.1em; }
     .slot { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none;
@@ -35,11 +36,17 @@ import { PAGE_SIZES, type Paging } from './paging';
 })
 export class Pager {
   readonly paging = input.required<Paging<unknown>>();
-  readonly label = input.required<string>();
-  readonly sizeLabel = input.required<string>();
-  readonly prevLabel = input.required<string>();
-  readonly nextLabel = input.required<string>();
+  private readonly texts = inject(KIT_PAGER_TEXTS, { optional: true });
   protected readonly sizes = PAGE_SIZES;
+
+  private words() {
+    if (!this.texts) throw new Error('kit-pager: no KIT_PAGER_TEXTS provider. Provide the pager texts in the app configuration (shared-ui/USAGE.md).');
+    return this.texts();
+  }
+  protected label(): string { return this.words().label; }
+  protected sizeLabel(): string { return this.words().size; }
+  protected prevLabel(): string { return this.words().prev; }
+  protected nextLabel(): string { return this.words().next; }
 
   protected resize(e: Event): void {
     void this.paging().resize(Number((e.target as HTMLSelectElement).value));

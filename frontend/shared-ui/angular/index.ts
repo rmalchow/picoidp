@@ -16,6 +16,7 @@ export { UserMenu, type TopBarUser } from './user-menu';
 export { PageHead } from './page-head';
 export { Combobox, ComboboxOption } from './combobox';
 export { Pager } from './pager';
+export { KIT_PAGER_TEXTS, type PagerTexts } from './pager-texts';
 export { Paging, PAGE_SIZE, PAGE_SIZES, type Fetch, type Page } from './paging';
 export { Icon } from './icon';
 export type { IconName } from './icons';

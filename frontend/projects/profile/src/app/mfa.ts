@@ -82,8 +82,9 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
   imports: [NgTemplateOutlet, Digits, Icon, T, When],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="kit-card kit-card-vpadded kit-card-hpadded">
+    <section class="kit-card">
       <div class="kit-card-head"><h2>{{ 'profile.mfa.heading' | t }}</h2></div>
+      <div class="kit-card-body-padded">
       @if (loadError(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
 
       @if (mfa(); as m) {
@@ -166,6 +167,7 @@ const mailClean = (v: string): string => v.toLowerCase().replace(/[^23456789abcd
           }
         </div>
       }
+      </div>
     </section>
 
     <ng-template #doneBox>

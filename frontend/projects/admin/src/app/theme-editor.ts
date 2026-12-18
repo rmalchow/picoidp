@@ -67,6 +67,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
         </div>
       }
     </div>
+    <div class="kit-card-body-padded">
     @if (loadError(); as e) {
       <p class="kit-notice bad" role="alert">{{ e }}</p>
     } @else if (generalError(); as e) {
@@ -238,9 +239,10 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
         }
       </div>
     </ng-template>
+    </div>
   `,
   styles: [`
-    /* The editor is the card itself (a padded card, from its host): its head sits directly in it. */
+    /* The editor is the card itself: its head sits directly in the card, its content in a padded body. */
     :host { display: block; }
     form { display: flex; flex-direction: column; gap: var(--space-4); }
     .intro { margin-bottom: var(--space-4); font-size: var(--font-size-s); }

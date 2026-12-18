@@ -49,22 +49,22 @@ const TILES: readonly Tile[] = [
     </kit-page-head>
     @if (api.session(); as s) {
       @if (s.roots.length === 0) {
-        <div class="kit-card kit-card-vpadded kit-card-hpadded kit-empty">
+        <div class="kit-card kit-empty"><div class="kit-card-body-padded">
           <span class="kit-big-ico kit-k-folder"><kit-icon name="lock" /></span>
           <p>{{ 'admin.overview.nothing' | t }}</p>
           <a class="kit-btn" [href]="s.profile_url"><kit-icon name="user" /> {{ 'admin.overview.my_profile' | t }}</a>
-        </div>
+        </div></div>
       } @else {
         <div class="kit-stack">
           @if (waiting(); as n) {
-            <section class="kit-card kit-card-vpadded kit-card-hpadded pending">
+            <section class="kit-card pending"><div class="kit-card-body-padded">
               <span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="inbox" /></span>
               <h2>{{ 'admin.overview.pending' | t: { n: n } }}</h2>
               <a routerLink="/approvals" class="kit-btn">{{ 'admin.overview.review' | t }} <kit-icon name="arrow-right" /></a>
-            </section>
+            </div></section>
           }
           <section class="kit-card">
-            <div class="kit-card-head"><h2>{{ 'admin.overview.scope' | t }}</h2></div>
+            <div class="kit-card-head"><h2>{{ 'admin.overview.scope' | t }}</h2></div><div class="kit-card-body">
             <ul class="kit-rows scope">
               @for (r of s.roots; track r.id) {
                 <li class="kit-row">
@@ -78,7 +78,7 @@ const TILES: readonly Tile[] = [
                 </li>
               }
             </ul>
-          </section>
+          </div></section>
           <div class="tiles">
             @for (t of tiles; track t.kind) {
               <a class="tile" [class]="'tile k-' + t.kind" [routerLink]="t.link" [queryParams]="t.params">
@@ -94,9 +94,9 @@ const TILES: readonly Tile[] = [
               <div class="kit-card-head">
                 <h2>{{ 'admin.overview.recent' | t }}</h2>
                 <a routerLink="/audit" class="kit-btn ghost">{{ 'admin.overview.open_audit' | t }} <kit-icon name="arrow-right" /></a>
-              </div>
+              </div><div class="kit-card-body">
               <idp-audit-list [limit]="8" [paged]="false" />
-            </section>
+            </div></section>
           }
         </div>
       }

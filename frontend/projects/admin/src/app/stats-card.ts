@@ -44,18 +44,18 @@ export const total = (values: readonly number[]): number => values.reduce((a, b)
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (stats(); as s) {
-      <section class="kit-card kit-card-vpadded kit-card-hpadded stats">
+      <section class="kit-card stats">
         <div class="kit-card-head">
           <h2>{{ 'admin.stats.card_title' | t }}</h2>
           <a routerLink="/statistics" class="kit-btn ghost">{{ 'admin.stats.details' | t }} <kit-icon name="arrow-right" /></a>
-        </div>
+        </div><div class="kit-card-body-padded">
         <div class="figures">
           @for (l of lines(); track l.label) {
             <div class="fig"><span class="n" [style.color]="l.color">{{ sum(l.values) }}</span><span class="l">{{ l.label }}</span></div>
           }
         </div>
         <idp-line-chart [lines]="lines()" [from]="s.from" bucket="hour" [height]="64" />
-      </section>
+      </div></section>
     }
   `,
   styles: `

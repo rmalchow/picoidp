@@ -60,8 +60,9 @@ describe('ClientEditor', () => {
     expect(el.querySelectorAll('li.kit-row')[0].querySelector('a.kit-chip-name')).toBeNull(); // unreadable: plain text
     expect(el.textContent).toContain('Who may sign in');
     expect(el.textContent).toContain('Identity and protocol');
-    // The pager ends the toolbar, after the filters and the divider.
-    expect([...el.querySelector('.kit-card .kit-toolbar')!.children].map((c) => c.tagName.toLowerCase())).toEqual(['div', 'select', 'span', 'idp-pager']);
+    // The toolbar's two slots: the filters (start), then the pager alone (end).
+    expect([...el.querySelector('.kit-card .kit-toolbar')!.children].map((c) => c.className)).toEqual(['kit-bar-start', 'kit-bar-end']);
+    expect(el.querySelector('.kit-card .kit-toolbar .kit-bar-end kit-pager')).not.toBeNull();
   });
 
   it('holds five Protocol rows, the consent fourth as "Implicit consent" beside its label and PKCE last (Settings grouped)', async () => {

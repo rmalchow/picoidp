@@ -92,7 +92,8 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "runnerConfig": "vitest-base.config.mts"
+            "runnerConfig": "vitest-base.config.mts",
+            "providersFile": "projects/profile/src/test-providers.ts"
           }
         }
       }
@@ -183,7 +184,8 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "runnerConfig": "vitest-base.config.mts"
+            "runnerConfig": "vitest-base.config.mts",
+            "providersFile": "projects/admin/src/test-providers.ts"
           }
         }
       }
@@ -242,7 +244,8 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "runnerConfig": "vitest-base.config.mts"
+            "runnerConfig": "vitest-base.config.mts",
+            "providersFile": "projects/reference/src/test-providers.ts"
           }
         }
       }

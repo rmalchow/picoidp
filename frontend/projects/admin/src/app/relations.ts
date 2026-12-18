@@ -40,7 +40,7 @@ interface Form {
     <section class="kit-card" [attr.aria-busy]="paging.loading() || null">
       <div class="kit-card-head">
         <h2>{{ (members() ? 'admin.rel.members' : 'admin.rel.memberships') | t }}</h2>
-      </div>
+      </div><div class="kit-card-body">
       <ng-template #meta let-f="f">
         <div class="kit-form-row">
           <div class="grow"><label [for]="id + '-exp'">{{ 'admin.rel.expires_optional' | t }}</label><input [id]="id + '-exp'" type="date" [value]="f.expires" (input)="patch({ expires: value($event) })" /></div>
@@ -55,13 +55,14 @@ interface Form {
         </div>
       </ng-template>
       <div class="kit-toolbar">
+        <div class="kit-bar-start">
         <div class="kit-search kit-search-field">
           <kit-icon name="search" />
           <input type="search" maxlength="100" autocomplete="off" [attr.aria-label]="(members() ? 'admin.rel.filter_members' : 'admin.rel.filter_groups') | t" [placeholder]="(members() ? 'admin.rel.filter_members_ph' : 'admin.rel.filter_groups_ph') | t" [value]="q()" (input)="type($event)" />
         </div>
         <kit-toggle [checked]="expiring()" (changed)="expiring.set($event); reload()">{{ 'admin.rel.expiring_only' | t }}</kit-toggle>
-        <span class="kit-toolbar-divider" aria-hidden="true"></span>
-        <idp-pager [paging]="paging" />
+        </div>
+        <div class="kit-bar-end"><kit-pager [paging]="paging" /></div>
       </div>
       @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
       <ul class="kit-rows">
@@ -130,7 +131,7 @@ interface Form {
           <span>{{ countText() }}</span>
         </div>
       }
-    </section>
+    </div></section>
   `,
   styles: `
     .picked { align-items: center; }

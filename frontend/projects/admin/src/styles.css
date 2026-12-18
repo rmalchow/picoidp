@@ -61,9 +61,15 @@
   grid-template-columns: minmax(0, 1fr) 13rem 1.5rem minmax(0, 1fr) 2.5rem;
   column-gap: var(--space-3);
 }
-.idp-acl-row,
-.idp-acl-row:hover {
-  background: var(--color-surface-hover);
+/* A row spans the grid and takes its columns (subgrid), so its who, may, arrow, on and action cells line up
+   under the column heads. The divider between rows is drawn inside the row's top edge. */
+.idp-acl-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  position: relative;
+  padding-block: var(--space-3);
 }
 .idp-acl-row + .idp-acl-row::before {
   content: '';
@@ -117,13 +123,9 @@
   color: var(--color-text-muted);
 }
 .idp-acl-grant {
-  background: var(--color-surface-sunken);
   border-top: 1px solid var(--color-border);
   padding-top: var(--space-4);
   padding-bottom: var(--space-4);
-}
-.idp-acl-grant:hover {
-  background: var(--color-surface-sunken);
 }
 .idp-acl-grant .idp-acl-who,
 .idp-acl-grant .idp-acl-on,
@@ -164,10 +166,6 @@
   .idp-acl-arrow {
     display: none;
   }
-  .idp-acl-on::before {
-    content: '→';
-    color: var(--color-text-muted);
-  }
   .idp-acl-grant {
     grid-template-areas:
       'who who'
@@ -181,6 +179,10 @@
   .idp-acl-grant .idp-acl-arrow,
   .idp-acl-grant .idp-acl-act {
     display: none;
+  }
+  .idp-acl-on::before {
+    content: '→';
+    color: var(--color-text-muted);
   }
 }
 

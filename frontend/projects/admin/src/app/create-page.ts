@@ -102,12 +102,12 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
     </kit-page-head>
     <div class="kit-stack">
       @if (secret(); as s) {
-        <section class="kit-card kit-card-vpadded kit-card-hpadded">
+        <section class="kit-card"><div class="kit-card-body-padded">
           <h2>{{ 'admin.create.client_created' | t: { name: s.obj.name } }}</h2>
           <idp-secret-box [secret]="s.secret" [doneLabel]="'admin.create.continue' | t" (done)="open(s.obj)" />
-        </section>
+        </div></section>
       } @else {
-        <section class="kit-card" [class.is-inactive]="!folder()">
+        <section class="kit-card" [class.is-inactive]="!folder()"><div class="kit-card-body">
           <div class="folder">
             <span class="col-label" id="create-folder">{{ 'admin.kind.folder' | t }}<span class="idp-req" aria-hidden="true">*</span></span>
             <div class="folder-pick" aria-labelledby="create-folder">
@@ -149,7 +149,7 @@ export function bodyOf(kind: Kind, v: Values): { body: Record<string, unknown> }
               <button type="button" class="kit-btn primary" [disabled]="busy() || !ready()" (click)="create()"><kit-icon name="plus" /> {{ 'admin.common.create' | t }}</button>
             </div>
           </div>
-        </section>
+        </div></section>
       }
     </div>
   `,

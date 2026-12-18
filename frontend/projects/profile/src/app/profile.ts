@@ -31,17 +31,18 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
   template: `
     <kit-page-head><div class="kit-page-heading"><span class="kit-big-ico plain" aria-hidden="true"><kit-icon name="user" /></span><h1>{{ 'profile.nav.profile' | t }}</h1></div></kit-page-head>
     @if (me.profile(); as p) {
-      <section class="kit-card kit-card-vpadded kit-card-hpadded">
+      <section class="kit-card">
         <div class="kit-card-head">
-          <div class="kit-form-actions">
+          <div class="kit-bar-end"><div class="kit-form-actions">
             @if (editing()) {
               <button type="submit" form="names" class="kit-btn primary" [disabled]="busy() || !dirty()"><kit-icon name="check" /> {{ 'profile.common.save' | t }}</button>
               <button type="button" class="kit-btn ghost" (click)="cancel()" [disabled]="busy()">{{ 'profile.common.cancel' | t }}</button>
             } @else {
               <button type="button" (click)="edit()"><kit-icon name="edit" /> {{ 'profile.common.edit' | t }}</button>
             }
-          </div>
+          </div></div>
         </div>
+        <div class="kit-card-body-padded">
         @if (saved()) { <p class="kit-notice ok" role="status">{{ 'profile.saved' | t }}</p> }
         @if (topError(); as e) { <p class="kit-notice bad" role="alert">{{ e.message }}</p> }
         <div class="body">
@@ -94,6 +95,7 @@ type Pending = null | { blob: Blob; url: string } | 'removed';
               </div>
             }
           </form>
+        </div>
         </div>
       </section>
     }

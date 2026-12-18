@@ -36,7 +36,7 @@ interface Form {
     <div class="kit-stack">
       @if (approvesSignups() || signups.items().length) {
         <section class="kit-card signups" [attr.aria-busy]="signups.loading() || null">
-          <div class="kit-card-head"><h2>{{ 'admin.approvals.signups' | t }}</h2><div class="kit-card-actions"><idp-pager [paging]="signups" /></div></div>
+          <div class="kit-card-head"><div class="kit-bar-start"><h2>{{ 'admin.approvals.signups' | t }}</h2></div><div class="kit-bar-end"><kit-pager [paging]="signups" /></div></div><div class="kit-card-body">
           @if (signups.error() ?? signupAction.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ text(e) }}</p> }
           <ul class="kit-rows">
             @for (u of signups.items(); track u.id) {
@@ -44,7 +44,7 @@ interface Form {
                 <idp-chip [obj]="u" />
                 <span class="kit-row-meta when">{{ 'admin.approvals.signed_up' | t: { date: day(u.created_at) } }}</span>
                 <span class="kit-row-actions">
-                  <button type="button" class="kit-btn icon go" [attr.aria-label]="'admin.approvals.approve' | t" [title]="'admin.approvals.approve' | t" [disabled]="busy()" (click)="approveUser(u)"><kit-icon name="check" /></button>
+                  <button type="button" class="kit-btn icon ok" [attr.aria-label]="'admin.approvals.approve' | t" [title]="'admin.approvals.approve' | t" [disabled]="busy()" (click)="approveUser(u)"><kit-icon name="check" /></button>
                   @if (can(u, 'delete')) {
                     <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [label]="'admin.approvals.reject' | t" [confirmLabel]="'admin.approvals.reject' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'admin.approvals.reject_q' | t: { name: name(u) }" (confirmed)="reject(u)" />
                   }
@@ -59,10 +59,10 @@ interface Form {
           @if (signups.items().length) {
             <div class="kit-list-foot"><span>{{ 'admin.common.range' | t: { from: signups.from(), to: signups.to(), total: signups.total() ?? '' } }}</span></div>
           }
-        </section>
+        </div></section>
       }
       <section class="kit-card requests" [attr.aria-busy]="requests.loading() || null">
-        <div class="kit-card-head"><h2>{{ 'admin.approvals.requests' | t }}</h2><div class="kit-card-actions"><idp-pager [paging]="requests" /></div></div>
+        <div class="kit-card-head"><div class="kit-bar-start"><h2>{{ 'admin.approvals.requests' | t }}</h2></div><div class="kit-bar-end"><kit-pager [paging]="requests" /></div></div><div class="kit-card-body">
         @if (requests.error() ?? requestNote(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ text(e) }}</p> }
         <ul class="kit-rows">
           @for (r of requests.items(); track r.id) {
@@ -78,7 +78,7 @@ interface Form {
                 @if (r.reason) { <p class="reason">“{{ r.reason }}”</p> }
               </div>
               <span class="kit-row-actions">
-                <button type="button" class="kit-btn icon go" [attr.aria-label]="'admin.approvals.approve_more' | t" [title]="'admin.approvals.approve_more' | t" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><kit-icon name="check" /></button>
+                <button type="button" class="kit-btn icon ok" [attr.aria-label]="'admin.approvals.approve_more' | t" [title]="'admin.approvals.approve_more' | t" [disabled]="busy()" [attr.data-approve]="r.id" [attr.aria-expanded]="form()?.id === r.id" (click)="open(r)"><kit-icon name="check" /></button>
                 <kit-confirm [cancelLabel]="'admin.common.cancel' | t" [label]="'admin.approvals.decline' | t" [confirmLabel]="'admin.approvals.decline' | t" icon="x" [iconOnly]="true" [busy]="busy()" [question]="'admin.approvals.decline_q' | t: { label: label(r) }" (confirmed)="decline(r)" />
               </span>
             </li>
@@ -108,7 +108,7 @@ interface Form {
         @if (requests.items().length) {
           <div class="kit-list-foot"><span>{{ 'admin.common.range' | t: { from: requests.from(), to: requests.to(), total: requests.total() ?? '' } }}</span></div>
         }
-      </section>
+      </div></section>
     </div>
   `,
   styles: `

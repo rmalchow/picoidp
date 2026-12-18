@@ -24,19 +24,19 @@ const LIMIT = 50;
       <idp-notice-row class="kit-ph-notice" />
     </kit-page-head>
     @if ((q() ?? '').trim().length < 2) {
-      <div class="kit-card kit-card-vpadded kit-card-hpadded kit-empty"><span class="kit-big-ico kit-k-user"><kit-icon name="search" /></span><p>{{ 'admin.search.too_short' | t }}</p></div>
+      <div class="kit-card kit-empty"><div class="kit-card-body-padded"><span class="kit-big-ico kit-k-user"><kit-icon name="search" /></span><p>{{ 'admin.search.too_short' | t }}</p></div></div>
     } @else {
       @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
       @if (items(); as list) {
         @if (list.length >= limit) { <p class="kit-notice info">{{ 'admin.search.capped' | t }}</p> }
-        <section class="kit-card">
+        <section class="kit-card"><div class="kit-card-body">
           <ul class="kit-rows">
             @for (o of list; track o.id) {
               <li class="kit-row"><idp-chip [obj]="o" size="list" /></li>
             }
           </ul>
           @if (!list.length) { <div class="kit-empty"><p>{{ 'admin.search.nothing' | t: { q: q() ?? '' } }}</p></div> }
-        </section>
+        </div></section>
       }
     }
   `,

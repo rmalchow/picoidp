@@ -76,7 +76,7 @@ import { type AccessView, PERMISSIONS, displayName, grantable, includedBy, toGra
         @if (problem(); as p) { <p class="muted hint">{{ p }}</p> }
         <button type="button" class="kit-btn ghost" (click)="reset()">{{ 'admin.common.cancel' | t }}</button>
         <button type="button" class="kit-btn primary" [disabled]="busy() || !!problem()" (click)="grant()">
-          <kit-icon name="plus" /> {{ 'admin.grant.grant' | t }}
+          <kit-icon name="plus" /> {{ 'admin.common.add' | t }}
         </button>
       </div>
     }

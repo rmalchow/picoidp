@@ -18,11 +18,11 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack', '(document:pointerdown)': 'outside($event)', '(keydown.escape)': 'menu.set(false)' },
   template: `
-    <section class="kit-card">
+    <section class="kit-card"><div class="kit-card-body">
       <idp-attr-form [title]="'admin.kind.folder' | t" [obj]="obj()" [fields]="fields" [editable]="can(obj(), 'write') && obj().folder_id !== null" (changed)="changed.emit($event)" />
-    </section>
+    </div></section>
     <section class="kit-card" [attr.aria-busy]="paging.loading() || null">
-      <div class="kit-card-head"><h2>{{ 'admin.folder.children' | t }}</h2><div class="kit-card-actions"><idp-pager [paging]="paging" /></div></div>
+      <div class="kit-card-head"><div class="kit-bar-start"><h2>{{ 'admin.folder.children' | t }}</h2></div><div class="kit-bar-end"><kit-pager [paging]="paging" /></div></div><div class="kit-card-body">
       @if (paging.error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ apiError(e).message }}</p> }
       <ul class="kit-rows">
         @for (c of paging.items(); track c.id) {
@@ -54,7 +54,7 @@ import { KINDS, KIND_ICON, PLURAL, can } from './rules';
       @if (paging.items().length) {
         <div class="kit-list-foot"><span>{{ 'admin.common.range' | t: { from: paging.from(), to: paging.to(), total: paging.total() ?? '' } }}</span></div>
       }
-    </section>
+    </div></section>
   `,
   styles: `
     .new { flex-direction: row; }

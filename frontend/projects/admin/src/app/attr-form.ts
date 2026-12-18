@@ -140,7 +140,7 @@ function toApi(f: Field, v: FormValue): unknown {
     <!-- One layout in both modes: every field keeps its cell, its label and a box of the same height;
          editing swaps the box's content for a control, nothing moves. -->
     <!-- An owner's lead column beside the fields (a user's picture), as My profile lays it out. -->
-    <div class="body kit-card-body">
+    <div class="body kit-card-body-padded">
       <div class="lead"><ng-content select="[lead]" /></div>
       <form [id]="formId" novalidate (submit)="save($event)">
         @for (g of groups(); track $index) {

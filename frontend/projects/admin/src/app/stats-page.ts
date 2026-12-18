@@ -66,7 +66,7 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
     @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
     @if (stats(); as s) {
       <div class="kit-stack">
-        <section class="kit-card">
+        <section class="kit-card"><div class="kit-card-body">
           <div class="legend">
             @for (l of lines(); track l.label) {
               <span><span class="swatch" [style.background]="l.color" aria-hidden="true"></span>{{ l.label }} <strong>{{ sum(l.values) }}</strong></span>
@@ -74,9 +74,9 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
           </div>
           <idp-line-chart [lines]="lines()" [from]="s.from" [bucket]="s.bucket" [height]="220" />
           @if (s.bucket === 'day') { <p class="kit-note">{{ 'admin.stats.utc_days' | t }}</p> }
-        </section>
+        </div></section>
         <section class="kit-card">
-          <div class="kit-card-head"><h2>{{ 'admin.stats.totals' | t }}</h2></div>
+          <div class="kit-card-head"><h2>{{ 'admin.stats.totals' | t }}</h2></div><div class="kit-card-body">
           <table class="totals">
             <thead><tr><th scope="col">{{ 'admin.stats.step' | t }}</th>@for (o of outcomes; track o.key) { <th scope="col">{{ o.label | t }}</th> }</tr></thead>
             <tbody>
@@ -85,7 +85,7 @@ export function totals(s: Statistics): { step: string; label: string; cells: (nu
               }
             </tbody>
           </table>
-        </section>
+        </div></section>
       </div>
     }
   `,

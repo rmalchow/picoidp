@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit repository</title>
+<link rel="stylesheet" href="../proposal.css">
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Kit repository</h1>
+<p class="status">Shaping · started 2026-12-18 · <a href="../shared-ui/index.html">Shared UI</a> (the parent proposal)</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<h2>Goal</h2>
+<ul>
+  <li>Give the shared UI its own repository, its own OpenSpec and its own release line, so picoidp and picogit consume a
+    pinned version instead of a copy of the files.</li>
+  <li>A demo application with static data as the reference: every component and every card case from the usage document,
+    with no backend behind it.</li>
+</ul>
+
+<h2>Affected services</h2>
+<ul>
+  <li><strong>Components (backend binaries, ui, cli, mcp):</strong> the kit (new repository); picoidp's frontend and its
+    embedded copy of the shared styles; picogit's frontend.</li>
+  <li><strong>Outside this repo (hosting, DNS, registries, package indexes):</strong> the Forgejo npm registry on
+    git.rand0m.me (package <code>@idp/kit</code>); the demo's static hosting.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li>No API, data or endpoint changes in picoidp.</li>
+  <li>New: the kit's public entry points (the components, the pager texts token, the stylesheets as files) and the demo
+    application's pages, one per component and per card case.</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>A static host for the demo (any static file server, no backend).</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>A new repository on Forgejo with its own CI: the boundary check, the i18n check, the unit tests, the screenshot checks of
+    the demo, and the package build.</li>
+  <li>Publishing <code>@idp/kit</code> to the Forgejo npm registry, with a token for CI and for installs.</li>
+  <li>picoidp: replace the path alias <code>@shared-ui</code> with the package; the embedded copy of the styles is copied from
+    the installed package, and its sync check reads the package.</li>
+  <li>picogit: the same switch, from its copied files to the pinned package.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+<p>Four steps, each one checkable on its own:</p>
+<ol>
+  <li><strong>Finish the bar and pager change inside picoidp first</strong> (OpenSpec change <code>bar-slots-and-pager</code>). The kit's
+    shape should settle before it moves.</li>
+  <li><strong>Create the kit repository.</strong> Move <code>frontend/shared-ui/</code> into it with its own
+    <code>openspec/</code>, the boundary check, the i18n generator, <code>USAGE.md</code>, and the unit tests. The kit must build
+    and test with nothing from picoidp in the tree.</li>
+  <li><strong>Build the demo application on static fixtures.</strong> The reference page becomes its start. Each list and card
+    gets a fixed sample, so the demo runs without a backend, and the screenshot baselines move with it.</li>
+  <li><strong>Publish the kit</strong> as <code>@idp/kit</code> on the Forgejo npm registry, and switch picoidp and picogit to
+    the pinned version. Until then, both keep their copies, and <code>SHARED_UI_VERSION</code> records what they have.</li>
+</ol>
+
+<div class="open">
+<h2>Open</h2>
+<ul>
+  <li>Angular version alignment: the kit and each app must share one major Angular version; who bumps it, and in what order.</li>
+  <li>Whether the demo is published to a public address or only served inside the Forgejo instance.</li>
+  <li>Whether the boundary check keeps its name and location in the kit, or becomes the kit's own CI job only.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

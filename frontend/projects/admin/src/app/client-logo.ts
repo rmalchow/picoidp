@@ -28,7 +28,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
           </button>
         }
       </div>
-      <div class="kit-card-body current">
+      <div class="kit-card-body-padded current">
         <div class="icon">
           <kit-app-logo [src]="obj().logo_url" />
           @if (!obj().logo) { <span>{{ 'admin.logo.no_logo' | t }}</span> }
@@ -51,7 +51,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
       </div>
       @if (error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
       @if (open()) {
-        <div class="kit-card-body picker">
+        <div class="kit-card-body-padded picker">
           <div class="bar">
             <input type="search" [placeholder]="'admin.logo.search' | t" [attr.aria-label]="'admin.logo.search_label' | t" [value]="query()" (input)="query.set($any($event.target).value)" />
           </div>
@@ -77,10 +77,10 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
     </section>
   `,
   styles: `
-    .kit-card-body.current { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-top: var(--section-padding); }
+    .kit-card-body-padded.current { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-top: var(--section-padding); }
     .icon { display: flex; align-items: center; gap: var(--space-3); }
     .where { flex-basis: 100%; margin: 0; }
-    .kit-card-body.picker { border-top: 1px solid var(--color-border); }
+    .kit-card-body-padded.picker { border-top: 1px solid var(--color-border); }
     .drop {
       flex: 1; min-width: 16rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center;
       padding: var(--space-3);

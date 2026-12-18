@@ -18,7 +18,7 @@ import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'kit-stack' },
   template: `
-    <section class="kit-card">
+    <section class="kit-card"><div class="kit-card-body">
       <idp-attr-form #form [title]="'admin.kind.user' | t" [obj]="obj()" [fields]="fields()" [editable]="can(obj(), 'write')" (changed)="changed.emit($event)">
         @if (obj().approved_at === null) {
           <button type="button" class="kit-btn primary" (click)="approve.emit()"><kit-icon name="check" /> {{ 'admin.user.approve' | t }}</button>
@@ -30,11 +30,11 @@ import { UNVERIFIED, can, factorPills, factorWords, localTime } from './rules';
           }
         </div>
       </idp-attr-form>
-    </section>
+    </div></section>
     <section class="kit-card">
       <div class="kit-card-head"><h2>{{ 'admin.user.signin' | t }}</h2></div>
       @if (error(); as e) { <p class="kit-notice bad" role="alert">{{ e }}</p> }
-      <div class="kit-card-body">
+      <div class="kit-card-body-padded">
         <ul class="signin">
           <li>
             <span class="what">{{ 'admin.user.last_signin' | t }}</span>

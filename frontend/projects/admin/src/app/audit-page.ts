@@ -17,7 +17,7 @@ import { T } from './i18n';
       <p class="kit-page-sub">{{ 'admin.audit.sub' | t }}</p>
       <idp-notice-row class="kit-ph-notice" />
     </kit-page-head>
-    <section class="kit-card"><idp-audit-list /></section>
+    <section class="kit-card"><div class="kit-card-body"><idp-audit-list /></div></section>
   `,
 })
 export class AuditPage {

@@ -42,6 +42,11 @@ export function groupEntries(entries: readonly AclEntry[]): AclGroup[] {
   return [...rows.values()];
 }
 
+/** The Incoming sections' order: the inherited rows first, then the rows granted here (each keeps its order). */
+export function sectionOrder(groups: readonly AclGroup[]): AclGroup[] {
+  return [...groups.filter((g) => g.inherited), ...groups.filter((g) => !g.inherited)];
+}
+
 /** "this folder", "this user", …: the object's own side in a row, by kind. */
 export function thisKind(kind: string): Key {
   return `admin.access.this_${kind}` as Key;
@@ -57,7 +62,7 @@ export function revokeQuestion(e: AclEntry): string {
 /**
  * The Access section (design Decision 10): Incoming (entries that apply to the object) and Outgoing
  * (entries naming it as principal, always also those through its groups and folders), one five-column
- * row per entry, the grant form aligned below, and "Check a user" under Incoming.
+ * row per entry, the Incoming sections (inherited first, then granted here), and the grant row last.
  */
 @Component({
   selector: 'idp-access',
@@ -78,16 +83,18 @@ export function revokeQuestion(e: AclEntry): string {
         </span>
       </div>
       @if (error(); as e) { <p class="kit-notice bad kit-card-pad" role="alert">{{ e }}</p> }
-      <div class="kit-card-body">
+      <div class="kit-card-body-padded">
       <div class="idp-acl-grid" role="table" [attr.aria-label]="(current() === 'incoming' ? 'admin.access.incoming_entries' : 'admin.access.outgoing_entries') | t">
-        @if (current() === 'incoming') {
-          <div class="idp-acl-sep" role="row">{{ 'admin.access.direct' | t }}</div>
+        @if (current() === 'outgoing') {
+          <kit-column-head class="idp-acl-head" [labels]="headLabels()" />
         }
-        <kit-column-head class="idp-acl-head" [labels]="headLabels()" />
-        @if (current() === 'incoming' && !direct().length) { <div class="idp-acl-sep none" role="row">{{ 'admin.access.direct_none' | t }}</div> }
-        @for (g of groups(); track g.key; let i = $index) {
-          @if (current() === 'incoming' && g.inherited && (i === 0 || !groups()[i - 1].inherited)) {
+        @for (g of ordered(); track g.key; let i = $index) {
+          @if (current() === 'incoming' && g.inherited && i === 0) {
             <div class="idp-acl-sep" role="row">{{ 'admin.access.inherited' | t }}</div>
+            <kit-column-head class="idp-acl-head" [labels]="headLabels()" />
+          }
+          @if (current() === 'incoming' && !g.inherited && (i === 0 || ordered()[i - 1].inherited)) {
+            <div class="idp-acl-sep" role="row">{{ 'admin.access.direct' | t }}</div>
             <kit-column-head class="idp-acl-head" [labels]="headLabels()" />
           }
           <div class="idp-acl-row" role="row">
@@ -116,11 +123,7 @@ export function revokeQuestion(e: AclEntry): string {
             <div class="idp-acl-on" role="cell">
               @if (g.target.id === obj().id) { <idp-chip [obj]="obj()" [link]="false"><span class="kit-pill">{{ thisKind(obj().kind) | t }}</span></idp-chip> } @else { <idp-chip [obj]="g.target" /> }
             </div>
-            <div class="idp-acl-act" role="cell">
-              @if (current() === 'incoming' && g.inherited) {
-                <a class="kit-btn icon" [routerLink]="['/objects', g.target.id, 'access']" [title]="'admin.access.change_on' | t: { name: name(g.target) }" [attr.aria-label]="'admin.access.open_access_of' | t: { name: name(g.target) }"><kit-icon name="arrow-right" /></a>
-              }
-            </div>
+            <div class="idp-acl-act" role="cell"></div>
           </div>
           @for (e of g.entries; track e.id) {
             @if (asking() === e.id) {
@@ -141,6 +144,11 @@ export function revokeQuestion(e: AclEntry): string {
             </div>
           }
         }
+        @if (current() === 'incoming' && !direct().length) {
+          <div class="idp-acl-sep" role="row">{{ 'admin.access.direct' | t }}</div>
+          <kit-column-head class="idp-acl-head" [labels]="headLabels()" />
+          <div class="idp-acl-sep none" role="row">{{ 'admin.access.direct_none' | t }}</div>
+        }
         @if (mayGrant()) {
           <idp-grant-row [obj]="obj()" [view]="current()" (granted)="load()" />
         }
@@ -155,8 +163,8 @@ export function revokeQuestion(e: AclEntry): string {
     /* The column heads are hidden on a narrow screen, where each row carries its own labels. */
     @media (max-width: 48rem) { .idp-acl-grid > .idp-acl-head { display: none; } }
     /* The grid sits in the card body, which insets it: its rows take no inset of their own. */
-    .kit-card-body .idp-acl-grid > * { padding-inline: 0; }
-    .kit-card-body .idp-acl-row + .idp-acl-row::before { left: 0; right: 0; }
+    .kit-card-body-padded .idp-acl-grid > * { padding-inline: 0; }
+    .kit-card-body-padded .idp-acl-row + .idp-acl-row::before { left: 0; right: 0; }
     .confirm { display: block; background: var(--tone-bad-bg); }
     .confirm:hover { background: var(--tone-bad-bg); }
     .kit-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); font-size: var(--font-size-s); }
@@ -185,6 +193,8 @@ export class Access {
   protected readonly heading = computed(() => `admin.access.${this.current() === 'incoming' ? 'who' : 'held'}_${this.obj().kind}` as Key);
   protected readonly entries = signal<AclEntry[]>([]);
   protected readonly groups = computed(() => groupEntries(this.entries()));
+  /** Incoming: the inherited rows first, then the rows granted here; Outgoing: as listed. */
+  protected readonly ordered = computed(() => (this.current() === 'incoming' ? sectionOrder(this.groups()) : this.groups()));
   protected readonly headLabels = computed(() => [t(this.current() === 'incoming' ? 'admin.access.who' : 'admin.access.through'), t('admin.access.may'), '', t('admin.access.on'), '']);
   protected readonly direct = computed(() => this.groups().filter((g) => !g.inherited));
   protected readonly loading = signal(false);

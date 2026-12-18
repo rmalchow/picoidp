@@ -31,7 +31,7 @@ import { ThemeEditor } from './theme-editor';
     </kit-page-head>
     <div class="kit-stack">
       @if (current() === 'theming') {
-        <idp-theme-editor class="kit-card kit-card-vpadded kit-card-hpadded" [client]="null" [editable]="writes()" />
+        <idp-theme-editor class="kit-card" [client]="null" [editable]="writes()" />
       } @else {
         <idp-policy-editor [editable]="writes()" />
       }

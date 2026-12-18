@@ -24,7 +24,7 @@ describe('ReferencePage', () => {
       'Shell and applications',
     ]);
     expect(el.querySelector('kit-page-head h1')!.textContent).toBe('Shared UI reference');
-    expect(el.querySelectorAll('idp-pager').length).toBe(2);
+    expect(el.querySelectorAll('kit-pager').length).toBe(2);
     expect(el.querySelectorAll('kit-combobox').length).toBe(2);
     expect(el.querySelectorAll('kit-toggle').length).toBe(3);
     expect(el.querySelectorAll('kit-notice').length).toBe(3);

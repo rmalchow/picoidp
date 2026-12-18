@@ -1,4 +1,4 @@
-import { groupEntries, incomingOrder, revokeQuestion } from './access';
+import { groupEntries, incomingOrder, revokeQuestion, sectionOrder } from './access';
 import { type AclEntry } from './admin-api';
 
 function e(id: string, inherited: boolean, depth: number): AclEntry {
@@ -23,5 +23,12 @@ describe('Access', () => {
     const rows = groupEntries([mk('1', 'write', true), mk('2', 'read', true), mk('3', 'acl', false)]);
     expect(rows.map((r) => r.entries.map((x) => x.permission))).toEqual([['read', 'write'], ['acl']]);
     expect(rows.map((r) => r.recursive)).toEqual([true, false]);
+  });
+});
+
+describe('Access sections', () => {
+  it('the inherited rows come first, then the rows granted here, each keeping its order', () => {
+    const rows = groupEntries([e('own', false, 0), e('root', true, 0), e('staff', true, 1)]);
+    expect(sectionOrder(rows).map((g) => g.entries[0].id)).toEqual(['root', 'staff', 'own']);
   });
 });

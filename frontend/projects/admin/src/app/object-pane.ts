@@ -78,7 +78,7 @@ const LABEL: Record<Tab, Key> = { attributes: 'admin.pane.attributes', access: '
         <idp-notice-row class="kit-ph-notice" />
     </kit-page-head>
       @if (missing()) {
-        <div class="kit-card kit-card-vpadded kit-card-hpadded kit-empty"><p>{{ 'admin.pane.missing' | t }}</p></div>
+        <div class="kit-card kit-empty"><div class="kit-card-body-padded"><p>{{ 'admin.pane.missing' | t }}</p></div></div>
       } @else if (loadError(); as e) {
         <p class="kit-notice bad" role="alert">{{ e }}</p>
       } @else if (obj(); as o) {
@@ -94,10 +94,10 @@ const LABEL: Record<Tab, Key> = { attributes: 'admin.pane.attributes', access: '
           @case ('access') { @if (views().length) { <idp-access [obj]="o" [views]="views()" [view]="view()" /> } }
           @case ('theming') {
             @if (o.kind === 'client') {
-              <idp-theme-editor class="kit-card kit-card-vpadded kit-card-hpadded" [client]="$any(o)" [editable]="canWrite()" />
+              <idp-theme-editor class="kit-card" [client]="$any(o)" [editable]="canWrite()" />
             }
           }
-          @case ('audit') { <section class="kit-card"><idp-audit-list [object]="o.id" /></section> }
+          @case ('audit') { <section class="kit-card"><div class="kit-card-body"><idp-audit-list [object]="o.id" /></div></section> }
         }
       }
     </div>

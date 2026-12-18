@@ -2,7 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { type ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
-import { THEME_KEY, unauthorized, IDP_BUILTIN_BRAND } from '@idp/shared';
+import { THEME_KEY, unauthorized, IDP_BUILTIN_BRAND, kitPagerTexts } from '@idp/shared';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -10,6 +10,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([unauthorized])),
     IDP_BUILTIN_BRAND,
+    kitPagerTexts,
     { provide: THEME_KEY, useValue: 'idp.theme' }, // the key scheme.js reads: the pick carries over from the sign-in pages
   ],
 };

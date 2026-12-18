@@ -825,13 +825,15 @@ The view SHALL be part of the URL. Each entry SHALL be shown in a row of princip
 in that order, the object itself marked as such where it is the principal or the target: the entries
 of one principal on one target that agree in recursion and inheritance SHALL share a row, each permission
 revocable on its own, the recursion stated once; an inherited entry SHALL name the folder it targets and
-lead to that folder's Access section instead of offering revocation. The last row, aligned to the same
-columns, SHALL be a grant row that shows the object from the start as the target in the Incoming view and as
-the principal in the Outgoing view, takes the other side in its own column, and grants one or more
-permissions at once, recursively only on a folder, stating for each what it allows and implies and reporting
-each refusal. Grant SHALL be enabled only for a valid entry, a principal that is a user, group or folder and
-at least one permission the caller holds on the target together with `acl`, and the row SHALL otherwise say
-what is missing. The Incoming view SHALL show, on request, the permissions a chosen user holds on the object
+lead to that folder's Access section instead of offering revocation. In the Incoming view the entries inherited from folders above SHALL be listed first, under their own
+heading, and the entries granted on the object itself after them, under the heading "Granted here". The last row
+of the list SHALL be the grant row, aligned to the same columns, and the section head SHALL carry no Add control.
+The grant row shows the object from the start as the target in the Incoming view and as the principal in the
+Outgoing view, takes the other side, and grants one or more permissions at once, recursively only on a folder,
+stating for each what it allows and implies and reporting each refusal. The Add and Cancel buttons SHALL appear
+once a principal or a permission is chosen, and Add SHALL be enabled only for a valid entry, a principal that is a
+user, group or folder and at least one permission the caller holds on the target together with `acl`; the row
+SHALL otherwise say what is missing. A full grant SHALL reload the list and clear the row. The Incoming view SHALL show, on request, the permissions a chosen user holds on the object
 with the entries granting them, in the same row layout, and, when `read` is held without an entry giving it,
 that it comes from being a member of the group or else from objects below. Showing an entry or its revocation SHALL not move the other rows. The
 section SHALL fit a 390 px wide viewport without horizontal scrolling.
@@ -846,7 +848,7 @@ section SHALL fit a 390 px wide viewport without horizontal scrolling.
 
 #### Scenario: Grant needs a permission
 - **WHEN** an administrator in the Incoming view of `staff/sales` picks the group `sales` and ticks nothing
-- **THEN** Grant is disabled and the row says a permission is missing
+- **THEN** Add is disabled and the row says a permission is missing
 
 #### Scenario: Read from below explained
 - **WHEN** an administrator checks bob on `staff` while bob's principals hold entries only on `staff/engineering`
@@ -855,6 +857,10 @@ section SHALL fit a 390 px wide viewport without horizontal scrolling.
 #### Scenario: Read as a member explained
 - **WHEN** an administrator checks alice on the group `eng-admins` while alice, holding no entry, is its member
 - **THEN** alice is shown holding `read`, through no entry, because she is a member of `eng-admins`
+
+#### Scenario: Inherited first
+- **WHEN** the Incoming view of alice lists an inherited entry and an entry granted on alice
+- **THEN** the inherited entry is listed under "Inherited from folders above" first, and the entry granted on alice under "Granted here" after it
 
 #### Scenario: Inherited entry
 - **WHEN** the Incoming view of alice lists the entry of `admins` targeting the root folder
