@@ -20,8 +20,9 @@
 #   TAG         primary tag           (default: $CI_COMMIT_SHORT_SHA in CI, else the git short sha;
 #                                      "-dirty-<UTC time>" appended when the working tree has
 #                                      uncommitted or untracked changes)
-#   VERSION     the version stamped into the binary (default: the git short sha, "-dirty" appended
-#               when the working tree has uncommitted changes)
+#   VERSION     the version stamped into the binary, printed by `idp version` (default: the git commit,
+#               8 characters, "-dirty" appended when the working tree has uncommitted changes). The
+#               release version is not stamped here: a release is a tag, and promotion adds it to the image tags.
 #   PUSH        1 = docker push       (default 0)
 #   LATEST      1 = also tag :latest  (default 1)
 #   EXTRA_TAGS  further tags, space-separated
@@ -104,10 +105,10 @@ if [ -z "$PLATFORMS" ]; then
 fi
 arches=$(echo "$PLATFORMS" | tr ',' '\n' | sed 's|^linux/||')
 
+BUILD_DATE=$(date -u +%Y-%m-%d)
 if [ -z "${VERSION:-}" ]; then
-	VERSION=$(git rev-parse --short HEAD 2>/dev/null || echo dev)
+	VERSION=$(git rev-parse --short=8 HEAD 2>/dev/null || echo dev)
 	if [ -n "$dirty" ]; then VERSION="$VERSION-dirty"; fi
-	BUILD_DATE=$(date -u +%Y-%m-%d)
 fi
 
 # 1. The web apps and the documentation, built afresh (the dist folders are git-ignored).

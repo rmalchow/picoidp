@@ -109,7 +109,7 @@ platform into `bin/` with `CGO_ENABLED=0`. Docker then copies the binary for the
 with `bin/` as the whole build context (`Dockerfile.dockerignore`). An app or docs build that fails stops the
 script before any image is built. The build needs git, Go, Node with npm, and docker with BuildKit; npm
 downloads the pinned packages of the lock files. The version stamped into the binary is the git short sha,
-with `-dirty` when the tree has uncommitted changes (`VERSION` overrides it).
+with `-dirty` when the tree has uncommitted changes (`VERSION` overrides it). The release version is the tag, not the binary's stamp.
 
 ## Run
 
