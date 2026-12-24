@@ -17,15 +17,16 @@ step "1/3 image picoidp:$sha8 (linux/amd64, linux/arm64), pushed"
 TARGET=idp deploy/build.sh
 
 step "2/3 release files: the Linux binary tarballs"
-rm -rf dist && mkdir dist
+# Outside the repository: an untracked dist/ would make the second image build see a dirty tree and refuse to push.
+dist=$(mktemp -d)
 for b in bin/idp-linux-*; do
   arch=${b#bin/idp-linux-}
   t=$(mktemp -d); cp "$b" "$t/picoidp"; chmod 755 "$t/picoidp"
-  tar -C "$t" -czf "dist/picoidp-linux-$arch.tar.gz" picoidp; rm -rf "$t"
-  info "dist/picoidp-linux-$arch.tar.gz"
+  tar -C "$t" -czf "$dist/picoidp-linux-$arch.tar.gz" picoidp; rm -rf "$t"
+  info "$dist/picoidp-linux-$arch.tar.gz"
 done
 
 step "3/3 image picoidp-rp:$sha8 (linux/amd64, linux/arm64), pushed, then stage the build"
 TARGET=rp deploy/build.sh
-sh "$root/scripts/release/stage.sh" picoidp "$root/dist" \
+sh "$root/scripts/release/stage.sh" picoidp "$dist" \
   "harbor.rand0m.me/public/picoidp:$sha8" "harbor.rand0m.me/public/picoidp-rp:$sha8"
