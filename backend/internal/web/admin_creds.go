@@ -78,6 +78,48 @@ func (h *handler) deletePassword(w http.ResponseWriter, r *http.Request, a adm) 
 	}
 }
 
+// removeTOTP is DELETE /api/users/{id}/totp: the user's authenticator app, removed by an administrator with
+// credentials on the user; a user without one is 404 not_found.
+func (h *handler) removeTOTP(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
+	if !ok || !need(w, set, access.Credentials) {
+		return
+	}
+	if err := h.auth.AdminRemoveTOTP(r.Context(), a.actor(), obj.ID); err != nil {
+		h.factorFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// removePasskey is DELETE /api/users/{id}/passkeys/{passkey}: one passkey of the user, removed by an
+// administrator with credentials on the user; a passkey that is not the user's is 404 not_found.
+func (h *handler) removePasskey(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
+	if !ok || !need(w, set, access.Credentials) {
+		return
+	}
+	pid, err := uuid.Parse(r.PathValue("passkey"))
+	if err != nil {
+		badParam(w, "passkey")
+		return
+	}
+	if err := h.auth.AdminRemovePasskey(r.Context(), a.actor(), obj.ID, pid); err != nil {
+		h.factorFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// factorFail answers a single-factor removal: nothing to remove is 404 not_found, anything else the usual failure.
+func (h *handler) factorFail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, auth.ErrNotFound) {
+		apiError(w, http.StatusNotFound, "not_found", "", "")
+		return
+	}
+	h.adminFail(w, r, err)
+}
+
 // removeMFA is DELETE /api/users/{id}/mfa: TOTP, passkeys and recovery codes, at once; the
 // user's sessions and offline sign-ins end and the user is mailed.
 func (h *handler) removeMFA(w http.ResponseWriter, r *http.Request, a adm) {

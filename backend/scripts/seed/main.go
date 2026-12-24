@@ -50,7 +50,11 @@ func run(log *slog.Logger) error {
 	}
 	dir := directory.New(gdb, log)
 	acc := access.New(gdb, dir)
-	created, existing, err := apply(context.Background(), gdb, dir, acc, domain, pw, os.Stdout)
+	pl, err := planNamed(os.Getenv("SEED_PLAN"))
+	if err != nil {
+		return err
+	}
+	created, existing, err := applyPlan(context.Background(), gdb, dir, acc, domain, pw, pl, os.Stdout)
 	if err != nil {
 		return err
 	}

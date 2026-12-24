@@ -49,12 +49,8 @@ var templateFS embed.FS
 //go:embed static/idp.css
 var stylesheet []byte
 
-// The shared stylesheets, a byte-for-byte copy of frontend/shared-ui/styles written by frontend/scripts/sync-shared-css.mjs
-// and checked by frontend/scripts/check.sh (openspec shared-ui-go-sync). Embedded here so the binary carries them;
-// nothing serves them yet.
-//
-//go:embed static/shared
-var sharedStyles embed.FS
+//go:embed static/presets.css
+var presetsStylesheet []byte
 
 //go:embed static/passkey.js
 var passkeyScript []byte
@@ -77,6 +73,7 @@ var schemeScript []byte
 // staticFiles are the pages' stylesheet and scripts under /static/, served by name.
 var staticFiles = map[string]http.HandlerFunc{
 	"idp.css":     revalidated("text/css; charset=utf-8", stylesheet),
+	"presets.css": revalidated("text/css; charset=utf-8", presetsStylesheet),
 	"passkey.js":  revalidated("text/javascript; charset=utf-8", passkeyScript),
 	"code.js":     revalidated("text/javascript; charset=utf-8", codeScript),
 	"digits.js":   revalidated("text/javascript; charset=utf-8", digitsScript),
@@ -165,6 +162,7 @@ type Deps struct {
 	// embedded in the binary, if any.
 	Profile, Admin, Docs fs.FS
 	Version              string // the build's version, shown in the apps' footer
+	BuildDate            string // the build's UTC day (YYYY-MM-DD), shown in the admin footer
 	// DefaultLanguage is IDP_DEFAULT_LANGUAGE: the pages' language where nothing else decides one;
 	// "" means "en".
 	DefaultLanguage string
@@ -181,6 +179,7 @@ type handler struct {
 
 	baseURL, adminURL string
 	version           string
+	buildDate         string
 	defaultLang       string // IDP_DEFAULT_LANGUAGE
 
 	profileBuilt, adminBuilt bool // the apps' builds are in the binary (or Deps)
@@ -216,7 +215,7 @@ func Mount(d Deps) Mounts {
 	// A sign-up's scope is its return target's client, as the page's theme (self-signup
 	// design.md Decision 3).
 	h := &handler{auth: d.Auth, dir: d.Dir, access: d.Access, oidc: d.OIDC, ip: &clientIP{trusted: d.TrustedProxies, log: d.Log}, log: d.Log,
-		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL, version: d.Version, defaultLang: d.DefaultLanguage}
+		keys: d.Keys, baseURL: d.BaseURL, adminURL: d.AdminURL, version: d.Version, buildDate: d.BuildDate, defaultLang: d.DefaultLanguage}
 	if !i18n.IsOffered(h.defaultLang) {
 		h.defaultLang = "en"
 	}

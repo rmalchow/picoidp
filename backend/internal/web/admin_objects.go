@@ -63,6 +63,7 @@ func (h *handler) adminSession(w http.ResponseWriter, r *http.Request, a adm) {
 		"roots":       roots,
 		"profile_url": h.baseURL + "/profile/",
 		"version":     h.version,
+		"build_date":  h.buildDate,
 		"language":    h.appLang(r),
 	})
 }
@@ -93,7 +94,8 @@ func (h *handler) getObject(w http.ResponseWriter, r *http.Request, a adm) {
 // The bodies of PATCH, per kind; a field of another kind is unknown and refused (Decision 11).
 type (
 	folderIn struct {
-		Name *string `json:"name"`
+		Name        *string `json:"name"`
+		Description *string `json:"description"`
 	}
 	userIn struct {
 		Username    *string             `json:"username"`
@@ -152,9 +154,7 @@ func (h *handler) patchObject(w http.ResponseWriter, r *http.Request, a adm) {
 		if !decode(w, r, &in) || !need(w, set, access.Write) {
 			return
 		}
-		if in.Name != nil {
-			_, err = h.dir.UpdateFolder(ctx, actor, obj.ID, *in.Name)
-		}
+		_, err = h.dir.UpdateFolder(ctx, actor, obj.ID, directory.FolderPatch{Name: in.Name, Description: in.Description})
 	case directory.KindUser:
 		var in userIn
 		if !decode(w, r, &in) {
@@ -270,7 +270,7 @@ func (h *handler) createObject(kind string) func(http.ResponseWriter, *http.Requ
 				return
 			}
 			var f directory.Folder
-			f, err = h.dir.CreateFolder(ctx, actor, folder.ID, val(in.Name))
+			f, err = h.dir.CreateFolderWithDescription(ctx, actor, folder.ID, val(in.Name), val(in.Description))
 			id = f.ID
 		case directory.KindUser:
 			var in userIn

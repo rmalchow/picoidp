@@ -51,13 +51,16 @@ const (
 // User, Group and Client it is assembled by the loaders of objects.go from its rows; its
 // TableName names no table, so that a GORM query through it fails loudly.
 type Folder struct {
-	ID        uuid.UUID
-	ParentID  *uuid.UUID
-	Path      string
-	Name      string
-	NameKey   string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID       uuid.UUID
+	ParentID *uuid.UUID
+	Path     string
+	Name     string
+	NameKey  string
+	// Description is optional, as a group's is; DescriptionKey is Key(Description), for search.
+	Description    string
+	DescriptionKey string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 func (Folder) TableName() string { return "use directory loaders: Folder" }

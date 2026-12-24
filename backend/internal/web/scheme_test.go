@@ -15,7 +15,7 @@ import (
 // :root:not([data-theme="light"]) in a prefers-color-scheme media block, and for a stored choice,
 // under :root[data-theme="dark"]. Each must have its twin, with the same declarations.
 func TestSchemeTwins(t *testing.T) {
-	css := string(stylesheet)
+	css := string(stylesheet) + string(presetsStylesheet)
 	rule := regexp.MustCompile(`(?s)([^{}]+?)\{([^{}]*)\}`)
 	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	pref, chosen := map[string]string{}, map[string]string{}

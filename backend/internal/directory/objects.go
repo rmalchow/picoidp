@@ -167,7 +167,7 @@ func (r objectRow) object() Object {
 
 func (r objectRow) folder() Folder {
 	return Folder{ID: r.ID, ParentID: r.ParentID, Path: r.Path, Name: r.Name, NameKey: r.NameKey,
-		CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt)}
+		Description: str(r.Description), DescriptionKey: str(r.DescriptionKey), CreatedAt: db.UTC(r.CreatedAt), UpdatedAt: db.UTC(r.UpdatedAt)}
 }
 
 func (r objectRow) user(k userRow) User {
@@ -357,7 +357,7 @@ func ClientsWhere(tx *gorm.DB, cond string, args ...any) ([]Client, error) {
 
 func folderObject(f *Folder) objectRow {
 	return objectRow{ID: f.ID, Kind: KindFolderN, ParentID: f.ParentID, Path: f.Path, Name: f.Name, NameKey: f.NameKey,
-		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt}
+		Description: &f.Description, DescriptionKey: &f.DescriptionKey, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt}
 }
 
 func userObject(u *User) objectRow {

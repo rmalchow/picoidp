@@ -9,6 +9,7 @@
 {{with .Theme.FontPreload}}<link rel="preload" href="{{.}}" as="font" type="font/woff2" crossorigin>{{end}}
 <link rel="stylesheet" href="/static/fonts/fonts.css">
 <link rel="stylesheet" href="/static/idp.css">
+<link rel="stylesheet" href="/static/presets.css">
 {{/* The scheme switch's script: in <head>, without defer, so that a stored choice applies before the first paint. */ -}}
 <script src="/static/scheme.js"></script>
 {{- with .Theme.CSS}}

@@ -138,13 +138,14 @@ func TestMe(t *testing.T) {
 		if u, _ := dir.User(ctx, users["bob"].ID); u.EmailVerified {
 			t.Error("verified through /api/me")
 		}
-		// With write on herself, the username is editable here, the email never: it is refused
-		// naming the field, also when it differs only in case, and is not listed as editable.
+		// With write on herself (and no admin), neither the username nor the email is editable here: the email
+		// is refused naming the field, also when it differs only in case.
+
 		if _, err := acl.Grant(ctx, directory.Actor{ID: admin.ID, Name: "admin"}, users["alice"].ID, users["alice"].ID, access.Write, false); err != nil {
 			t.Fatal(err)
 		}
 		p = decodeBody[profileOut](t, s.call(t, "GET", "/api/me", alice, "", nil))
-		if !slices.Contains(p.Editable, "username") || slices.Contains(p.Editable, "email") {
+		if slices.Contains(p.Editable, "username") || slices.Contains(p.Editable, "email") {
 			t.Errorf("editable with write: %v", p.Editable)
 		}
 		updates := func() (n int64) {
@@ -169,9 +170,21 @@ func TestMe(t *testing.T) {
 		if p := decodeBody[profileOut](t, resp); resp.StatusCode != 200 || p.DisplayName != "Alice S." || p.Email != "alice@example.org" {
 			t.Errorf("whole form with write: %d %+v", resp.StatusCode, p)
 		}
+		// A username is changed by an admin of the account only: with write alone it is refused as a whole.
+		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice2"}`))
+		if e := decodeBody[apiErr](t, resp); resp.StatusCode != 403 || e.Error != "forbidden" {
+			t.Errorf("username with write only: %d %+v", resp.StatusCode, e)
+		}
+		if u, _ := dir.User(ctx, users["alice"].ID); u.Username != "alice" {
+			t.Errorf("username changed with write only: %q", u.Username)
+		}
+		// With admin on herself she may change it.
+		if _, err := acl.Grant(ctx, directory.Actor{ID: admin.ID, Name: "admin"}, users["alice"].ID, users["alice"].ID, access.Admin, false); err != nil {
+			t.Fatal(err)
+		}
 		resp = s.call(t, "PATCH", "/api/me", alice, js, []byte(`{"username":"alice2"}`))
 		if p := decodeBody[profileOut](t, resp); resp.StatusCode != 200 || p.Username != "alice2" {
-			t.Errorf("username with write: %d %+v", resp.StatusCode, p)
+			t.Errorf("username with admin: %d %+v", resp.StatusCode, p)
 		}
 		if _, err := dir.UpdateUser(ctx, directory.System, users["alice"].ID, directory.UserPatch{Username: new("alice")}); err != nil {
 			t.Fatal(err)

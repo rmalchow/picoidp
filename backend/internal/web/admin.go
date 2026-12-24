@@ -115,6 +115,8 @@ func (h *handler) mountAdminAPI(mux *http.ServeMux) {
 		"POST /api/requests/{id}/approve":                 h.approveRequest,
 		"POST /api/requests/{id}/decline":                 h.declineRequest,
 		"DELETE /api/users/{id}/mfa":                      h.removeMFA,
+		"DELETE /api/users/{id}/totp":                     h.removeTOTP,
+		"DELETE /api/users/{id}/passkeys/{passkey}":       h.removePasskey,
 		"DELETE /api/users/{id}/password":                 h.deletePassword,
 		"DELETE /api/users/{id}/avatar":                   h.removeUserAvatar,
 		"POST /api/clients/{id}/secret":                   h.rotateSecret,
@@ -286,6 +288,17 @@ func (h *handler) rowsOf(ctx context.Context, a adm, items []directory.Item) ([]
 	if err != nil {
 		return nil, err
 	}
+	// The details (passkey names and enrolment times) only for the users whose credentials the caller holds.
+	var detailIDs []uuid.UUID
+	for _, it := range items {
+		if it.Kind == directory.KindUser && perms[it.Path].Has(access.Credentials) {
+			detailIDs = append(detailIDs, it.ID)
+		}
+	}
+	details, err := h.auth.SecondFactorDetails(ctx, detailIDs)
+	if err != nil {
+		return nil, err
+	}
 	signIns, err := h.auth.LastSignIns(ctx, userIDs)
 	if err != nil {
 		return nil, err
@@ -309,6 +322,9 @@ func (h *handler) rowsOf(ctx context.Context, a adm, items []directory.Item) ([]
 		switch it.Kind {
 		case directory.KindUser:
 			f := factors[it.ID]
+			if perms[it.Path].Has(access.Credentials) {
+				f = details[it.ID]
+			}
 			o["username"], o["email"], o["email_verified"], o["display_name"] = it.Name, it.Address, it.EmailVerified, it.DisplayName
 			o["avatar_url"], o["factors"], o["second_factor"] = avatarURL(it.ID, digests[it.ID]), f, f.Any()
 			o["enabled"], o["expires_at"], o["active"], o["approved_at"] = it.Enabled, it.ExpiresAt, it.Active(now), it.ApprovedAt
@@ -316,7 +332,7 @@ func (h *handler) rowsOf(ctx context.Context, a adm, items []directory.Item) ([]
 			if t, ok := signIns[it.ID]; ok {
 				o["last_sign_in_at"] = t
 			}
-		case directory.KindGroup:
+		case directory.KindFolder, directory.KindGroup:
 			o["description"] = it.Description
 		case directory.KindClient:
 			o["client_id"], o["display_name"], o["launch_url"] = it.Name, it.DisplayName, it.Address

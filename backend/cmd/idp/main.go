@@ -33,6 +33,9 @@ import (
 // version is set at build time: -ldflags "-X main.version=…".
 var version = "dev"
 
+// buildDate is the UTC day of the build (YYYY-MM-DD): -ldflags "-X main.buildDate=…". The admin footer shows it.
+var buildDate = ""
+
 func main() {
 	// `idp version` prints the build's version and exits: the image self-test runs it (CI, image job).
 	if len(os.Args) == 2 && os.Args[1] == "version" {
@@ -196,7 +199,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	}
 	pages := web.Mount(web.Deps{
 		Auth: authn, Dir: dir, Access: acl, OIDC: provider, TrustedProxies: cfg.TrustedProxies, Log: log,
-		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys, Version: version, DefaultLanguage: cfg.DefaultLanguage,
+		BaseURL: cfg.BaseURL, AdminURL: cfg.AdminURL, Keys: keys, Version: version, BuildDate: buildDate, DefaultLanguage: cfg.DefaultLanguage,
 	})
 	provider.ClientAddr = pages.ClientAddr // the device authorization endpoint's limit per address
 	srv := server.New(sqlDB, log, cfg.AdminHost(),

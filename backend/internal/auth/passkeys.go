@@ -312,6 +312,18 @@ type Factors struct {
 	Passkeys       int        `json:"passkeys"`
 	TOTPUsedAt     *time.Time `json:"totp_used_at"`
 	PasskeysUsedAt *time.Time `json:"passkeys_used_at"`
+	// The details an administrator with credentials on the user is given (SecondFactorDetails): when the
+	// TOTP secret was enrolled and each passkey's identifier, name and enrolment time. Omitted otherwise.
+	TOTPEnrolledAt *time.Time    `json:"totp_enrolled_at,omitempty"`
+	PasskeyList    []PasskeyInfo `json:"passkey_list,omitempty"`
+}
+
+// PasskeyInfo is what an administrator sees of a passkey: its identifier, the name the user gave it and
+// when it was registered. Never its key, its credential identifier or its transports.
+type PasskeyInfo struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Any reports whether there is a second factor at all.
@@ -345,6 +357,36 @@ func (s *Service) SecondFactors(ctx context.Context, userIDs []uuid.UUID) (map[u
 			f.PasskeysUsedAt = &u
 		}
 		out[k.UserID] = f
+	}
+	return out, nil
+}
+
+// SecondFactorDetails is SecondFactors with the details of PasskeyInfo and the TOTP enrolment time filled in, for
+// the users given. Call it only for administrators holding credentials on them.
+func (s *Service) SecondFactorDetails(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]Factors, error) {
+	out, err := s.SecondFactors(ctx, userIDs)
+	if err != nil || len(userIDs) == 0 {
+		return out, err
+	}
+	gdb := s.db.WithContext(ctx)
+	var totp []totpSecret
+	if err := gdb.Select("user_id, created_at").Where("user_id IN ?", userIDs).Find(&totp).Error; err != nil {
+		return nil, err
+	}
+	for _, t := range totp {
+		f := out[t.UserID]
+		at := db.UTC(t.CreatedAt)
+		f.TOTPEnrolledAt = &at
+		out[t.UserID] = f
+	}
+	var ps []Passkey
+	if err := gdb.Select("id, user_id, name, created_at").Where("user_id IN ?", userIDs).Order("created_at, id").Find(&ps).Error; err != nil {
+		return nil, err
+	}
+	for _, p := range ps {
+		f := out[p.UserID]
+		f.PasskeyList = append(f.PasskeyList, PasskeyInfo{ID: p.ID, Name: p.Name, CreatedAt: db.UTC(p.CreatedAt)})
+		out[p.UserID] = f
 	}
 	return out, nil
 }

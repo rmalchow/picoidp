@@ -97,20 +97,29 @@ func NamedPath(names map[uuid.UUID]string, path string) (string, error) {
 }
 
 // newFolder builds a new folder named name in parent, validated, without times.
-func newFolder(parent Folder, name string) (Folder, error) {
+func newFolder(parent Folder, name, description string) (Folder, error) {
 	if err := validateName(name, true); err != nil {
+		return Folder{}, err
+	}
+	if err := validateLong("description", description); err != nil {
 		return Folder{}, err
 	}
 	if parent.Depth() >= MaxDepth {
 		return Folder{}, ErrTooDeep
 	}
-	f := Folder{ID: uuid.Must(uuid.NewV7()), ParentID: &parent.ID, Name: name, NameKey: db.Key(name)}
+	f := Folder{ID: uuid.Must(uuid.NewV7()), ParentID: &parent.ID, Name: name, NameKey: db.Key(name),
+		Description: description, DescriptionKey: db.Key(description)}
 	f.Path = LeafPath(parent.Path, f.ID)
 	return f, nil
 }
 
-// CreateFolder creates a folder named name below parentID.
+// CreateFolder creates a folder named name below parentID, without a description.
 func (s *Service) CreateFolder(ctx context.Context, actor Actor, parentID uuid.UUID, name string) (Folder, error) {
+	return s.CreateFolderWithDescription(ctx, actor, parentID, name, "")
+}
+
+// CreateFolderWithDescription creates a folder named name, with description, below parentID.
+func (s *Service) CreateFolderWithDescription(ctx context.Context, actor Actor, parentID uuid.UUID, name, description string) (Folder, error) {
 	var f Folder
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		if err := LockTree(tx); err != nil {
@@ -120,7 +129,7 @@ func (s *Service) CreateFolder(ctx context.Context, actor Actor, parentID uuid.U
 		if err != nil {
 			return err
 		}
-		if f, err = newFolder(parent, name); err != nil {
+		if f, err = newFolder(parent, name, description); err != nil {
 			return err
 		}
 		if err := taken(tx, "name", KindFolderN, &parentID, f.NameKey, f.ID); err != nil {
@@ -132,43 +141,64 @@ func (s *Service) CreateFolder(ctx context.Context, actor Actor, parentID uuid.U
 			return err
 		}
 		return s.record(tx, actor, "folder.create", f.ID, KindFolder, nil, map[string]any{
-			"name": f.Name, "folder": ref(parent.ID, parent.Name),
+			"name": f.Name, "description": f.Description, "folder": ref(parent.ID, parent.Name),
 		})
 	})
 	return f, err
 }
 
-// UpdateFolder renames a folder. The root cannot be renamed.
-func (s *Service) UpdateFolder(ctx context.Context, actor Actor, id uuid.UUID, name string) (Folder, error) {
+// FolderPatch applies to a folder: each field that is set changes it. The root folder cannot be
+// renamed, moved or deleted, but it takes a description.
+type FolderPatch struct {
+	Name        *string
+	Description *string
+}
+
+// UpdateFolder applies p to the folder id.
+func (s *Service) UpdateFolder(ctx context.Context, actor Actor, id uuid.UUID, p FolderPatch) (Folder, error) {
 	var f Folder
-	if id == RootID {
+	if id == RootID && p.Name != nil {
 		return f, ErrRoot
 	}
-	if err := validateName(name, true); err != nil {
-		return f, err
+	if p.Name != nil {
+		if err := validateName(*p.Name, true); err != nil {
+			return f, err
+		}
 	}
 	err := s.write(ctx, actor, ErrNotFound, func(tx *gorm.DB) error {
 		var err error
 		if f, err = loadFolder(tx, id); err != nil {
 			return err
 		}
-		if f.Name == name {
+		changes := map[string][2]any{}
+		setChange(changes, "name", &f.Name, p.Name)
+		setChange(changes, "description", &f.Description, p.Description)
+		if len(changes) == 0 {
 			return nil
 		}
-		key := db.Key(name)
-		if err := taken(tx, "name", KindFolderN, f.ParentID, key, f.ID); err != nil {
+		if err := validateLong("description", f.Description); err != nil {
 			return err
 		}
-		old := f.Name
-		f.Name, f.NameKey, f.UpdatedAt = name, key, s.ts()
-		if err := updateObject(tx, f.ID, map[string]any{"name": f.Name, "name_key": f.NameKey, "updated_at": f.UpdatedAt}); err != nil {
+		f.NameKey, f.DescriptionKey = db.Key(f.Name), db.Key(f.Description)
+		if _, renamed := changes["name"]; renamed {
+			if err := taken(tx, "name", KindFolderN, f.ParentID, f.NameKey, f.ID); err != nil {
+				return err
+			}
+		}
+		f.UpdatedAt = s.ts()
+		if err := updateObject(tx, f.ID, map[string]any{
+			"name": f.Name, "name_key": f.NameKey, "description": f.Description, "description_key": f.DescriptionKey, "updated_at": f.UpdatedAt,
+		}); err != nil {
 			return err
 		}
 		return s.record(tx, actor, "folder.update", f.ID, KindFolder, nil, map[string]any{
-			"name": f.Name, "changes": map[string][2]any{"name": {old, name}},
+			"name": f.Name, "changes": changes,
 		})
 	})
-	return f, err
+	if err != nil {
+		return Folder{}, err
+	}
+	return f, nil
 }
 
 // DeleteFolder deletes an empty folder. The root cannot be deleted.

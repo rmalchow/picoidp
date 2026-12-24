@@ -83,7 +83,8 @@ func TestFolders(t *testing.T) {
 		}
 		wantErr(t, s.DeleteFolder(ctx, carol, RootID), ErrRoot)
 		wantErr(t, s.Move(ctx, carol, RootID, RootID), ErrRoot)
-		_, err := s.UpdateFolder(ctx, carol, RootID, "top")
+		top := "top"
+		_, err := s.UpdateFolder(ctx, carol, RootID, FolderPatch{Name: &top})
 		wantErr(t, err, ErrRoot)
 
 		staff := must[Folder](t)(s.CreateFolder(ctx, carol, RootID, "staff"))

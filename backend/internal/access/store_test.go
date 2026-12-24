@@ -169,7 +169,7 @@ func TestCheck(t *testing.T) {
 func TestSelfRule(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, gdb *gorm.DB) {
 		f := setup(t, gdb)
-		name, email := "Alice B.", "alice.b@example.org"
+		name, email, uname := "Alice B.", "alice.b@example.org", "bobby"
 		// carol: write on eng (alice and bob), credentials on alice only.
 		f.grant(f.root, f.eng.ID, f.carol.ID, Write, true)
 		f.grant(f.root, f.alice.ID, f.carol.ID, Credentials, false)
@@ -188,6 +188,8 @@ func TestSelfRule(t *testing.T) {
 			{"write only, bob's display name", actor(f.carol), f.bob.ID, directory.UserPatch{DisplayName: &name}, true},
 			{"write only, bob's email", actor(f.carol), f.bob.ID, directory.UserPatch{Email: &email}, false},
 			{"write and credentials, alice's email", actor(f.carol), f.alice.ID, directory.UserPatch{Email: &email}, true},
+			{"write only, bob's username", actor(f.carol), f.bob.ID, directory.UserPatch{Username: &uname}, false},
+			{"admin, bob's username", f.root, f.bob.ID, directory.UserPatch{Username: &uname}, true},
 		} {
 			got, err := f.s.CanUpdateUser(ctx, c.actor, c.user, c.patch)
 			if err != nil || got != c.want {

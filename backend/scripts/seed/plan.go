@@ -94,17 +94,32 @@ var people = []person{
 // SEED_PASSWORD (a public demo) leaves it out: there the bootstrap admin is the administrator.
 const testAccount = "e2e-admin"
 
+// plan is one dataset the seed can apply: the people, groups, grants, clients and themes, and the
+// username that is made a member of admins ("" for none). The ACME plan (acmePlan) is the one the
+// tests and the dev stack's clients rely on; the others are for looking at the product with
+// realistic data (SEED_PLAN, see planNamed).
+type plan struct {
+	people  []person
+	groups  []group
+	grants  []grant
+	clients []client
+	themes  []theme
+	admin   string
+}
+
+var acmePlan = plan{people: people, groups: groups, grants: grants, clients: clients, themes: themes, admin: testAccount}
+
 // demo reports whether this seed sets passwords, as for a public demo.
 func (s *seeder) demo() bool { return s.pw != nil }
 
-// people is the seeded people this run creates: all of them, without testAccount in a demo.
+// people is the seeded people this run creates: all of them, without the plan's admin account in a demo.
 func (s *seeder) people() []person {
 	if !s.demo() {
-		return people
+		return s.plan.people
 	}
 	var out []person
-	for _, p := range people {
-		if p.username != testAccount {
+	for _, p := range s.plan.people {
+		if p.username != s.plan.admin {
 			out = append(out, p)
 		}
 	}
@@ -183,6 +198,7 @@ const signUpFolder = "signups"
 
 // seeder applies the plan, counting what it created and what it found.
 type seeder struct {
+	plan              plan
 	ctx               context.Context
 	gdb               *gorm.DB
 	dir               *directory.Service
@@ -216,7 +232,12 @@ func date(v string) *time.Time {
 // With pw, the seeded people and the admins' direct members get the password (password.go),
 // which is checked against every one of them before anything is written.
 func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *access.Service, domain string, pw *password, out io.Writer) (int, int, error) {
-	s := &seeder{ctx: ctx, gdb: gdb, dir: dir, acc: acc, domain: domain, pw: pw, out: out,
+	return applyPlan(ctx, gdb, dir, acc, domain, pw, acmePlan, out)
+}
+
+// applyPlan is apply for the dataset pl.
+func applyPlan(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *access.Service, domain string, pw *password, pl plan, out io.Writer) (int, int, error) {
+	s := &seeder{plan: pl, ctx: ctx, gdb: gdb, dir: dir, acc: acc, domain: domain, pw: pw, out: out,
 		folders: map[string]uuid.UUID{"": directory.RootID}, ids: map[ref]uuid.UUID{}}
 	admins, err := s.group("admins")
 	if errors.Is(err, directory.ErrNotFound) {
@@ -233,7 +254,7 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 			return 0, 0, err
 		}
 	}
-	for _, p := range people {
+	for _, p := range pl.people {
 		if _, err := s.folder(p.folder); err != nil {
 			return s.created, s.existing, fmt.Errorf("folder %s: %w", p.folder, err)
 		}
@@ -247,27 +268,27 @@ func apply(ctx context.Context, gdb *gorm.DB, dir *directory.Service, acc *acces
 			return s.created, s.existing, fmt.Errorf("user %s: %w", p.username, err)
 		}
 	}
-	for _, g := range groups {
+	for _, g := range pl.groups {
 		if err := s.ensureGroup(g); err != nil {
 			return s.created, s.existing, fmt.Errorf("group %s: %w", g.name, err)
 		}
 	}
-	if !s.demo() {
-		if err := s.member(admins, "admins", membership{username: testAccount}); err != nil {
+	if !s.demo() && pl.admin != "" {
+		if err := s.member(admins, "admins", membership{username: pl.admin}); err != nil {
 			return s.created, s.existing, err
 		}
 	}
-	for _, g := range grants {
+	for _, g := range pl.grants {
 		if err := s.grant(g); err != nil {
 			return s.created, s.existing, fmt.Errorf("grant %s to %s: %w", g.permission, g.principal.name, err)
 		}
 	}
-	for _, c := range clients {
+	for _, c := range pl.clients {
 		if err := s.client(c); err != nil {
 			return s.created, s.existing, fmt.Errorf("client %s: %w", c.slug, err)
 		}
 	}
-	for _, th := range themes {
+	for _, th := range pl.themes {
 		if err := s.theme(th); err != nil {
 			return s.created, s.existing, fmt.Errorf("theme %q: %w", th.client, err)
 		}

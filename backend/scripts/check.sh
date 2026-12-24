@@ -37,7 +37,7 @@ go run ./internal/notices/gen -check
 # hold docs/brand/builtin-logo.svg's shape lines verbatim (builtin-logo design.md Decision 1a). The
 # favicon is served from one copy of docs/brand/favicon.svg.
 grep -E '^<(path|rect) ' ../docs/brand/builtin-logo.svg | while IFS= read -r shape; do
-	for f in internal/web/templates/layout.html ../frontend/projects/idp-shared/src/idp-logo.ts ../docs/site/src/layouts/Page.astro; do
+	for f in internal/web/templates/layout.html ../frontend/projects/admin/src/app/brand-mark.ts ../docs/site/src/layouts/Page.astro; do
 		grep -qF -- "$shape" "$f" || { echo "built-in logo: $f differs from docs/brand/builtin-logo.svg"; exit 1; }
 	done
 done
@@ -48,7 +48,7 @@ grep -qF "Lucide $lucide \"plug\"" internal/web/templates/layout.html || { echo 
 # idp.css copies the kit's design tokens as plain values: each token of its light :root and dark
 # block that _tokens.scss defines for the same colour scheme must carry the kit's value, the palette
 # and the accent fallbacks resolved. Apart on purpose: the card's radius and shadow, and the text on primary fills (the inverse text colour, the same value).
-tokens=../frontend/shared-ui/styles/tokens.css
+tokens=../frontend/node_modules/@pico/pico-uikit/styles/tokens.css
 palette=$(sed -n 's/^ *\(--\(white\|gray-[0-9]*\|blue-[0-9]*\|green-[0-9]*\|red-[0-9]*\)\): \(#[0-9a-f]*\);$/s|var(\1)|\3|g/p' "$tokens")
 # The kit's tokens of one scheme. Its values are resolved as a browser
 # would for that scheme: light-dark(<light>, <dark>) keeps the scheme's branch, var(--palette) takes the palette's
@@ -117,5 +117,5 @@ awk '/^@media \(prefers-color-scheme: dark\)/ { d = 1 } d && /^}/ { exit } /^ *-
 for name in --topbar-height --topbar-logo-max-height --topbar-logo-max-width --color-topbar-bg --color-border \
 	--color-surface-hover --color-surface-raised --shadow-pop --radius-pill; do
 	grep -q -- "^ *$name: " internal/web/static/idp.css || { echo "top bar: idp.css lacks $name"; exit 1; }
-	grep -q -- "^ *$name: " ../frontend/shared-ui/styles/tokens.css || { echo "top bar: _tokens.scss lacks $name"; exit 1; }
+	grep -q -- "^ *$name: " ../frontend/node_modules/@pico/pico-uikit/styles/tokens.css || { echo "top bar: _tokens.scss lacks $name"; exit 1; }
 done

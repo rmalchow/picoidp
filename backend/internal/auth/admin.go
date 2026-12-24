@@ -155,3 +155,83 @@ func (s *Service) LastSignIns(ctx context.Context, userIDs []uuid.UUID) (map[uui
 	}
 	return out, nil
 }
+
+// AdminRemoveTOTP removes the TOTP secret of the user userID on behalf of an administrator (actor). A user
+// without one is ErrNotFound. The user's other sessions and sign-ins end, and the user is mailed.
+func (s *Service) AdminRemoveTOTP(ctx context.Context, actor directory.Actor, userID uuid.UUID) error {
+	u, err := s.dir.User(ctx, userID)
+	if err != nil {
+		return err
+	}
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, userID); err != nil {
+			return err
+		}
+		res := tx.Where("user_id = ?", userID).Delete(&totpSecret{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrNotFound
+		}
+		if err := s.dir.Record(tx, actor, "user.mfa.totp.remove", userID, directory.KindUser, nil, nil); err != nil {
+			return err
+		}
+		return s.adminFactorRemoved(tx, userID)
+	})
+	if err != nil {
+		return err
+	}
+	s.SettingsChanged(u, "")
+	return nil
+}
+
+// AdminRemovePasskey removes one passkey, passkeyID, of the user userID on behalf of an administrator (actor).
+// A passkey that is not the user's is ErrNotFound. As AdminRemoveTOTP, the sessions end and the user is mailed.
+func (s *Service) AdminRemovePasskey(ctx context.Context, actor directory.Actor, userID, passkeyID uuid.UUID) error {
+	u, err := s.dir.User(ctx, userID)
+	if err != nil {
+		return err
+	}
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, userID); err != nil {
+			return err
+		}
+		var p Passkey
+		err := tx.Where("id = ? AND user_id = ?", passkeyID, userID).Take(&p).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if err := tx.Where("id = ? AND user_id = ?", passkeyID, userID).Delete(&Passkey{}).Error; err != nil {
+			return err
+		}
+		if err := s.dir.Record(tx, actor, "user.mfa.passkey.remove", userID, directory.KindUser, nil,
+			map[string]any{"passkey": passkeyID.String(), "name": p.Name}); err != nil {
+			return err
+		}
+		return s.adminFactorRemoved(tx, userID)
+	})
+	if err != nil {
+		return err
+	}
+	s.SettingsChanged(u, "")
+	return nil
+}
+
+// adminFactorRemoved is what removing one factor on an administrator's behalf does besides the removal: the
+// recovery codes go with the last second factor, and every session, offline sign-in and mail code of the
+// user ends (as RemoveSecondFactors does). The caller mails SettingsChanged after the commit.
+func (s *Service) adminFactorRemoved(tx *gorm.DB, userID uuid.UUID) error {
+	has, err := HasSecondFactor(tx, userID)
+	if err != nil {
+		return err
+	}
+	if !has {
+		if err := tx.Where("user_id = ?", userID).Delete(&recoveryCode{}).Error; err != nil {
+			return err
+		}
+	}
+	return s.endOthers(tx, userID, nil, nil, netip.Addr{})
+}

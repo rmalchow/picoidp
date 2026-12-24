@@ -260,12 +260,14 @@ func (h *handler) profileOf(ctx context.Context, u directory.User) (profileOut, 
 	if url != "" {
 		p.AvatarURL = &url
 	}
-	write, err := h.access.Can(ctx, u.ID, access.Write, u.ID)
+	// The username is changed only by an admin of the account, the user's own included (access-control); the
+	// email is never changed here.
+	admin, err := h.access.Can(ctx, u.ID, access.Admin, u.ID)
 	if err != nil {
 		return p, err
 	}
-	if write {
-		p.Editable = append(p.Editable, "username") // the email is never changed here
+	if admin {
+		p.Editable = append(p.Editable, "username")
 	}
 	roots, err := h.access.Roots(ctx, u.ID)
 	if err != nil {
