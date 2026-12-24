@@ -19,7 +19,8 @@ on:
 jobs:
   promote:
     name: Promote a tagged build to a release
-    runs-on: ubuntu-latest   # ci-build: docker + buildx, helm, jq
+    runs-on: docker
+    container: { image: "git.rand0m.me/share/ci-go:latest" }   # docker buildx, helm, jq, curl
     steps:
       - name: Check out the tag (full history)
         uses: actions/checkout@v4

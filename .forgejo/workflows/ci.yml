@@ -66,13 +66,18 @@ jobs:
         run: |
           set -eu
           n=ci-${{ github.run_id }}-${{ matrix.db }}
+          # Pull first, with retries: the host's cache may be empty and Docker Hub may refuse a pull; a failed
+          # `docker run` would otherwise end the step within seconds, with no database started.
+          pull() { for i in 1 2 3 4 5; do docker pull -q "$1" >/dev/null && return 0; echo "pull $1 failed (attempt $i)"; sleep 15; done; return 1; }
           case ${{ matrix.db }} in
           postgres)
+            pull postgres:17-alpine
             docker run -d --name "$n" --network "$CI_NET" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
               postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
             until docker exec "$n" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
             echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@$n:5432/idp?sslmode=disable" >> "$GITHUB_ENV" ;;
           mysql)
+            pull mariadb:11
             docker run -d --name "$n" --network "$CI_NET" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
               mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500
             until docker exec "$n" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
@@ -109,7 +114,8 @@ jobs:
       - run: npx -y @fission-ai/openspec@1.5.0 validate --all --strict
 
   helm:
-    runs-on: ubuntu-latest   # ci-build: has helm
+    runs-on: docker
+    container: { image: "git.rand0m.me/share/ci-go:latest" }
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -138,6 +144,8 @@ jobs:
         run: |
           set -eu
           p=ci-${{ github.run_id }}-race-postgres; m=ci-${{ github.run_id }}-race-mysql
+          pull() { for i in 1 2 3 4 5; do docker pull -q "$1" >/dev/null && return 0; echo "pull $1 failed (attempt $i)"; sleep 15; done; return 1; }
+          pull postgres:17-alpine; pull mariadb:11
           docker run -d --name "$p" --network "$CI_NET" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
             postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
           docker run -d --name "$m" --network "$CI_NET" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
@@ -159,16 +167,11 @@ jobs:
     name: Build and stage
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: [backend-check, backend-test, frontend-check, openspec, helm, backend-race]
-    runs-on: ubuntu-latest   # ci-build: docker + buildx, helm, jq
+    runs-on: docker
+    container: { image: "git.rand0m.me/share/ci-go:latest" }   # Go, node, docker buildx, helm, crane, zip, jq
     steps:
       - uses: actions/checkout@v4
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # the build reads git status
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: backend/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - name: Log in to Harbor
         env:
           HARBOR_USER: ${{ vars.HARBOR_USER }}
