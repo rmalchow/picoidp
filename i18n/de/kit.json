@@ -110,5 +110,8 @@
   "field.recursive_folder": "Nur ein Ordner kann rekursiv freigegeben werden.",
   "field.request_kind": "Muss „beitreten“ oder „verlängern“ sein.",
   "field.must_be_user": "Muss ein Konto sein.",
-  "field.unknown_permission": "Unbekannte Berechtigung."
+  "field.unknown_permission": "Unbekannte Berechtigung.",
+  "menu.skip": "Zum Inhalt springen",
+  "lang.list": "Sprachen",
+  "api.no_answer": "Der Server hat nicht geantwortet. Versuchen Sie es erneut."
 }

@@ -110,5 +110,8 @@
   "field.recursive_folder": "Seul un dossier peut être accordé récursivement.",
   "field.request_kind": "Doit être « rejoindre » ou « prolonger ».",
   "field.must_be_user": "Doit être un compte.",
-  "field.unknown_permission": "Autorisation inconnue."
+  "field.unknown_permission": "Autorisation inconnue.",
+  "menu.skip": "Aller au contenu",
+  "lang.list": "Langues",
+  "api.no_answer": "Le serveur n'a pas répondu. Réessayez."
 }

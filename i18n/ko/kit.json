@@ -110,5 +110,8 @@
   "field.recursive_folder": "재귀적으로 부여할 수 있는 것은 폴더뿐입니다.",
   "field.request_kind": "가입 또는 연장이어야 합니다.",
   "field.must_be_user": "사용자여야 합니다.",
-  "field.unknown_permission": "알 수 없는 권한입니다."
+  "field.unknown_permission": "알 수 없는 권한입니다.",
+  "menu.skip": "본문으로 건너뛰기",
+  "lang.list": "언어",
+  "api.no_answer": "서버가 응답하지 않았습니다. 다시 시도하십시오."
 }

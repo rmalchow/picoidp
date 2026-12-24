@@ -110,5 +110,8 @@
   "field.recursive_folder": "再帰的に付与できるのはフォルダーだけです。",
   "field.request_kind": "参加または延長である必要があります。",
   "field.must_be_user": "ユーザーである必要があります。",
-  "field.unknown_permission": "不明な権限です。"
+  "field.unknown_permission": "不明な権限です。",
+  "menu.skip": "本文へ移動",
+  "lang.list": "言語",
+  "api.no_answer": "サーバーから応答がありませんでした。もう一度お試しください。"
 }

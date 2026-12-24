@@ -110,5 +110,8 @@
   "field.recursive_folder": "只有文件夹可以递归授予。",
   "field.request_kind": "必须是“加入”或“延长”。",
   "field.must_be_user": "必须是用户。",
-  "field.unknown_permission": "未知权限。"
+  "field.unknown_permission": "未知权限。",
+  "menu.skip": "跳到正文",
+  "lang.list": "语言",
+  "api.no_answer": "服务器没有响应。请重试。"
 }

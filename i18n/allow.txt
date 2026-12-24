@@ -16,3 +16,14 @@ GHJK
 # The licence page is English only (D11, provisional): the licence and copyright notices are the text the
 # licences themselves carry, and they are not translated.
 file backend/internal/web/templates/attributions.html
+
+# Keys of the kit's own components (menus, footer, pager, the apps list, the digit boxes, API error texts, field
+# messages). The kit's templates name them at run time; the apps' sources do not, so the check reads them as allowed.
+lang.*
+menu.*
+footer.*
+pager.*
+apps.*
+digits.*
+api.*
+field.*

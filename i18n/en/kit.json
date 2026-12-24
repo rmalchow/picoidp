@@ -110,5 +110,8 @@
   "field.recursive_folder": "Only a folder can be granted recursively.",
   "field.request_kind": "Must be join or extend.",
   "field.must_be_user": "Must be a user.",
-  "field.unknown_permission": "Unknown permission."
+  "field.unknown_permission": "Unknown permission.",
+  "menu.skip": "Skip to content",
+  "lang.list": "Languages",
+  "api.no_answer": "The server did not answer. Try again."
 }

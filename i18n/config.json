@@ -1,28 +1,49 @@
 {
-  "//": "The app's paths and key rules: the only app-specific file of the generator (frontend/scripts/i18n.mjs). Each area's file is relative to i18n/<tag>/.",
-  "server": {
-    "file": "server.json",
-    "prefixes": ["app", "band", "chip", "code", "common", "consent", "date", "device", "device_confirm", "digits", "enrol", "field", "lang", "layout", "login", "logout", "mfa", "msg", "passkey", "password", "password_new", "recovery", "remember", "scope", "signup", "totp", "unavailable"],
-    "go": "backend/internal/i18n/catalogs/<tag>.json"
-  },
-  "kit": {
-    "file": "kit.json",
-    "prefixes": ["lang", "menu", "footer", "pager", "apps", "digits", "api", "field"],
-    "ts": "frontend/projects/idp-shared/src/messages.generated.ts",
-    "import": "./i18n"
-  },
-  "apps": [
-    { "area": "profile", "file": "app/profile.json", "ts": "frontend/projects/profile/src/app/messages.generated.ts", "import": "@idp/shared" },
-    { "area": "admin", "file": "app/admin.json", "ts": "frontend/projects/admin/src/app/messages.generated.ts", "import": "@idp/shared" }
+  "areas": [
+    {
+      "name": "kit",
+      "file": "kit.json",
+      "prefixes": [
+        "lang",
+        "menu",
+        "footer",
+        "pager",
+        "apps",
+        "digits",
+        "api",
+        "field"
+      ],
+      "out": "frontend/src/i18n/kit.generated.ts"
+    },
+    {
+      "name": "admin",
+      "file": "app/admin.json",
+      "prefixes": [
+        "admin"
+      ],
+      "out": "frontend/projects/admin/src/app/i18n/admin",
+      "perLanguage": true
+    },
+    {
+      "name": "profile",
+      "file": "app/profile.json",
+      "prefixes": [
+        "profile"
+      ],
+      "out": "frontend/projects/profile/src/app/i18n/profile",
+      "perLanguage": true
+    }
   ],
-  "mail": "backend/internal/mail/templates/<tag>/",
-  "languages": {
-    "go": "backend/internal/i18n/languages.go",
-    "ts": "frontend/projects/idp-shared/src/languages.generated.ts"
-  },
-  "templates": {
-    "angular": ["frontend/projects/idp-shared/src", "frontend/projects/profile/src", "frontend/projects/admin/src"],
-    "go": "backend/internal/web/templates"
-  },
-  "allow": "i18n/allow.txt"
+  "shared": "kit",
+  "languagesOut": "frontend/src/i18n/languages.generated.ts",
+  "templates": [
+    "frontend/projects/admin/src",
+    "frontend/projects/profile/src"
+  ],
+  "allow": "i18n/allow.txt",
+  "aliases": {
+    "admin.attr.saved": {
+      "{title}": "{what}"
+    }
+  }
 }

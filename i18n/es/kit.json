@@ -110,5 +110,8 @@
   "field.recursive_folder": "Solo una carpeta puede concederse de forma recursiva.",
   "field.request_kind": "Debe ser «unirse» o «extender».",
   "field.must_be_user": "Debe ser una cuenta.",
-  "field.unknown_permission": "Permiso desconocido."
+  "field.unknown_permission": "Permiso desconocido.",
+  "menu.skip": "Saltar al contenido",
+  "lang.list": "Idiomas",
+  "api.no_answer": "El servidor no respondió. Vuelva a intentarlo."
 }
