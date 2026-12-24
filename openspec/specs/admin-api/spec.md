@@ -326,10 +326,15 @@ request:
 `GET /api/objects/{id}` SHALL return the object's attributes and the folders above it, from the root down.
 A user SHALL be returned with whether the user is active, when it was approved or that it awaits approval,
 whether its email is verified, its last sign-in, whether it has a second factor, whether it has a TOTP secret
-and its last use, how many passkeys it has and the latest use among them, and never a
-factor's secret, identifier, name or key; and a client with its
+and its last use, how many passkeys it has and the latest use among them; a caller holding `credentials` on the
+user SHALL also be given when the TOTP secret was enrolled and each passkey's identifier, name and enrolment time;
+no factor's secret, public key or credential identifier SHALL be returned to anyone; and a client with its
 settings, and never its principals, its secret or its secret hash. A folder's contents SHALL be listed
 through the search, a client's principals through their listing.
+
+#### Scenario: Factor details for credentials
+- **WHEN** carol holds `credentials` on alice, who has a TOTP secret and two passkeys, and dave holds only `read` on alice
+- **THEN** carol's read of alice carries the TOTP enrolment time and each passkey's identifier, name and enrolment time, and dave's read carries only the counts and last uses
 
 #### Scenario: Client returned
 - **WHEN** the confidential client `wiki` is requested
@@ -493,9 +498,18 @@ removes it. Each of these two SHALL end, in the same transaction, every session 
 remembered sign-in of the user, every application sign-in of the user made with `offline_access` and the
 user's mail codes, and SHALL mail the user that the sign-in settings changed.
 
+`DELETE /api/users/{id}/totp` SHALL remove the user's TOTP secret, and `DELETE /api/users/{id}/passkeys/{passkey}`
+SHALL remove that one passkey of the user. Each SHALL be refused with 404 when there is nothing to remove, SHALL be
+recorded as the removal of the factor it names, and SHALL do what `DELETE /api/users/{id}/mfa` does for the user's
+sessions, sign-ins and mail codes, and mail the user that the sign-in settings changed.
+
 `DELETE /api/users/{id}/avatar` SHALL remove the user's avatar. A user object SHALL tell whether the user
 has a password and until when the code window is open. The administrator SHALL never receive a code or
 token.
+
+#### Scenario: One factor removed
+- **WHEN** carol, holding `credentials` on alice, removes one of alice's two passkeys
+- **THEN** the response is 204, alice's other passkey and her TOTP secret remain, alice is mailed, and a `user.mfa.passkey.remove` event names the removed passkey and carol as actor
 
 #### Scenario: Sign-in sent
 - **WHEN** carol, holding `credentials` on alice, sends alice a sign-in
@@ -1390,4 +1404,19 @@ the audit listing's `action` parameter takes. Any caller holding the admin app's
 #### Scenario: Action list
 - **WHEN** an administrator requests `GET /api/audit/actions`
 - **THEN** the response is 200 and `actions` contains `signin.success` and `theme.update`
+
+### Requirement: Folder description over the API
+A folder object SHALL carry `description`, empty when unset, as a group object does. `POST
+/api/folders/{id}/folders` SHALL accept a `description`, and `PATCH /api/objects/{id}` on a folder SHALL
+change it when the body names it, each under the directory's description rule, refusals answered as for a
+group. In search, a folder's description SHALL be listed among its attributes and matched by `q`, as a
+group's description is.
+
+#### Scenario: Folder patched with a description
+- **WHEN** an administrator holding `write` on the folder `signups` patches `{"description": "Waiting for approval"}`
+- **THEN** the response is the folder with that description
+
+#### Scenario: Search matches a folder's description
+- **WHEN** a caller holding `read` on `people` searches for `approval`, and `signups` has the description "Waiting for approval"
+- **THEN** the listing contains `signups`, with its description among its attributes
 

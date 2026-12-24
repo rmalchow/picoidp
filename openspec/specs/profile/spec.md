@@ -174,7 +174,9 @@ fields it carries under the self-service rule of access-control: an update conta
 may not change SHALL be refused with 403 as a whole. An update that would change the caller's email
 SHALL be refused that way whatever the caller holds, naming the field. Values SHALL be validated by the directory's rules, a
 refused value named by field, a uniqueness conflict answered with 409. A successful update SHALL be
-recorded with the caller as actor and SHALL return the updated profile. `PATCH /api/me` SHALL also accept `language`,
+recorded with the caller as actor and SHALL return the updated profile. A username SHALL be changed only by an actor holding `admin` on the user, the user's own
+included; any other update that changes it SHALL be refused with 403 as a whole, and `username` SHALL NOT be in the list
+of fields a caller without that right may change. `PATCH /api/me` SHALL also accept `language`,
 the caller's language, which needs no permission: an offered language SHALL be stored as the user's
 language (authentication, Language of a user) and kept as the browser's pick as a pick on a page is
 (authentication, Language picker), and the response's `language` SHALL be it; any other value SHALL be
@@ -183,6 +185,10 @@ refused with 422 naming `language` (Language field of the account API).
 #### Scenario: Own names
 - **WHEN** `alice`, holding no entry, patches her display name to `Alice Smith`
 - **THEN** the response is her profile with display name `Alice Smith`, and a `user.update` event names `alice` as actor
+
+#### Scenario: Username with write only
+- **WHEN** `alice`, holding `write` on herself and no `admin`, patches her username
+- **THEN** the request is refused with 403, the username is unchanged, and `GET /api/me` does not list `username` among her changeable fields
 
 #### Scenario: Email without write
 - **WHEN** `alice`, holding no entry, patches her display name and email in one request
@@ -194,7 +200,7 @@ refused with 422 naming `language` (Language field of the account API).
 
 #### Scenario: Email with write
 - **WHEN** `alice` holds `write` on herself and patches her email
-- **THEN** the request is refused with 403 naming `email`, the email is unchanged, and `GET /api/me` lists `username` but not `email` among her changeable fields
+- **THEN** the request is refused with 403 naming `email`, the email is unchanged, and `GET /api/me` lists neither `username` nor `email` among her changeable fields
 
 #### Scenario: Unchanged email sent back
 - **WHEN** `alice`, holding no entry, patches her display name together with her current username and email
@@ -436,12 +442,12 @@ in the profile app it SHALL do nothing.
 - **THEN** "/" is added to the filter text
 
 ### Requirement: Email in the profile app
-The profile app SHALL show the user's email as text, never as an input, with a hint that only an
-administrator changes it, and SHALL show whether it is verified, read-only.
+The profile app SHALL show the user's username and email as text, never as inputs, each with a hint that only an
+administrator changes it, and SHALL show whether the email is verified, read-only.
 
 #### Scenario: Editing names
 - **WHEN** `alice`, holding `write` on herself, opens the Profile section and starts editing
-- **THEN** her username is an input, and her email is text with the hint "Only an administrator can change this."
+- **THEN** her username and her email are text, each with the hint "Only an administrator can change this."
 
 #### Scenario: Viewing
 - **WHEN** `alice`, holding no entry, opens the Profile section without editing
@@ -479,7 +485,7 @@ not applied still pending.
 - **THEN** no request is sent, and her picture and display name are shown unchanged
 
 #### Scenario: Names refused
-- **WHEN** `alice`, holding `write` on herself, changes her username to one `bob` holds and chooses a new picture, and clicks Save
+- **WHEN** `alice`, holding `admin` on herself, changes her username to one `bob` holds and chooses a new picture, and clicks Save
 - **THEN** the username is refused with 409, no avatar request is sent, and the section stays in edit mode with the new picture still shown
 
 #### Scenario: Nothing to edit but the picture

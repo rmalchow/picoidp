@@ -185,10 +185,13 @@ permission to grant and an entry to revoke count as required on the entry's targ
 permissions as the API returns them. Another user's email SHALL be editable only when the user's permissions
 contain `credentials`; without it the email SHALL be shown read-only, saying that changing it needs
 `credentials`. Deleting a password SHALL be offered only for a user who has one and who is not the
-caller. The app SHALL NOT derive permissions itself. A refusal by the admin API
+caller, and it SHALL be named "Disable password". A user's credentials SHALL be shown as one row each: the password,
+the authenticator app, and each passkey by its name and enrolment date; a credential the user lacks SHALL be shown as
+"unset" in italics. A Remove action SHALL be offered on each registered authenticator app and each passkey, only with
+`credentials` on the user. The app SHALL NOT derive permissions itself. A refusal by the admin API
 SHALL be shown beside the action, naming the field when the answer names one, and SHALL leave the shown
 object unchanged. Deleting, moving, removing a member, revoking an entry, removing an admitted principal,
-removing second factors, deleting a password, removing an avatar or a theme image, and rotating a secret SHALL require a confirmation.
+removing an authenticator app or a passkey, disabling a password, removing an avatar or a theme image, and rotating a secret SHALL require a confirmation.
 Deleting an object SHALL be confirmed inline in the object's actions menu, which SHALL state the
 consequence of deleting an object of its kind; the menu's other actions SHALL be confirmed in a dialog.
 Such a dialog, and the inline delete confirmation, SHALL take the keyboard focus when it opens, on its first
@@ -197,7 +200,7 @@ focus to the control that opened it, or to the actions menu's button when that c
 
 #### Scenario: Read-only delegation
 - **WHEN** carol holds `credentials` and `read` on alice
-- **THEN** alice's Attributes section offers sending a sign-in, removing second factors and deleting her password, and offers neither editing, deleting nor moving
+- **THEN** alice's Attributes section offers sending a sign-in, removing her authenticator app or a passkey and disabling her password, and offers neither editing, deleting nor moving
 
 #### Scenario: acl without admin
 - **WHEN** erin, holding `acl` but not `admin` on `apps`, opens the Incoming view of `apps`
@@ -1543,4 +1546,34 @@ the other fields of the theme.
 #### Scenario: Accent previewed
 - **WHEN** an administrator opens the Theme editor of the default theme with the accent `#c2410c` and selects the top bar `accent`
 - **THEN** the preview's bar is `#c2410c` with white text, and Save becomes enabled
+
+### Requirement: Username changed by admins only
+The admin app SHALL show an object's username as an input only to an actor holding `admin` on that object. For an actor
+holding `write` but not `admin` it SHALL be text, and a save SHALL NOT send a changed username.
+
+#### Scenario: Writer without admin
+- **WHEN** `dora`, holding `write` but not `admin` on `dave`, opens `dave`'s Details to edit
+- **THEN** `dave`'s username is text, and the other fields remain inputs
+
+#### Scenario: Admin
+- **WHEN** `carol`, holding `admin` on `dave`, opens `dave`'s Details to edit
+- **THEN** `dave`'s username is an input
+
+### Requirement: Folder description in the app
+The app SHALL show and edit a folder's description as it shows and edits a group's: in the folder's details,
+with the same field and the same change rule, and on the folder's create page, after the name, disabled
+until a folder is picked. An entity chip of a folder or of a group in lists and search results SHALL show
+its description under the name, or, when it has none, the words "no description" in italics.
+
+#### Scenario: Folder without description in a list
+- **WHEN** a list shows the folder `staff` with no description
+- **THEN** its chip shows "no description" in italics under the name
+
+#### Scenario: Group without description in a list
+- **WHEN** a list shows the group `coaches` with no description
+- **THEN** its chip shows "no description" in italics under the name, as a folder's chip does
+
+#### Scenario: Folder described in details
+- **WHEN** an administrator changes the description of `people/signups` in its details and saves
+- **THEN** only the description is sent, and the chip of `signups` shows the new text
 

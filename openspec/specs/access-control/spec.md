@@ -110,8 +110,8 @@ Self-service profile changes SHALL NOT count as holding a permission.
 
 ### Requirement: Self-service profile
 A user SHALL be allowed to change their own display name, given name, family name and avatar without
-any ACL entry. Any other change to a user, the user's own username and email included, SHALL require
-`write` on that user; a change of another user's email SHALL require `credentials` on that user as
+any ACL entry. Any other change to a user, the user's email excepted, SHALL require `write` on that user, and a change of a
+user's username SHALL require `admin` on that user, the user's own included; a change of another user's email SHALL require `credentials` on that user as
 well. A user's email SHALL be changed only through the admin API; the self-service API SHALL NOT change
 it, whatever the user holds. Being the user SHALL confer no other right.
 
@@ -122,6 +122,14 @@ it, whatever the user holds. Being the user SHALL confer no other right.
 #### Scenario: Own email
 - **WHEN** `alice`, holding no entry, changes her own display name and email in one update
 - **THEN** the update is refused
+
+#### Scenario: Own username with write only
+- **WHEN** `alice`, holding `write` on herself and no `admin`, changes her own username
+- **THEN** the update is refused
+
+#### Scenario: Own username with admin
+- **WHEN** `alice`, holding `admin` on herself, changes her own username
+- **THEN** the change is allowed
 
 #### Scenario: Own email through self-service
 - **WHEN** `alice`, holding `write` on herself, changes her own email through the self-service API
