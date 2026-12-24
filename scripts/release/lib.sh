@@ -3,13 +3,13 @@
 # Config comes from the environment (set by the calling workflow):
 #   FORGEJO    base URL, default https://git.rand0m.me
 #   OWNER      owner of the repos and packages, default share
-#   REG_USER / REG_TOKEN   package write credentials (the Forgejo package registry)
+#   REG_USER / REG_TOKEN   package and image write credentials
 set -eu
 
 FORGEJO=${FORGEJO:-https://git.rand0m.me}
 OWNER=${OWNER:-share}
 
-# step "1/7 title" prints a readable heading; the Forgejo log shows it as a group.
+# step "1/6 title" prints a readable heading; the Forgejo log shows it as a group.
 step() { printf '\n== %s\n' "$*"; }
 info() { printf '   %s\n' "$*"; }
 die()  { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
@@ -24,12 +24,19 @@ pkg_put() {
 
 # image_digest <ref>: the content digest of a pushed image (sha256:...).
 image_digest() {
-  docker buildx imagetools inspect "$1" --format '{{json .Manifest.Digest}}' | tr -d '"'
+  if command -v crane >/dev/null 2>&1; then crane digest "$1"
+  else docker buildx imagetools inspect "$1" --format '{{json .Manifest.Digest}}' | tr -d '"'; fi
 }
 
-# login_all: the images live in Harbor, so log in there (the packages use REG_USER/REG_TOKEN over HTTP).
+# login_all: images live in Harbor only. (Packages use REG_USER/REG_TOKEN over HTTP, not docker login.)
 login_all() {
   step "log in to Harbor"
   : "${HARBOR_PASSWORD:?HARBOR_PASSWORD is not set}" "${HARBOR_USER:?HARBOR_USER is not set}"
-  echo "$HARBOR_PASSWORD" | docker login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin >/dev/null
+  if command -v docker >/dev/null 2>&1; then
+    echo "$HARBOR_PASSWORD" | docker login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin >/dev/null
+  fi
+  # crane (no daemon) reads the same credentials for digests and copies
+  if command -v crane >/dev/null 2>&1; then
+    crane auth login harbor.rand0m.me -u "$HARBOR_USER" -p "$HARBOR_PASSWORD" >/dev/null
+  fi
 }

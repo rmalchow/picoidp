@@ -32,8 +32,8 @@ env:
 jobs:
   ci:
     name: ci
-    runs-on: docker
-    container: { image: "git.rand0m.me/share/ci-go:latest" }   # Go, node, docker buildx, helm, crane, zip, jq
+    runs-on: ondaire   # the runner that runs buildah (seccomp and apparmor unconfined), as ondaire's build does
+    container: { image: "git.rand0m.me/share/ci-go:latest" }   # Go, node, buildah, helm, crane, zip, jq
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -100,14 +100,7 @@ jobs:
         run: docker rm -f "ci-${{ github.run_id }}-postgres" "ci-${{ github.run_id }}-mysql" >/dev/null 2>&1 || true
 
       # Everything above has passed. Only now is the build made and staged, on main.
-      - name: Log in to Harbor
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        env:
-          HARBOR_USER: ${{ vars.HARBOR_USER }}
-          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
-        run: echo "$HARBOR_PASSWORD" | docker login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin
-
-      - name: Build the images and release files, and stage them
+      - name: Images, release files, staging (scripts/release/main-build.sh)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
           REG_USER: ${{ vars.REGISTRY_USER }}

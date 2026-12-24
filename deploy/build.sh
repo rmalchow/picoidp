@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build (and optionally push) the production image (or, with TARGET=rp, the demo RP image).
-# One build definition: CI (.forgejo/workflows/ci.yml, job "images") calls this script, and so do you.
+# For a local build with docker. CI does not use this script: its images are built with buildah by
+# scripts/release/main-build.sh (the same shape as ondaire's build).
 #
 #   deploy/build.sh                 # build, tag :<TAG> + :latest
 #   PUSH=1 deploy/build.sh          # build + push (refused on a dirty tree)
