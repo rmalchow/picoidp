@@ -145,6 +145,9 @@ way through `/admin/login` on `www.` (there is no `ng serve` route for `/admin` 
 
 ## Sample directory: `dev seed`
 
+`SEED_PLAN=duckwalking development/dev seed` seeds a sports club instead of the ACME directory below (a board,
+coaches, a junior squad, adult members and volunteers); the default, `acme`, is what the tests and the dev clients use.
+
 `development/dev seed` runs `backend/scripts/seed` (a dev-only Go program, never in the release image)
 against the current development database. Start the idp once first (`dev up`): the seed neither
 migrates nor bootstraps, and stops with "start the idp first (no group admins)" otherwise. It adds:
@@ -371,7 +374,7 @@ include path; it is source, not a library.
   `backend/internal/spa/dist/<app>/` (git-ignored except `dist/.gitkeep`), which `backend/internal/spa`
   embeds with `//go:embed all:dist`. One admin build serves both layouts. A binary built without them
   still compiles and answers `/profile/` and `/admin/` with 503, so the Go checks and tests never need
-  Node. The release image builds the app in its own Node stage (`deploy/Dockerfile`). Air ignores
+  Node. The release image is built by `deploy/build.sh`, which runs `ng build` on the build machine before compiling. Air ignores
   `internal/spa/dist`, so a local `ng build` does not restart the dev binary; it does not reload the
   embedded build either (restart the idp service to serve a new local build on port 8380).
 - **Fonts.** The apps bundle no font: they link the idp's `/static/fonts/fonts.css`, as the sign-in
@@ -380,10 +383,9 @@ include path; it is source, not a library.
   committed, so a binary built without Node still has its fonts; run it after bumping a font package.
   `ui-check` fails when the directory differs from a fresh generation.
 - **Translations.** Every text of the sign-in pages, the emails and both apps lives in `i18n/<language>/`
-  at the repository root (`i18n/README.md`). `npm run i18n` (in `frontend/`, `frontend/shared-ui/i18n/i18n.mjs`, no
-  dependency) checks it and writes the files the code reads: the backend's catalogs, mail templates
-  and `languages.go`, and each app's `messages.generated.ts`. They are committed, so the Go build needs
-  no Node; `ui-check` fails when one differs from a fresh generation.
+  at the repository root (`i18n/README.md`). The backend's catalogs, mail templates and `languages.go` are generated and committed, so the Go
+  build needs no Node. The frontend apps' translation generator is not in the tree while the UI is rebuilt on
+  pico-uikit; the apps use English texts until the catalogue is wired back in.
 - **Reference page.** Not in the stack: `cd frontend && npx ng serve reference` (port 4440) serves the shared components
   with fixed sample data (`frontend/projects/reference/`). `development/dev ui-check` screenshots that running page, so
   start it first. It is never built into the apps.
@@ -423,5 +425,5 @@ public, under a CSP without scripts or inline styles (openspec change `docs-site
   (git-ignored except `dist/.gitkeep`), embedded by `backend/internal/docs`. Without it the binary
   answers `/docs/` with 503. `dev ui-check` builds it (in the profile-ui image, after the apps) and
   fails when a built page carries an inline script or style; air ignores the directory, so restart
-  the idp service to serve a new local build. The release image builds it in its `docsbuild` stage.
+  the idp service to serve a new local build. The release image is built with it by `deploy/build.sh`.
 - Astro's telemetry is off everywhere (`ASTRO_TELEMETRY_DISABLED=1`).

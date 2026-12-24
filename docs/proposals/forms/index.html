@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inline forms</title>
+<link rel="stylesheet" href="../proposal.css">
+<style>
+  figure.mock { margin: 18px 0 22px; }
+  figure.mock svg { display: block; max-width: 100%; height: auto; }
+  figure.mock figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+<p class="back"><a href="../index.html">← Proposals in shaping</a></p>
+<h1>Inline forms</h1>
+<p class="status">Shaping · started 2026-12-23 · <a href="changes.html">OpenSpec changes</a> (not split yet)</p>
+<div class="banner">
+  Shaping proposal. It has no authority. Keep it brief: only <em>Proposed solution</em> may grow.
+  Once the shape is clear, split it into OpenSpec changes, then move it to
+  <code>docs/proposals/archive/</code>.
+</div>
+
+<p>
+  Terms used below. A <strong>membership</strong> is one user's place in one group, with an optional
+  <strong>expiry</strong> (the moment the place ends; "Never" means it does not end) and an optional
+  <strong>note</strong>. An <strong>add row</strong> is the last or first line of a list, where a person fills in a
+  new entry in place. A <strong>combobox</strong> is a text box that suggests matches as you type. A
+  <strong>modal</strong> is a window that blocks the page until it is answered. A <strong>split confirm</strong> is
+  the kit's destructive-action button: pressed once, it splits into Cancel and the confirming action, in place. A
+  <strong>tab strip</strong> (secondary tabs) is a row of underlined labels that switches between views of the same
+  area.
+</p>
+
+<h2>Goal</h2>
+<ul>
+  <li>Delete a membership in its row: the menu's Delete splits in place into Cancel and Delete, the kit's split confirm,
+    so the list stays in view and nothing is removed until the second press.</li>
+  <li>Extend a membership in a modal that says whose membership it is and offers the expiry options with the date each
+    one gives. The modal stays, because its headline and its context box need room that a row does not have.</li>
+  <li>Keep the add row for adding a user to a group, or a group to a user. It works; its expiry control and its layout
+    get tightened.</li>
+  <li>Give a folder's detail page a create row at the top of its contents. Secondary tabs choose the kind (user, group,
+    folder, client); after the child is created, the page navigates to it.</li>
+  <li>Write down which dialogs stay, and why, so the rule is not decided again for each new screen.</li>
+</ul>
+
+<h2>Affected components</h2>
+<ul>
+  <li><strong>Components (backend binaries, ui, cli, mcp):</strong> admin app only, under
+    <code>frontend/projects/admin/src/app/objects/</code>: <code>object-groups.ts</code> and
+    <code>object-members.ts</code> (the two membership lists), <code>object-membership.ts</code> (the Extend modal stays
+    and the Delete dialog goes), <code>expiry-presets.ts</code> (the presets, already in place),
+    <code>object-children.ts</code> (the folder's contents gain the create row), and <code>create-page.ts</code> (its
+    per-kind field list moves into a module that both the create page and the create row read).
+    The profile app is untouched.</li>
+  <li><strong>Outside this repo:</strong> nothing.</li>
+</ul>
+
+<h2>New entities and API surfaces</h2>
+<ul>
+  <li><strong>No new endpoints and no schema change.</strong> Everything uses calls that exist today:
+    <code>POST /api/groups/{id}/members</code> with <code>{ member_id, expires_at, note }</code> (adding, and extending
+    by adding again, since the server replaces the expiry and the note), <code>DELETE /api/groups/{id}/members/{member}</code>
+    (delete), and <code>POST /api/folders/{folderId}/{users|groups|folders|clients}</code> (create a child, the same call
+    the create page makes).</li>
+  <li><strong>Removed from the UI:</strong> the Delete dialog of the membership lists (it becomes the split confirm) and
+    the date-picker expiry control (already replaced by the presets).</li>
+</ul>
+
+<h2>Additional deployments</h2>
+<ul>
+  <li>None. The change ships with the admin app's next build.</li>
+</ul>
+
+<h2>Integration tasks</h2>
+<ul>
+  <li>New texts in <code>i18n/<em>language</em>/app/admin.json</code> for every language, then the generator
+    (<code>npx pico-uikit-i18n</code>). The generator refuses unused keys, so every text listed under the proposed
+    solution must be used in the same change.</li>
+  <li>Unit tests for the preset dates (a preset counted from a fixed "now"), for the create row's field lists per kind,
+    and for the navigation after a create.</li>
+  <li>The reference page (<code>frontend/projects/reference/</code>) gets the Extend modal, the split confirm and the
+    create row's tabs as fixtures, so the shared components can be looked at without a running directory.</li>
+</ul>
+
+<h2>Proposed solution</h2>
+
+<h3>1 · How the question decides the form</h3>
+<p>
+  The form follows the question. <strong>A yes-or-no about one row is asked in that row</strong>, with the split confirm:
+  the answer is one press, and the row is what the question is about. <strong>A short choice about one membership is
+  asked in a modal</strong>, because the choice needs its own headline and a box that names the membership it changes;
+  a row can show a date, but not the whole context. <strong>A choice that needs typing or a tree is asked in a
+  dialog</strong>: the object's name is typed to confirm a move, and the destination is picked from the folder tree.
+</p>
+<p>
+  The three cases, and what they use:
+</p>
+<table>
+  <tr><th>The question</th><th>Asked with</th><th>Example</th></tr>
+  <tr><td>Yes or no about one row</td><td>the split confirm, in the row</td><td>Delete a membership</td></tr>
+  <tr><td>A short choice about one membership</td><td>a modal with a headline and a context box</td><td>Extend Membership</td></tr>
+  <tr><td>A choice that needs typing or a tree</td><td>a dialog, which holds the focus until it is answered</td><td>Move an object (object-lifecycle.ts)</td></tr>
+</table>
+
+<h3>2 · Extend: a modal that names the membership</h3>
+<p>
+  Worked example: the user <code>admin</code> is in the group <code>juniors-squad</code>, which expires on 2026-12-31.
+  The row's menu offers <em>Extend</em>. The modal opens over the list:
+</p>
+<ul>
+  <li><strong>Headline:</strong> "Extend Membership".</li>
+  <li><strong>Context box:</strong> the object the membership belongs to, as the chip the app already uses for a user or
+    a group, with a line that says what it is. On the user's Groups card the box names the user ("admin", "Membership of
+    juniors-squad"). On a group's Members card it names the group, and the line says "Membership in juniors-squad" with
+    the user in the list row. So the box always answers <em>whose</em> membership, or <em>in which</em> group, for the
+    list it was opened from.</li>
+  <li><strong>Form section, headline "Extend to":</strong> the five options, one per line, each a radio button with the
+    date it gives: 24 hours (2026-12-24), 1 week (2026-12-30), 1 month (2027-01-23), 3 months (2027-03-23), 6 months
+    (2027-06-23). The dates are counted from the moment the modal opens, in the local time zone. No option is chosen
+    at first, so Extend is disabled until one is.</li>
+  <li><strong>Bottom right:</strong> Cancel, then Extend (the primary action), as in every dialog of the app.</li>
+</ul>
+<figure class="mock">
+<svg viewBox="0 0 760 500" width="100%" role="img" aria-label="Extend Membership, as a modal" font-family="system-ui, sans-serif" font-size="13"><title>Extend Membership, as a modal</title><desc>A modal headed Extend Membership: a box naming the user, the section Extend to with five options, each with its date, 1 month chosen; Cancel and Extend at the bottom right.</desc><rect x="0" y="0" width="760" height="500" rx="10" fill="#1c2029" stroke="#2d333d" stroke-width="1"/><text x="24" y="42" fill="#e6e9ef" font-size="18" font-weight="700">Groups</text><rect x="600" y="20" width="70" height="30" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="614" y="40" fill="#e6e9ef" font-size="13">25</text><text x="40" y="104" fill="#9aa3b0" font-size="11" font-weight="600">GROUP</text><text x="540" y="104" fill="#9aa3b0" font-size="11" font-weight="600">EXPIRES</text><circle cx="40" cy="146" r="17" fill="#3a2f5c"/><circle cx="36" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><circle cx="44" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M31 153 q5 -7 9 -2 q4 -5 9 2" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="68" y="143" fill="#7fd0c6" font-size="13" font-weight="600">juniors-squad</text><line x1="68" y1="145" x2="164.2" y2="145" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="163" fill="#9aa3b0" font-size="12">Under-14 training group</text><text x="540" y="151" fill="#e6e9ef" font-size="13">2026-12-31</text><circle cx="706" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="147" r="1.8" fill="#9aa3b0"/><line x1="24" y1="180" x2="736" y2="180" stroke="#2d333d" stroke-width="1"/><circle cx="40" cy="210" r="17" fill="#3a2f5c"/><circle cx="36" cy="207" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><circle cx="44" cy="207" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M31 217 q5 -7 9 -2 q4 -5 9 2" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="68" y="207" fill="#7fd0c6" font-size="13" font-weight="600">admins</text><line x1="68" y1="209" x2="112.4" y2="209" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="227" fill="#9aa3b0" font-size="12">Administrators of this idp</text><text x="540" y="215" fill="#e6e9ef" font-size="13">Never</text><circle cx="706" cy="211" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="211" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="211" r="1.8" fill="#9aa3b0"/><line x1="24" y1="244" x2="736" y2="244" stroke="#2d333d" stroke-width="1"/><rect x="0" y="0" width="760" height="500" rx="0" fill="#000000" opacity="0.55"/><rect x="150" y="34" width="460" height="432" rx="10" fill="#171b22" stroke="#3a414d" stroke-width="1"/><text x="174" y="78" fill="#e6e9ef" font-size="17" font-weight="700">Extend Membership</text><rect x="174" y="96" width="412" height="62" rx="7" fill="#14171d" stroke="#4a5260" stroke-width="1"/><circle cx="196" cy="127" r="17" fill="#3a2f5c"/><circle cx="196" cy="123" r="4" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M188 135 q8 -10 16 0" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="224" y="122" fill="#7fd0c6" font-size="13" font-weight="600">admin</text><text x="224" y="140" fill="#9aa3b0" font-size="12">Membership of juniors-squad</text><text x="174" y="186" fill="#9aa3b0" font-size="12" font-weight="600">Extend to</text><rect x="174" y="198" width="412" height="32" rx="6" fill="none" stroke="#2d333d" stroke-width="1"/><circle cx="192" cy="214" r="7" fill="none" stroke="#4a5260" stroke-width="1.5"/><text x="208" y="219" fill="#e6e9ef" font-size="13">24 hours</text><text x="570" y="219" fill="#9aa3b0" font-size="13" text-anchor="end">2026-12-24</text><rect x="174" y="236" width="412" height="32" rx="6" fill="none" stroke="#2d333d" stroke-width="1"/><circle cx="192" cy="252" r="7" fill="none" stroke="#4a5260" stroke-width="1.5"/><text x="208" y="257" fill="#e6e9ef" font-size="13">1 week</text><text x="570" y="257" fill="#9aa3b0" font-size="13" text-anchor="end">2026-12-30</text><rect x="174" y="274" width="412" height="32" rx="6" fill="#14171d" stroke="#5a9a93" stroke-width="1"/><circle cx="192" cy="290" r="7" fill="none" stroke="#7fd0c6" stroke-width="1.5"/><circle cx="192" cy="290" r="3.5" fill="#5a9a93"/><text x="208" y="295" fill="#e6e9ef" font-size="13" font-weight="600">1 month</text><text x="570" y="295" fill="#9aa3b0" font-size="13" text-anchor="end">2027-01-23</text><rect x="174" y="312" width="412" height="32" rx="6" fill="none" stroke="#2d333d" stroke-width="1"/><circle cx="192" cy="328" r="7" fill="none" stroke="#4a5260" stroke-width="1.5"/><text x="208" y="333" fill="#e6e9ef" font-size="13">3 months</text><text x="570" y="333" fill="#9aa3b0" font-size="13" text-anchor="end">2027-03-23</text><rect x="174" y="350" width="412" height="32" rx="6" fill="none" stroke="#2d333d" stroke-width="1"/><circle cx="192" cy="366" r="7" fill="none" stroke="#4a5260" stroke-width="1.5"/><text x="208" y="371" fill="#e6e9ef" font-size="13">6 months</text><text x="570" y="371" fill="#9aa3b0" font-size="13" text-anchor="end">2027-06-23</text><rect x="432" y="416" width="72" height="30" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="468.0" y="436" fill="#e6e9ef" font-size="13" text-anchor="middle">Cancel</text><rect x="514" y="416" width="72" height="30" rx="5" fill="#5a9a93" stroke="#5a9a93" stroke-width="1"/><text x="550.0" y="436" fill="#0d1a19" font-size="13" font-weight="600" text-anchor="middle">Extend</text></svg>
+<figcaption>Extend Membership, as sketched for the admin app. The box names the user, because this is the user's Groups card. On a group's Members card the box names the group instead (membership in juniors-squad). The dates are computed when the modal opens; 1 month is chosen here.</figcaption>
+</figure>
+<ul>
+  <li><strong>Opening:</strong> focus goes to the first option (or the chosen one). The rest of the page is inert, as
+    for every modal of the app.</li>
+  <li><strong>Saving:</strong> Extend adds the membership again with the new expiry and the note it already has, so the
+    note is not lost. The modal closes, the row shows the new date at once, and a notice says "juniors-squad was
+    extended to 2027-01-23".</li>
+  <li><strong>Failing:</strong> a refused save keeps the modal open with the error above the buttons; nothing changes in
+    the list.</li>
+  <li><strong>Never:</strong> a membership that never expires has nothing to extend. Its menu item reads <em>Set
+    expiry</em>, and the modal's headline reads "Set expiry" instead. The options are the same.</li>
+</ul>
+<figure class="mock">
+<svg viewBox="0 0 760 290" width="100%" role="img" aria-label="The row menu, open" font-family="system-ui, sans-serif" font-size="13"><title>The row menu, open</title><desc>The three-dot menu of the juniors-squad row lists Extend and Delete; the admins row is a Never membership.</desc><rect x="0" y="0" width="760" height="290" rx="10" fill="#1c2029" stroke="#2d333d" stroke-width="1"/><text x="24" y="42" fill="#e6e9ef" font-size="18" font-weight="700">Groups</text><rect x="600" y="20" width="70" height="30" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="614" y="40" fill="#e6e9ef" font-size="13">25</text><text x="40" y="104" fill="#9aa3b0" font-size="11" font-weight="600">GROUP</text><text x="540" y="104" fill="#9aa3b0" font-size="11" font-weight="600">EXPIRES</text><circle cx="40" cy="146" r="17" fill="#3a2f5c"/><circle cx="36" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><circle cx="44" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M31 153 q5 -7 9 -2 q4 -5 9 2" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="68" y="143" fill="#7fd0c6" font-size="13" font-weight="600">juniors-squad</text><line x1="68" y1="145" x2="164.2" y2="145" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="163" fill="#9aa3b0" font-size="12">Under-14 training group</text><text x="540" y="151" fill="#e6e9ef" font-size="13">2026-12-31</text><circle cx="706" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="147" r="1.8" fill="#9aa3b0"/><line x1="24" y1="180" x2="736" y2="180" stroke="#2d333d" stroke-width="1"/><circle cx="40" cy="210" r="17" fill="#3a2f5c"/><circle cx="36" cy="207" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><circle cx="44" cy="207" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M31 217 q5 -7 9 -2 q4 -5 9 2" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="68" y="207" fill="#7fd0c6" font-size="13" font-weight="600">admins</text><line x1="68" y1="209" x2="112.4" y2="209" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="227" fill="#9aa3b0" font-size="12">Administrators of this idp</text><text x="540" y="215" fill="#e6e9ef" font-size="13">Never</text><circle cx="706" cy="211" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="211" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="211" r="1.8" fill="#9aa3b0"/><line x1="24" y1="244" x2="736" y2="244" stroke="#2d333d" stroke-width="1"/><rect x="528" y="150" width="200" height="84" rx="7" fill="#232832" stroke="#3a414d" stroke-width="1"/><rect x="536" y="158" width="184" height="32" rx="5" fill="none"/><text x="550" y="179" fill="#e6e9ef" font-size="13">Extend</text><rect x="536" y="194" width="184" height="32" rx="5" fill="none"/><text x="550" y="215" fill="#e07a7a" font-size="13">Delete</text></svg>
+<figcaption>The three-dot menu. Extend opens the Extend Membership modal; Delete splits in place. For a Never row the first item reads Set expiry, and its modal has the same layout.</figcaption>
+</figure>
+
+<h3>3 · Delete: the split confirm, in the row</h3>
+<p>
+  Delete is one yes-or-no about one row, so it needs no modal. The row's menu offers <em>Delete</em>; pressing it splits
+  into two buttons in the same place: <em>Cancel</em>, under the pointer or first from the keyboard, and <em>Delete</em>,
+  in the danger colour. Nothing is removed until Delete is pressed.
+</p>
+<figure class="mock">
+<svg viewBox="0 0 760 250" width="100%" role="img" aria-label="Delete splits in place" font-family="system-ui, sans-serif" font-size="13"><title>Delete splits in place</title><desc>The admins row: its Delete has split into Cancel, focused, and Delete in red, with the question above them.</desc><rect x="0" y="0" width="760" height="250" rx="10" fill="#1c2029" stroke="#2d333d" stroke-width="1"/><text x="24" y="42" fill="#e6e9ef" font-size="18" font-weight="700">Groups</text><rect x="600" y="20" width="70" height="30" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="614" y="40" fill="#e6e9ef" font-size="13">25</text><text x="40" y="104" fill="#9aa3b0" font-size="11" font-weight="600">GROUP</text><text x="540" y="104" fill="#9aa3b0" font-size="11" font-weight="600">EXPIRES</text><circle cx="40" cy="146" r="17" fill="#3a2f5c"/><circle cx="36" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><circle cx="44" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M31 153 q5 -7 9 -2 q4 -5 9 2" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="68" y="143" fill="#7fd0c6" font-size="13" font-weight="600">admins</text><line x1="68" y1="145" x2="112.4" y2="145" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="163" fill="#9aa3b0" font-size="12">Administrators of this idp</text><text x="540" y="151" fill="#e6e9ef" font-size="13">Never</text><circle cx="706" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="147" r="1.8" fill="#9aa3b0"/><line x1="24" y1="180" x2="736" y2="180" stroke="#2d333d" stroke-width="1"/><rect x="570" y="140" width="72" height="30" rx="5" fill="none" stroke="#7fd0c6" stroke-width="2"/><text x="606.0" y="160" fill="#e6e9ef" font-size="13" text-anchor="middle">Cancel</text><rect x="652" y="140" width="72" height="30" rx="5" fill="#e07a7a" stroke="#e07a7a" stroke-width="1"/><text x="688.0" y="160" fill="#0d1a19" font-size="13" font-weight="600" text-anchor="middle">Delete</text><text x="48" y="214" fill="#e07a7a" font-size="12" font-weight="600">Delete admins from this user?</text></svg>
+<figcaption>Delete, inline. The button has split into Cancel (focused, the first answer) and Delete; nothing is removed until Delete is pressed.</figcaption>
+</figure>
+<ul>
+  <li>The question is written above the two buttons: "Delete admins from this user?".</li>
+  <li>Escape or Cancel returns the row to normal; focus goes back to the row's menu button.</li>
+  <li>Delete removes the membership and says "admins: removed" above the list.</li>
+</ul>
+
+<h3>4 · The add row, tightened</h3>
+<p>
+  The add row keeps its place at the end of the members and groups lists, and its three parts: the picker (a combobox
+  that starts searching on focus and shows the first five matches), the expiry, and the note. Today the expiry's six
+  chips wrap into three lines inside a 12-rem column, and they read as a separate control. The change is a layout:
+</p>
+<figure class="mock">
+<svg viewBox="0 0 760 460" width="100%" role="img" aria-label="The add row" font-family="system-ui, sans-serif" font-size="13"><title>The add row</title><desc>The add row: committee picked, the combobox with one match, the expiry presets with Never selected, and the note, Cancel and Add.</desc><rect x="0" y="0" width="760" height="460" rx="10" fill="#1c2029" stroke="#2d333d" stroke-width="1"/><text x="24" y="42" fill="#e6e9ef" font-size="18" font-weight="700">Groups</text><rect x="600" y="20" width="70" height="30" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="614" y="40" fill="#e6e9ef" font-size="13">25</text><text x="40" y="104" fill="#9aa3b0" font-size="11" font-weight="600">GROUP</text><text x="540" y="104" fill="#9aa3b0" font-size="11" font-weight="600">EXPIRES</text><circle cx="40" cy="146" r="17" fill="#3a2f5c"/><circle cx="36" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><circle cx="44" cy="143" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M31 153 q5 -7 9 -2 q4 -5 9 2" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="68" y="143" fill="#7fd0c6" font-size="13" font-weight="600">juniors-squad</text><line x1="68" y1="145" x2="164.2" y2="145" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="163" fill="#9aa3b0" font-size="12">Under-14 training group</text><text x="540" y="151" fill="#e6e9ef" font-size="13">2026-12-31</text><circle cx="706" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="147" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="147" r="1.8" fill="#9aa3b0"/><line x1="24" y1="180" x2="736" y2="180" stroke="#2d333d" stroke-width="1"/><circle cx="40" cy="208" r="17" fill="#3a2f5c"/><circle cx="36" cy="205" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><circle cx="44" cy="205" r="3" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><path d="M31 215 q5 -7 9 -2 q4 -5 9 2" fill="none" stroke="#e6e9ef" stroke-width="1.4"/><text x="68" y="213" fill="#7fd0c6" font-size="13" font-weight="600">committee</text><rect x="150" y="200" width="22" height="22" rx="4" fill="none"/><text x="156" y="216" fill="#9aa3b0" font-size="15">×</text><rect x="40" y="232" width="520" height="34" rx="5" fill="#14171d" stroke="#7fd0c6" stroke-width="2"/><text x="52" y="254" fill="#e6e9ef" font-size="13">committee</text><text x="540" y="254" fill="#9aa3b0" font-size="15">×</text><rect x="40" y="270" width="520" height="34" rx="6" fill="#232832" stroke="#3a414d" stroke-width="1"/><rect x="44" y="273" width="512" height="28" rx="5" fill="#2a303b"/><text x="56" y="292" fill="#e6e9ef" font-size="13">committee</text><text x="40" y="326" fill="#9aa3b0" font-size="11" font-weight="600">Expires</text><rect x="40" y="334" width="58" height="28" rx="5" fill="#5a9a93" stroke="#5a9a93" stroke-width="1"/><text x="69.0" y="352" fill="#0d1a19" font-size="13" text-anchor="middle">Never</text><rect x="106" y="334" width="80" height="28" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="146.0" y="352" fill="#e6e9ef" font-size="13" text-anchor="middle">24 hours</text><rect x="194" y="334" width="65" height="28" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="226.5" y="352" fill="#e6e9ef" font-size="13" text-anchor="middle">1 week</text><rect x="267" y="334" width="72" height="28" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="303.0" y="352" fill="#e6e9ef" font-size="13" text-anchor="middle">1 month</text><rect x="347" y="334" width="80" height="28" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="387.0" y="352" fill="#e6e9ef" font-size="13" text-anchor="middle">3 months</text><rect x="435" y="334" width="80" height="28" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="475.0" y="352" fill="#e6e9ef" font-size="13" text-anchor="middle">6 months</text><rect x="40" y="370" width="680" height="32" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="52" y="392" fill="#9aa3b0" font-size="13">Note (optional)</text><rect x="605" y="416" width="72" height="30" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="641.0" y="436" fill="#e6e9ef" font-size="13" text-anchor="middle">Cancel</text><rect x="687" y="416" width="49" height="30" rx="5" fill="#5a9a93" stroke="#5a9a93" stroke-width="1"/><text x="711.5" y="436" fill="#0d1a19" font-size="13" font-weight="600" text-anchor="middle">Add</text></svg>
+<figcaption>The add row with a group picked: the picked item, the combobox with its one match, the presets with Never selected, the note, and Cancel and Add.</figcaption>
+</figure>
+<ul>
+  <li><strong>Line 1:</strong> the picked items, each with its remove cross, then the picker.</li>
+  <li><strong>Line 2:</strong> the expiry presets in one labelled group across the full width, <em>Never</em> first and
+    selected by default.</li>
+  <li><strong>Line 3:</strong> the note, then Cancel and Add. Add is disabled until something is picked.</li>
+  <li>The presets go full width because the label column (12 rem) cannot hold six of them in one line; widening that
+    column would push the other rows.</li>
+</ul>
+
+<h3>5 · The folder's contents: a create row at the top</h3>
+<p>
+  A folder's detail page lists its children: users, groups, folders and clients. Today a child is created on a separate
+  page (<code>/users/new</code>, <code>/groups/new</code>, and so on), which leaves the folder. The create row sits at
+  the top of the contents card, above the children, and creates the child inside this folder.
+</p>
+<p>Worked example: the folder <code>Juniors</code>, whose contents show two children.</p>
+<ul>
+  <li><strong>Kind tabs:</strong> secondary tabs (User, Group, Folder, Client) choose what to create. The tab strip is
+    the app's own tab pattern, one row of underlined labels. Switching a tab shows that kind's fields below it; the
+    fields are the create page's own (the list moves into a shared module, so the two cannot drift):
+    <table>
+      <tr><th>Kind</th><th>Fields, in order</th><th>Endpoint</th></tr>
+      <tr><td>User</td><td>email (required), username (required), given name, family name, display name</td><td><code>POST /api/folders/{Juniors}/users</code></td></tr>
+      <tr><td>Group</td><td>name (required), description</td><td><code>POST /api/folders/{Juniors}/groups</code></td></tr>
+      <tr><td>Folder</td><td>name (required)</td><td><code>POST /api/folders/{Juniors}/folders</code></td></tr>
+      <tr><td>Client</td><td>client ID (required), display name, confidential (toggle)</td><td><code>POST /api/folders/{Juniors}/clients</code></td></tr>
+    </table>
+  </li>
+  <li><strong>Where:</strong> the folder is fixed; the row says "Create in Juniors" and never asks for a parent.</li>
+  <li><strong>Who:</strong> the row appears only when the caller may create in this folder (the <code>create</code>
+    permission the folder's ACL grants, as the existing folder picker already checks).</li>
+  <li><strong>Result:</strong> on success the page navigates to the new child's own detail page, so the person continues
+    with the new object. The folder's contents are reloaded, so the child is listed when the person comes back.</li>
+  <li><strong>Errors:</strong> an email already in use, say, stays in the row, with the field marked and the other
+    values kept. Nothing navigates.</li>
+</ul>
+<figure class="mock">
+<svg viewBox="0 0 760 500" width="100%" role="img" aria-label="A folder's contents with the create row" font-family="system-ui, sans-serif" font-size="13"><title>A folder's contents with the create row</title><desc>The Juniors folder: the create row at the top, with secondary tabs User, Group, Folder and Client; the user's fields below; the two children listed under it.</desc><rect x="0" y="0" width="760" height="500" rx="10" fill="#1c2029" stroke="#2d333d" stroke-width="1"/><text x="24" y="42" fill="#e6e9ef" font-size="18" font-weight="700">Contents</text><text x="24" y="62" fill="#9aa3b0" font-size="12">in Juniors</text><rect x="24" y="80" width="712" height="236" rx="7" fill="#171b22"/><rect x="24" y="80" width="4" height="236" rx="2" fill="#5a9a93"/><text x="48" y="104" fill="#9aa3b0" font-size="12" font-weight="600">Create in Juniors</text><text x="48" y="134" fill="#e6e9ef" font-size="13" font-weight="600">User</text><text x="124" y="134" fill="#9aa3b0" font-size="13">Group</text><text x="206" y="134" fill="#9aa3b0" font-size="13">Folder</text><text x="292" y="134" fill="#9aa3b0" font-size="13">Client</text><rect x="48" y="142" width="40" height="2" rx="0" fill="#5a9a93"/><line x1="48" y1="144" x2="688" y2="144" stroke="#2d333d" stroke-width="1"/><text x="48" y="176" fill="#9aa3b0" font-size="12">Email *</text><rect x="48" y="184" width="320" height="34" rx="5" fill="#14171d" stroke="#7fd0c6" stroke-width="2"/><text x="60" y="206" fill="#9aa3b0" font-size="13">mia@example.org</text><text x="48" y="228" fill="#9aa3b0" font-size="12">Username *</text><rect x="48" y="236" width="320" height="34" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="60" y="258" fill="#9aa3b0" font-size="13">mia</text><text x="392" y="176" fill="#9aa3b0" font-size="12">Given name</text><rect x="392" y="184" width="320" height="34" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="404" y="206" fill="#9aa3b0" font-size="13">Mia</text><text x="392" y="228" fill="#9aa3b0" font-size="12">Family name</text><rect x="392" y="236" width="320" height="34" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="404" y="258" fill="#9aa3b0" font-size="13">Berger</text><rect x="558" y="282" width="72" height="30" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="594.0" y="302" fill="#e6e9ef" font-size="13" text-anchor="middle">Cancel</text><rect x="640" y="282" width="72" height="30" rx="5" fill="#5a9a93" stroke="#5a9a93" stroke-width="1"/><text x="676.0" y="302" fill="#0d1a19" font-size="13" font-weight="600" text-anchor="middle">Create</text><text x="40" y="348" fill="#9aa3b0" font-size="11" font-weight="600">GROUP</text><text x="540" y="348" fill="#9aa3b0" font-size="11" font-weight="600">EXPIRES</text><text x="68" y="387" fill="#7fd0c6" font-size="13" font-weight="600">Mia Berger</text><line x1="68" y1="389" x2="142.0" y2="389" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="407" fill="#9aa3b0" font-size="12">user · mia@example.org</text><text x="540" y="395" fill="#e6e9ef" font-size="13">in Juniors</text><circle cx="706" cy="391" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="391" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="391" r="1.8" fill="#9aa3b0"/><line x1="24" y1="424" x2="736" y2="424" stroke="#2d333d" stroke-width="1"/><text x="68" y="451" fill="#7fd0c6" font-size="13" font-weight="600">u14-keepers</text><line x1="68" y1="453" x2="149.4" y2="453" stroke="#7fd0c6" stroke-width="1"/><text x="68" y="471" fill="#9aa3b0" font-size="12">group · Goalkeepers of the under-14s</text><text x="540" y="459" fill="#e6e9ef" font-size="13">in Juniors</text><circle cx="706" cy="455" r="1.8" fill="#9aa3b0"/><circle cx="712" cy="455" r="1.8" fill="#9aa3b0"/><circle cx="718" cy="455" r="1.8" fill="#9aa3b0"/><line x1="24" y1="488" x2="736" y2="488" stroke="#2d333d" stroke-width="1"/></svg>
+<figcaption>The Juniors folder. The create row is at the top: secondary tabs choose the kind, and the user's fields show under them. Create makes the child in this folder and opens it.</figcaption>
+</figure>
+<figure class="mock">
+<svg viewBox="0 0 760 150" width="100%" role="img" aria-label="An error in the add row" font-family="system-ui, sans-serif" font-size="13"><title>An error in the add row</title><desc>The add row after a refused create: the email field has a red border and the message that the email is already in use; the other values stay.</desc><rect x="0" y="0" width="760" height="150" rx="10" fill="#1c2029" stroke="#2d333d" stroke-width="1"/><text x="48" y="36" fill="#9aa3b0" font-size="12">Email *</text><rect x="48" y="44" width="320" height="34" rx="5" fill="#14171d" stroke="#e5a0a0" stroke-width="1"/><text x="60" y="66" fill="#e6e9ef" font-size="13">mia@example.org</text><text x="48" y="96" fill="#e5a0a0" font-size="12">This email address is already in use in this idp.</text><text x="392" y="36" fill="#9aa3b0" font-size="12">Username *</text><rect x="392" y="44" width="320" height="34" rx="5" fill="#14171d" stroke="#4a5260" stroke-width="1"/><text x="404" y="66" fill="#e6e9ef" font-size="13">mia</text><rect x="556" y="112" width="72" height="30" rx="5" fill="none" stroke="#4a5260" stroke-width="1"/><text x="592.0" y="132" fill="#e6e9ef" font-size="13" text-anchor="middle">Cancel</text><rect x="656" y="112" width="72" height="30" rx="5" fill="#5a9a93" stroke="#5a9a93" stroke-width="1"/><text x="692.0" y="132" fill="#0d1a19" font-size="13" font-weight="600" text-anchor="middle">Create</text></svg>
+<figcaption>The create row after a refused create: the email is already in use; the row stays open, the field is marked, and the other values are kept.</figcaption>
+</figure>
+
+<h3>6 · Dialogs: what happens to each</h3>
+<table>
+  <tr><th>Dialog or confirm today</th><th>Becomes</th><th>Why</th></tr>
+  <tr><td>Renew membership (<code>object-membership.ts</code>)</td><td>the Extend Membership modal (section 2)</td><td>A short choice about one membership: it needs its headline and its context box.</td></tr>
+  <tr><td>Remove membership</td><td>the split Delete in the row (section 3)</td><td>One yes-or-no about one row.</td></tr>
+  <tr><td>Move object (<code>object-lifecycle.ts</code>)</td><td>stays a dialog</td><td>A folder is picked from a tree, and the name is typed to confirm.</td></tr>
+  <tr><td>Delete, password, MFA and similar (<code>object-lifecycle.ts</code>, <code>object-pane.ts</code>)</td><td>stay as they are</td><td>Destructive; they already ask with the kit's confirm.</td></tr>
+  <tr><td>Create child (new)</td><td>the create row with kind tabs (section 5), no dialog</td><td>Four to five fields, and the list is the context.</td></tr>
+</table>
+
+<h3>7 · Rejected</h3>
+<ul>
+  <li><strong>An inline editor for Extend</strong> (the first draft). It turned the row into the editor. The owner chose
+    the modal: its headline and its context box name the membership, which a row inside a long list does not.</li>
+  <li><strong>A dialog for Delete.</strong> A yes-or-no about one row; the split confirm is the kit's pattern for it, and
+    a dialog would cover the row it is about.</li>
+  <li><strong>Chips for the kind of a child</strong> (the first draft). The owner chose tabs: the four kinds are one
+    choice of view, and the app already uses tabs for that.</li>
+  <li><strong>Apply on click, no Save.</strong> A wrong click would change the expiry at once; the modal's Extend is the
+    one deliberate step.</li>
+  <li><strong>A date picker.</strong> Rejected earlier by the owner: the presets cover what the lists need.</li>
+  <li><strong>A separate create page as the only way to make a child.</strong> It sends the person away from the folder
+    for a form of four fields. It stays for what needs more than the row (a client's logo, say).</li>
+  <li><strong>A create dialog with a kind menu.</strong> The tabs show the kinds and their fields at once, without a
+    menu.</li>
+  <li><strong>Widening the expiry column of the add row.</strong> It pushes the other columns out of line for every row
+    of the list, to save two lines of chips.</li>
+</ul>
+
+<h3>8 · Keyboard and screen readers</h3>
+<ul>
+  <li><strong>Modal (Extend):</strong> the focus starts on the first option; Tab stays inside the modal; Escape or Cancel
+    closes it and returns focus to the row's menu button (the rule the kit follows for dialogs, <code>ui.md</code>
+    UI-7). The options form a radio group, and each option's label includes its date.</li>
+  <li><strong>Split confirm (Delete):</strong> the first answer, Cancel, has focus when the split opens; Escape returns
+    the row to normal.</li>
+  <li><strong>Tabs (create row):</strong> one <code>tablist</code>; the arrow keys move between the kinds, and the
+    selected tab is announced; the fields below belong to the selected tab.</li>
+  <li><strong>Chips and notices:</strong> the expiry presets in the add row are buttons with <code>aria-pressed</code>,
+    grouped under one label; notices are announced politely.</li>
+</ul>
+
+<div class="open">
+<h2>Open</h2>
+<ul>
+  <li><strong>Decided by the owner (2026-12-23).</strong> Extend is a modal, headed Extend Membership, with a context box
+    and the options under "Extend to". Delete is the split confirm in the row. The create row sits at the top of the
+    folder's contents, with secondary tabs for the kind; after a create, the page navigates to the new child.</li>
+  <li><strong>Set expiry for Never.</strong> Proposed: the same modal with the headline "Set expiry". Alternative: keep the
+    item disabled and say why.</li>
+  <li><strong>Which kind the create row opens on.</strong> Proposed: User, the most common one. Alternative: remember the
+    last kind used in this folder.</li>
+  <li><strong>Button order.</strong> Proposed: Cancel, then Extend, as in the app's other dialogs (the Extend button is
+    the primary action, at the bottom right). The owner's order was Extend then Cancel; say if that should win.</li>
+  <li><strong>The profile app's own memberships.</strong> Whether the profile app's groups list should get the modal and
+    the split Delete too is not decided here; the admin app is the scope of this proposal.</li>
+  <li><strong>Splitting.</strong> Proposed split for OpenSpec, once this is agreed: <code>membership-extend-and-delete</code>
+    (sections 2 and 3, and the dialog removal), <code>membership-add-layout</code> (section 4),
+    <code>folder-create-child</code> (section 5, with the shared field module and the tabs). <code>changes.html</code> is
+    written from the template when the shape is accepted.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>
