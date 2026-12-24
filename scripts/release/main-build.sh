@@ -17,8 +17,8 @@ step "1/3 image picoidp:$sha8 (linux/amd64, linux/arm64), pushed"
 TARGET=idp deploy/build.sh
 
 step "2/3 release files: the Linux binary tarballs"
-# Outside the repository: an untracked dist/ would make the second image build see a dirty tree and refuse to push.
-dist=$(mktemp -d)
+rm -rf dist && mkdir dist
+dist="$root/dist"
 for b in bin/idp-linux-*; do
   arch=${b#bin/idp-linux-}
   t=$(mktemp -d); cp "$b" "$t/picoidp"; chmod 755 "$t/picoidp"

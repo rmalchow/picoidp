@@ -40,5 +40,8 @@ development/reference-shots/out/
 # the image build's binaries and run-time directories (deploy/build.sh)
 /bin/
 
+# the release files of the main build (scripts/release/main-build.sh), staged from here
+/dist/
+
 # a plain `go build` of the server in backend/ (the image build uses bin/)
 /backend/idp
