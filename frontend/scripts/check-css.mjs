@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 const frontend = join(dirname(fileURLToPath(import.meta.url)), '..');
 const projects = join(frontend, 'projects');
 // The kit's stylesheets come from the installed pico-uikit package: the check reads them too.
-const kitStyles = join(frontend, 'node_modules', 'pico-uikit', 'styles');
+const kitStyles = join(frontend, 'node_modules', '@pico', 'pico-uikit', 'styles');
 const tokenFile = join(kitStyles, 'tokens.css');
 
 const walk = (dir, out = []) => {
@@ -58,13 +58,16 @@ const rules = [
 
 // Custom properties that the server writes at run time, in each theme's stylesheet (backend/internal/web/theme.go,
 // /theme/{key}.css), so no file here declares them. The kit reads them with a fallback-free var(). Keep in step with theme.go.
-// The kit's components set these per element, with style bindings in node_modules/pico-uikit/fesm2022 (not in a stylesheet):
+// The kit's components set these per element, with style bindings in node_modules/@pico/pico-uikit/fesm2022 (not in a stylesheet):
 // --kit-ratio (a field's share of a group row), --kit-cols (a table's columns), --swatch (a colour preset's colour).
 const served = ['accent', 'accent-hover', 'accent-on', 'accent-text', 'accent-text-dark', 'kit-ratio', 'kit-cols', 'swatch'];
 const defined = new Set(served);
 const uses = [];
 const violations = [];
 const tokenRel = relative(frontend, tokenFile);
+
+// The literal rules are for the apps' stylesheets; the kit's own are read only for the names they define and use.
+const appFiles = new Set(walk(projects));
 
 for (const file of files) {
   const rel = relative(frontend, file).split(sep).join('/');
@@ -73,7 +76,7 @@ for (const file of files) {
   for (const m of text.matchAll(/(?<![\w-])--([\w-]+)\s*:/g)) defined.add(m[1]);
   for (const m of text.matchAll(/var\(\s*--([\w-]+)/g)) uses.push({ name: m[1], file: rel, line: lineOf(text, m.index) });
 
-  if (file === tokenFile) continue;
+  if (file === tokenFile || !appFiles.has(file)) continue;
   for (const rule of rules) {
     for (const m of text.matchAll(rule.re)) {
       violations.push({ file: rel, line: lineOf(text, m.index), rule: rule.id, text: m[0].trim() });
