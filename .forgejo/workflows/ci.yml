@@ -1,18 +1,21 @@
-# CI on git.rand0m.me (Forgejo Actions). Everything runs here, on main; a tag publishes what main built.
+# CI on git.rand0m.me (Forgejo Actions). One job, one container (git.rand0m.me/share/ci-go), one filesystem: every
+# step runs in order and any failure fails the whole job. Nothing is split into several jobs, so nothing is handed
+# between jobs as an artifact.
 #
-#   every push and pull request   the checks: backend/scripts/check.sh, the test suite once per database (SQLite,
-#                                 PostgreSQL, MariaDB), frontend/scripts/check.sh, openspec validate, helm lint
-#   main only                     the race suite, then the build: the images (linux/amd64 + linux/arm64) pushed to
-#                                 harbor.rand0m.me/public as <sha8> (not latest), stamped with the commit, and the
-#                                 Linux binary tarballs, staged to the package registry under picoidp/<sha8>/ with a
-#                                 manifest.json (scripts/release/main-build.sh, stage.sh)
+#   every push and pull request   the frontend check (frontend/scripts/check.sh), the backend check
+#                                 (backend/scripts/check.sh), openspec validate, helm lint, and the test suite
+#                                 (backend/scripts/test.sh) with PostgreSQL and MariaDB started for it
+#   main only                     the race suite instead of the plain one, then the build: the images (linux/amd64
+#                                 + linux/arm64) pushed to harbor.rand0m.me/public as <sha8>, stamped with the commit,
+#                                 and the Linux binary tarballs staged to the package registry under picoidp/<sha8>/
+#                                 (scripts/release/main-build.sh, stage.sh). Staging is the last step: a build that
+#                                 has not passed everything before it is never staged.
 #
 # A tag does not build: release.yml promotes the staged build of the tagged commit. The version is the tag; the
 # Helm chart is packaged at promotion from the tagged checkout (scripts/release/promote.sh).
 #
-# Databases for the tests are started per job with `docker run` inside the job's own network namespace
-# (--network container:<job container>), and reached on 127.0.0.1: no shared network name to configure.
-# Each container is named after the run and job and removed afterwards.
+# The databases start inside this job's own network namespace (--network container:<this container>) and are reached
+# on 127.0.0.1, so no runner network name is needed. Each container is named after the run and removed afterwards.
 # Secrets and variables (org level on "share"): vars.REGISTRY_USER, secrets.REGISTRY_TOKEN (packages),
 # vars.HARBOR_USER, secrets.HARBOR_PASSWORD (Harbor).
 name: ci
@@ -27,100 +30,36 @@ env:
   GOFLAGS: -buildvcs=false
 
 jobs:
-  backend-check:
+  ci:
+    name: ci
     runs-on: docker
-    container: { image: "git.rand0m.me/share/ci-go:latest" }
+    container: { image: "git.rand0m.me/share/ci-go:latest" }   # Go, node, docker buildx, helm, crane, zip, jq
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # the build reads git status
       - uses: actions/cache@v4
         with:
           path: |
             /go/pkg/mod
             /root/.cache/go-build
-          key: go-check-${{ hashFiles('backend/go.sum') }}
-          restore-keys: go-check-
-      # The kit's design tokens are read from the frontend's node_modules by the check.
-      - name: Frontend dependencies (the kit's tokens)
-        run: cd frontend && npm ci --no-audit --no-fund
-      - run: backend/scripts/check.sh
+            /root/.npm
+          key: ci-${{ hashFiles('backend/go.sum', 'frontend/package-lock.json', 'docs/site/package-lock.json') }}
+          restore-keys: ci-
 
-  backend-test:
-    runs-on: docker
-    container: { image: "git.rand0m.me/share/ci-go:latest" }
-    strategy:
-      fail-fast: false
-      matrix:
-        db: [sqlite, postgres, mysql]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: |
-            /go/pkg/mod
-            /root/.cache/go-build
-          key: go-test-${{ hashFiles('backend/go.sum') }}
-          restore-keys: go-test-
-      - name: Start the database
-        if: matrix.db != 'sqlite'
-        run: |
-          set -eu
-          n=ci-${{ github.run_id }}-${{ matrix.db }}
-          # Pull first, with retries: the host's cache may be empty and Docker Hub may refuse a pull; a failed
-          # `docker run` would otherwise end the step within seconds, with no database started.
-          # The database shares this job's network namespace (--network container:<this container>), so it is reached on
-          # 127.0.0.1 whatever the runner's network is called. This needs the job to be a container, as it is.
-          docker inspect "$(hostname)" >/dev/null || { echo "this job's container ($(hostname)) is not visible to docker"; exit 1; }
-          pull() { for i in 1 2 3 4 5; do docker pull -q "$1" >/dev/null && return 0; echo "pull $1 failed (attempt $i)"; sleep 15; done; return 1; }
-          case ${{ matrix.db }} in
-          postgres)
-            pull postgres:17-alpine
-            docker run -d --name "$n" --network "container:$(hostname)" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
-              postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
-            until docker exec "$n" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
-            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@127.0.0.1:5432/idp?sslmode=disable" >> "$GITHUB_ENV" ;;
-          mysql)
-            pull mariadb:11
-            docker run -d --name "$n" --network "container:$(hostname)" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
-              mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500
-            until docker exec "$n" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
-            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@127.0.0.1:3306/idp" >> "$GITHUB_ENV" ;;
-          esac
-          echo "IDP_TEST_REQUIRE=${{ matrix.db }}" >> "$GITHUB_ENV"
-      - name: Test
+      - name: Frontend check (installs the frontend dependencies the backend check reads)
         env:
-          IDP_TEST_DIALECTS: ${{ matrix.db }}
-        run: backend/scripts/test.sh -timeout 15m
-      - name: Remove the database
-        if: always() && matrix.db != 'sqlite'
-        run: docker rm -f "ci-${{ github.run_id }}-${{ matrix.db }}" >/dev/null || true
+          NG_CLI_ANALYTICS: "false"
+        run: frontend/scripts/check.sh
 
-  frontend-check:
-    runs-on: docker
-    container: { image: "node:24-bookworm-slim" }
-    env:
-      NG_CLI_ANALYTICS: "false"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: /root/.npm
-          key: npm-${{ hashFiles('frontend/package-lock.json', 'docs/site/package-lock.json') }}
-          restore-keys: npm-
-      - run: frontend/scripts/check.sh
+      - name: Backend check
+        run: backend/scripts/check.sh
 
-  openspec:
-    runs-on: docker
-    container: { image: "node:24-bookworm-slim" }
-    steps:
-      - uses: actions/checkout@v4
-      - run: npx -y @fission-ai/openspec@1.5.0 validate --all --strict
+      - name: OpenSpec
+        run: npx -y @fission-ai/openspec@1.5.0 validate --all --strict
 
-  helm:
-    runs-on: docker
-    container: { image: "git.rand0m.me/share/ci-go:latest" }
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
+      - name: Helm lint and render
+        run: |
           set -eu
           for f in deploy/helm/picoidp/examples/values-*.yaml; do
             echo "== $f"
@@ -128,61 +67,49 @@ jobs:
             helm template picoidp deploy/helm/picoidp -f "$f" --api-versions postgresql.cnpg.io/v1 >/dev/null
           done
 
-  backend-race:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: docker
-    container: { image: "git.rand0m.me/share/ci-go:latest" }
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: |
-            /go/pkg/mod
-            /root/.cache/go-build
-          key: go-race-${{ hashFiles('backend/go.sum') }}
-          restore-keys: go-race-
+      # Pull first, with retries: a failed `docker run` would otherwise end the step within seconds.
       - name: Start the databases
         run: |
           set -eu
-          p=ci-${{ github.run_id }}-race-postgres; m=ci-${{ github.run_id }}-race-mysql
           docker inspect "$(hostname)" >/dev/null || { echo "this job's container ($(hostname)) is not visible to docker"; exit 1; }
+          n=ci-${{ github.run_id }}
           pull() { for i in 1 2 3 4 5; do docker pull -q "$1" >/dev/null && return 0; echo "pull $1 failed (attempt $i)"; sleep 15; done; return 1; }
           pull postgres:17-alpine; pull mariadb:11
-          docker run -d --name "$p" --network "container:$(hostname)" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
-            postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
-          docker run -d --name "$m" --network "container:$(hostname)" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
-            mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500
-          until docker exec "$p" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
-          until docker exec "$m" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
+          docker run -d --name "$n-postgres" --network "container:$(hostname)" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
+            postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500 >/dev/null
+          docker run -d --name "$n-mysql" --network "container:$(hostname)" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
+            mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500 >/dev/null
+          until docker exec "$n-postgres" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
+          until docker exec "$n-mysql" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
           {
             echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@127.0.0.1:5432/idp?sslmode=disable"
             echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@127.0.0.1:3306/idp"
             echo "IDP_TEST_REQUIRE=postgres,mysql"
           } >> "$GITHUB_ENV"
-      - run: backend/scripts/test.sh --race -timeout 50m
+
+      - name: Test (all three databases)
+        if: github.ref != 'refs/heads/main'
+        run: backend/scripts/test.sh -timeout 30m
+
+      - name: Test with the race detector (all three databases)
+        if: github.ref == 'refs/heads/main'
+        run: backend/scripts/test.sh --race -timeout 60m
+
       - name: Remove the databases
         if: always()
-        run: docker rm -f "ci-${{ github.run_id }}-race-postgres" "ci-${{ github.run_id }}-race-mysql" >/dev/null || true
+        run: docker rm -f "ci-${{ github.run_id }}-postgres" "ci-${{ github.run_id }}-mysql" >/dev/null 2>&1 || true
 
-  # The build of main: after every check, so an untested build is never staged.
-  images:
-    name: Build and stage
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [backend-check, backend-test, frontend-check, openspec, helm, backend-race]
-    runs-on: docker
-    container: { image: "git.rand0m.me/share/ci-go:latest" }   # Go, node, docker buildx, helm, crane, zip, jq
-    steps:
-      - uses: actions/checkout@v4
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # the build reads git status
+      # Everything above has passed. Only now is the build made and staged, on main.
       - name: Log in to Harbor
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
           HARBOR_USER: ${{ vars.HARBOR_USER }}
           HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
         run: echo "$HARBOR_PASSWORD" | docker login harbor.rand0m.me -u "$HARBOR_USER" --password-stdin
-      - name: Images, release files, staging
+
+      - name: Build the images and release files, and stage them
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
-          RUN_ID: ${{ github.run_id }}
           REG_USER: ${{ vars.REGISTRY_USER }}
           REG_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           HARBOR_USER: ${{ vars.HARBOR_USER }}
