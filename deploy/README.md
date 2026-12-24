@@ -103,11 +103,13 @@ default this machine's, loaded into the local docker; with several, CI's `linux/
 manifest list is built in a temporary BuildKit builder and pushed with `PUSH=1`, or only built otherwise).
 Go cross-compiles on the build machine, so no emulation is needed.
 
-The image is built from the repository root, narrowed by `Dockerfile.dockerignore` to `backend/` and
-`frontend/` (without `node_modules`, `.angular` or a local app build). A Node stage runs `npm ci` and
-`ng build profile`; the Go stage copies that build into `backend/internal/spa/dist` and compiles with
-`CGO_ENABLED=0`, so an app that does not build fails the image. Building needs only docker with
-BuildKit and git; npm downloads the pinned packages of `frontend/package-lock.json` at build time.
+The build happens on the build machine, not in the image. `build.sh` runs `npm ci` and `ng build profile
+admin` in `frontend/`, `npm ci` and `astro build` in `docs/site/`, then cross-compiles one static binary per
+platform into `bin/` with `CGO_ENABLED=0`. Docker then copies the binary for the target arch onto distroless,
+with `bin/` as the whole build context (`Dockerfile.dockerignore`). An app or docs build that fails stops the
+script before any image is built. The build needs git, Go, Node with npm, and docker with BuildKit; npm
+downloads the pinned packages of the lock files. The version stamped into the binary is the git short sha,
+with `-dirty` when the tree has uncommitted changes (`VERSION` overrides it).
 
 ## Run
 

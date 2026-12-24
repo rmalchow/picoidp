@@ -1,35 +1,41 @@
 #!/bin/sh
-# Build (and optionally push) the production image (or, with TARGET=rp, the demo RP
-# image). One build definition: CI (.forgejo/workflows/ci.yml, job "images") calls this script,
-# and so do you.
+# Build (and optionally push) the production image (or, with TARGET=rp, the demo RP image).
+# One build definition: CI (.forgejo/workflows/ci.yml, job "images") calls this script, and so do you.
 #
 #   deploy/build.sh                 # build, tag :<TAG> + :latest
 #   PUSH=1 deploy/build.sh          # build + push (refused on a dirty tree)
 #   DRY_RUN=1 deploy/build.sh       # print the tag and image refs, build nothing
 #
+# What it does, on the build machine (no compiler or npm inside the image):
+#   1. the web apps (frontend: npm ci, ng build profile and admin) and the documentation (docs/site:
+#      npm ci, astro build), written into backend/internal/spa/dist and backend/internal/docs/dist,
+#      where go:embed reads them (both are git-ignored, so they are always built afresh here);
+#   2. bin/idp-linux-<arch> (TARGET=rp: bin/rp-linux-<arch> and bin/seed-linux-<arch>), cross-compiled
+#      with CGO_ENABLED=0 for each platform in PLATFORMS;
+#   3. docker build with deploy/Dockerfile, whose context is bin/ alone: it copies the binary for
+#      the target arch onto distroless.
+#
 # Knobs (env):
 #   REGISTRY    image namespace       (default harbor.rand0m.me/public)
-#   TAG         primary tag           (default: $CI_COMMIT_SHORT_SHA in CI, else the git
-#                                      short sha; "-dirty-<UTC time>" appended when the
-#                                      working tree has uncommitted or untracked changes)
+#   TAG         primary tag           (default: $CI_COMMIT_SHORT_SHA in CI, else the git short sha;
+#                                      "-dirty-<UTC time>" appended when the working tree has
+#                                      uncommitted or untracked changes)
+#   VERSION     the version stamped into the binary (default: the git short sha, "-dirty" appended
+#               when the working tree has uncommitted changes)
 #   PUSH        1 = docker push       (default 0)
 #   LATEST      1 = also tag :latest  (default 1)
-#   EXTRA_TAGS  further tags, space-separated (CI: the release tag, e.g. v1.2.0)
-#   ALLOW_DIRTY_PUSH  1 = push even though the working tree is dirty (or git cannot
-#                     tell). Without it PUSH=1 on a dirty tree stops before building:
-#                     production runs CI-built images of committed source only.
+#   EXTRA_TAGS  further tags, space-separated
+#   ALLOW_DIRTY_PUSH  1 = push even though the working tree is dirty (or git cannot tell).
+#                     Without it PUSH=1 on a dirty tree stops before building: production runs
+#                     CI-built images of committed source only.
 #   DRY_RUN     1 = print what would be built and pushed, then exit
-#   TARGET      idp = the production image picoidp (default); rp = the demo relying party
-#               image picoidp-rp (backend/cmd/rp, with the seed as /seed). CI builds both.
-#   PLATFORMS   the platforms to build, comma-separated (default: this machine's, loaded into
-#               the local docker). CI: linux/amd64,linux/arm64, one multi-arch image per tag.
-#               More than one platform builds in a temporary BuildKit builder (docker-container
-#               driver) and is pushed as one manifest list with PUSH=1, or only built otherwise
-#               (a multi-platform image cannot be loaded into the local docker).
+#   TARGET      idp = the production image picoidp (default); rp = the demo relying party image
+#               picoidp-rp (backend/cmd/rp, with the seed as /seed). CI builds both.
+#   PLATFORMS   comma-separated, default this machine's (native). CI: linux/amd64,linux/arm64.
+#               One platform loads into the local docker; several build one manifest list in a
+#               temporary BuildKit builder and are pushed with PUSH=1 (otherwise only built).
 #
-# The compiling happens in deploy/Dockerfile's build stage, on the build machine for every
-# target platform (Go cross-compiles; the final stages run nothing), so the only tools needed
-# here are git (for the clean-tree check) and docker with BuildKit and buildx; no emulation.
+# Needs git, go, node with npm, and docker with BuildKit (and buildx for several platforms).
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -48,8 +54,7 @@ EXTRA_TAGS=${EXTRA_TAGS:-}
 DRY_RUN=${DRY_RUN:-0}
 PLATFORMS=${PLATFORMS:-}
 
-# dirty: "" when the tree matches HEAD, otherwise the porcelain status (or a note
-# when git cannot tell, e.g. no git or not a checkout).
+# dirty: "" when the tree matches HEAD, otherwise the porcelain status (or a note when git cannot tell).
 if changes=$(git status --porcelain 2>/dev/null); then
 	dirty=$changes
 else
@@ -78,11 +83,6 @@ if [ "$PUSH" = 1 ] && [ -n "$dirty" ]; then
 fi
 
 # Every tag the image gets: TAG first, then latest, then EXTRA_TAGS.
-# The version stamped into the binary: the VERSION file in the repository root, plus the tag
-# (picotoot's shape: <VERSION>+<sha8> on main; a dirty local build carries its suffix too).
-base=$(tr -d '[:space:]' < VERSION)
-version="$base+$TAG"
-
 all_tags=$TAG
 if [ "$LATEST" = 1 ]; then all_tags="$all_tags latest"; fi
 for t in $EXTRA_TAGS; do all_tags="$all_tags $t"; done
@@ -94,6 +94,51 @@ if [ "$DRY_RUN" = 1 ]; then
 	exit 0
 fi
 
+# The platforms to build, and the Go arch of each (linux/amd64 -> amd64).
+if [ -z "$PLATFORMS" ]; then
+	case $(uname -m) in
+	x86_64) PLATFORMS=linux/amd64 ;;
+	aarch64) PLATFORMS=linux/arm64 ;;
+	*) echo "unknown machine $(uname -m): set PLATFORMS" >&2; exit 2 ;;
+	esac
+fi
+arches=$(echo "$PLATFORMS" | tr ',' '\n' | sed 's|^linux/||')
+
+if [ -z "${VERSION:-}" ]; then
+	VERSION=$(git rev-parse --short HEAD 2>/dev/null || echo dev)
+	if [ -n "$dirty" ]; then VERSION="$VERSION-dirty"; fi
+	BUILD_DATE=$(date -u +%Y-%m-%d)
+fi
+
+# 1. The web apps and the documentation, built afresh (the dist folders are git-ignored).
+echo "==> web apps"
+(cd frontend && npm ci --no-audit --no-fund && node_modules/.bin/ng build profile && node_modules/.bin/ng build admin)
+echo "==> documentation"
+(cd docs/site && npm ci --no-audit --no-fund && node_modules/.bin/astro build)
+
+# 2. The binaries, one per arch, in bin/ (the only thing the image's build context holds).
+rm -rf bin
+mkdir -p bin/runtime/data bin/runtime/config
+: > bin/runtime/data/.keep
+: > bin/runtime/config/.keep
+for arch in $arches; do
+	case $TARGET in
+	idp)
+		echo "==> bin/idp-linux-$arch ($VERSION)"
+		(cd backend && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+			go build -tags release -trimpath -ldflags="-s -w -X main.version=$VERSION -X main.buildDate=$BUILD_DATE" -o "../bin/idp-linux-$arch" ./cmd/idp)
+		;;
+	rp)
+		echo "==> bin/rp-linux-$arch and seed-linux-$arch"
+		(cd backend && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+			go build -trimpath -ldflags="-s -w" -o "../bin/rp-linux-$arch" ./cmd/rp &&
+			CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+			go build -trimpath -ldflags="-s -w" -o "../bin/seed-linux-$arch" ./scripts/seed)
+		;;
+	esac
+done
+
+# 3. The image.
 tags=""
 for tag in $all_tags; do tags="$tags -t $img:$tag"; done
 case $PLATFORMS in
@@ -107,17 +152,17 @@ case $PLATFORMS in
 	if [ "$PUSH" = 1 ]; then output=--push; else output=; fi
 	# shellcheck disable=SC2086 # tags and output are intentional word lists
 	docker buildx build --builder "$builder" --pull --platform "$PLATFORMS" -f deploy/Dockerfile \
-		--target "$TARGET" --build-arg VERSION="$version" $tags $output .
+		--target "$TARGET" $tags $output .
 	;;
 *)
-	echo "==> $img:$TAG${PLATFORMS:+ ($PLATFORMS)}"
+	echo "==> $img:$TAG ($PLATFORMS)"
 	# shellcheck disable=SC2086 # tags is an intentional word list
-	DOCKER_BUILDKIT=1 docker build --pull ${PLATFORMS:+--platform "$PLATFORMS"} -f deploy/Dockerfile \
-		--target "$TARGET" --build-arg VERSION="$version" $tags .
+	DOCKER_BUILDKIT=1 docker build --pull --platform "$PLATFORMS" -f deploy/Dockerfile \
+		--target "$TARGET" $tags .
 	if [ "$PUSH" = 1 ]; then
 		for tag in $all_tags; do docker push "$img:$tag"; done
 	fi
 	;;
 esac
 
-echo "done: $img @ $all_tags (push=$PUSH, platforms=${PLATFORMS:-native})"
+echo "done: $img @ $all_tags (push=$PUSH, platforms=$PLATFORMS, version=$VERSION)"

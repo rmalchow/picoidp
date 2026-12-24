@@ -36,3 +36,6 @@ findings/
 
 # the reference page's screenshot check: the pictures of each ui-check run (the baseline is committed)
 development/reference-shots/out/
+
+# the image build's binaries and run-time directories (deploy/build.sh)
+/bin/

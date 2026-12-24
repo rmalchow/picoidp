@@ -234,7 +234,7 @@ seed)
 	# SEED_PASSWORD is passed on from the caller's environment when set, and takes the idp's
 	# pepper along (docs/development.md).
 	set --
-	for v in SEED_PASSWORD; do
+	for v in SEED_PASSWORD SEED_PLAN; do
 		if eval "[ -n \"\${$v:-}\" ]"; then
 			export "$v"
 			set -- "$@" -e "$v"

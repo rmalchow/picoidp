@@ -159,8 +159,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # build.sh reads git status
-      - name: Register QEMU (linux/arm64 under emulation)
-        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      # build.sh builds the web apps, the docs and the binaries here; the image only copies them (no emulation).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Log in to Harbor
         if: github.event_name != 'pull_request'
         env:
