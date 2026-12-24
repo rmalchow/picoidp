@@ -10,9 +10,9 @@
 # A tag does not build: release.yml promotes the staged build of the tagged commit. The version is the tag; the
 # Helm chart is packaged at promotion from the tagged checkout (scripts/release/promote.sh).
 #
-# Databases for the tests are started per job with `docker run` on the runner's job network (jobs get the host
-# docker socket), not as `services:`: they need server flags (max_connections=500, durability off) that services
-# cannot pass. Each container is named after the run and job and removed afterwards.
+# Databases for the tests are started per job with `docker run` inside the job's own network namespace
+# (--network container:<job container>), and reached on 127.0.0.1: no shared network name to configure.
+# Each container is named after the run and job and removed afterwards.
 # Secrets and variables (org level on "share"): vars.REGISTRY_USER, secrets.REGISTRY_TOKEN (packages),
 # vars.HARBOR_USER, secrets.HARBOR_PASSWORD (Harbor).
 name: ci
@@ -25,7 +25,6 @@ on:
 env:
   GOTOOLCHAIN: local
   GOFLAGS: -buildvcs=false
-  CI_NET: forgejo-runner-jobs
 
 jobs:
   backend-check:
@@ -68,20 +67,23 @@ jobs:
           n=ci-${{ github.run_id }}-${{ matrix.db }}
           # Pull first, with retries: the host's cache may be empty and Docker Hub may refuse a pull; a failed
           # `docker run` would otherwise end the step within seconds, with no database started.
+          # The database shares this job's network namespace (--network container:<this container>), so it is reached on
+          # 127.0.0.1 whatever the runner's network is called. This needs the job to be a container, as it is.
+          docker inspect "$(hostname)" >/dev/null || { echo "this job's container ($(hostname)) is not visible to docker"; exit 1; }
           pull() { for i in 1 2 3 4 5; do docker pull -q "$1" >/dev/null && return 0; echo "pull $1 failed (attempt $i)"; sleep 15; done; return 1; }
           case ${{ matrix.db }} in
           postgres)
             pull postgres:17-alpine
-            docker run -d --name "$n" --network "$CI_NET" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
+            docker run -d --name "$n" --network "container:$(hostname)" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
               postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
             until docker exec "$n" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
-            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@$n:5432/idp?sslmode=disable" >> "$GITHUB_ENV" ;;
+            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@127.0.0.1:5432/idp?sslmode=disable" >> "$GITHUB_ENV" ;;
           mysql)
             pull mariadb:11
-            docker run -d --name "$n" --network "$CI_NET" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
+            docker run -d --name "$n" --network "container:$(hostname)" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
               mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500
             until docker exec "$n" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
-            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@$n:3306/idp" >> "$GITHUB_ENV" ;;
+            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@127.0.0.1:3306/idp" >> "$GITHUB_ENV" ;;
           esac
           echo "IDP_TEST_REQUIRE=${{ matrix.db }}" >> "$GITHUB_ENV"
       - name: Test
@@ -144,17 +146,18 @@ jobs:
         run: |
           set -eu
           p=ci-${{ github.run_id }}-race-postgres; m=ci-${{ github.run_id }}-race-mysql
+          docker inspect "$(hostname)" >/dev/null || { echo "this job's container ($(hostname)) is not visible to docker"; exit 1; }
           pull() { for i in 1 2 3 4 5; do docker pull -q "$1" >/dev/null && return 0; echo "pull $1 failed (attempt $i)"; sleep 15; done; return 1; }
           pull postgres:17-alpine; pull mariadb:11
-          docker run -d --name "$p" --network "$CI_NET" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
+          docker run -d --name "$p" --network "container:$(hostname)" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
             postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500
-          docker run -d --name "$m" --network "$CI_NET" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
+          docker run -d --name "$m" --network "container:$(hostname)" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
             mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500
           until docker exec "$p" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
           until docker exec "$m" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
           {
-            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@$p:5432/idp?sslmode=disable"
-            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@$m:3306/idp"
+            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@127.0.0.1:5432/idp?sslmode=disable"
+            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@127.0.0.1:3306/idp"
             echo "IDP_TEST_REQUIRE=postgres,mysql"
           } >> "$GITHUB_ENV"
       - run: backend/scripts/test.sh --race -timeout 50m
