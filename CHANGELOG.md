@@ -4,7 +4,17 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.9.1] - 2026-12-24
+
+### Fixed
+
+- **The quickstart and the installation page name v0.9.1.** They named v0.8.1 and v0.9.0; the site that
+  serves them is released with the same number.
+- **The example compose files note the sign-in settings.** `IDP_SETTING_SECOND_FACTOR_REQUIRED` (every sign-in
+  needs a second factor by default) and the admin app's break-glass `IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR`
+  are described in `deploy/compose/*/compose.yml`. The development stack forwards `IDP_SETTING_SECOND_FACTOR_REQUIRED`.
+
+## [0.9.0] - 2026-12-24
 
 ### Changed
 

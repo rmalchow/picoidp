@@ -37,6 +37,9 @@ services:
       # Optional variables, metrics (never publish that port) and the settings file: as in
       # ../sqlite/compose.yml and deploy/README.md.
       # IDP_METRICS_ADDR: ":9090"
+      # Second factor: every sign-in needs one by default. IDP_SETTING_SECOND_FACTOR_REQUIRED: "false" switches
+      # that off (demos and tests only). The admin app asks for one regardless; its break-glass is
+      # IDP_SETTING_ADMIN_REQUIRE_SECOND_FACTOR: "false", set only to get back in (deploy/README.md).
       # IDP_SETTINGS_FILE: /config/settings.yaml
     # volumes:
     #   - ./settings.yaml:/config/settings.yaml:ro
