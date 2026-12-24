@@ -1,200 +1,52 @@
-/*
- * The admin app's own look: the Access grid, the attribute grid, list pages' columns, audit
- * rows. Loaded after the kit (ci-ux 2.3): nothing here restyles a kit component; the app's rules are
- * unlayered, so they win over the kit without !important. Kit components come from idp-shared/src/styles.
- */
+/* Application styles beyond pico-uikit. Keep empty unless an admin-only rule is needed. */
 
-/* ---- permissions and tags ------------------------------------------------------------------------- */
-/* "and below": a recursive entry or principal folder, a tag, not a control. */
-.idp-below-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
-.idp-below-tag kit-icon {
-  width: 0.85rem;
-  height: 0.85rem;
-}
-
-/* Audit rows (audit-list.ts): small chips, no emails. */
-.idp-ev :is(.actor, .target) .kit-chip-ico {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.idp-ev :is(.actor, .target) .kit-chip-ico kit-icon {
-  width: 0.85rem;
-  height: 0.85rem;
-}
-.idp-ev :is(.actor, .target) .kit-chip-ico kit-avatar {
-  font-size: 0.6rem;
-}
-.idp-ev :is(.actor, .target) .kit-chip-l1 {
-  min-height: 1.5rem;
-  align-items: center;
-}
-.idp-ev :is(.actor, .target) .kit-chip {
-  align-items: center;
-}
-.idp-ev .kit-chip-email {
-  display: none;
-}
-
-
-/* ---- popover menus (New, more): the wrapper; the menu is kit-menu -------------------------------- */
-.idp-pop {
-  position: relative;
-  display: inline-flex;
-}
-.idp-pop .kit-menu .kit-k-folder kit-icon,
-.idp-pop .kit-menu .kit-k-user kit-icon,
-.idp-pop .kit-menu .kit-k-group kit-icon,
-.idp-pop .kit-menu .kit-k-client kit-icon {
-  color: var(--k);
-}
-
-/* ---- the Access grid (access.ts, grant-row.ts) ---------------------------------------------------- */
-.idp-acl-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 13rem 1.5rem minmax(0, 1fr) 2.5rem;
-  column-gap: var(--space-3);
-}
-/* A row spans the grid and takes its columns (subgrid), so its who, may, arrow, on and action cells line up
-   under the column heads. The divider between rows is drawn inside the row's top edge. */
-.idp-acl-row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  position: relative;
-  padding-block: var(--space-3);
-}
-.idp-acl-row + .idp-acl-row::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: var(--space-5);
-  right: var(--space-5);
-  border-top: 1px solid var(--color-border);
-}
-.idp-acl-sep {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-5) var(--space-1);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-.idp-acl-sep::after {
-  content: '';
-  flex: 1;
-  border-top: 1px dashed var(--color-border);
-}
-.idp-acl-who,
-.idp-acl-on {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-.idp-acl-may {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.idp-acl-arrow {
-  display: flex;
-  justify-content: center;
-  color: var(--color-text-muted);
-}
-.idp-acl-act {
-  display: flex;
-  justify-content: flex-end;
-  /* Row actions are visible at rest in muted text (A2, F6, 6.1.5); the row hover only adds the colour. */
-  color: var(--color-text-muted);
-}
-.idp-acl-grant {
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-4);
-  padding-bottom: var(--space-4);
-}
-.idp-acl-grant .idp-acl-who,
-.idp-acl-grant .idp-acl-on,
-.idp-acl-grant .idp-acl-arrow {
-  min-height: var(--control-height);
-  display: flex;
-  align-items: center;
-}
-.idp-acl-row.confirm {
-  grid-template-columns: 1fr;
-  display: block;
-}
-@media (max-width: 48rem) {
-  .idp-acl-grid {
-    display: block;
-  }
-  .idp-acl-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'who act'
-      'may may'
-      'on on';
-    row-gap: var(--space-2);
-  }
-  .idp-acl-who {
-    grid-area: who;
-  }
-  .idp-acl-may {
-    grid-area: may;
-  }
-  .idp-acl-on {
-    grid-area: on;
-  }
-  .idp-acl-act {
-    grid-area: act;
-  }
-  .idp-acl-arrow {
-    display: none;
-  }
-  .idp-acl-grant {
-    grid-template-areas:
-      'who who'
-      'may may'
-      'on on'
-      'act act';
-  }
-  .idp-acl-grant .idp-acl-act {
-    justify-content: flex-start;
-  }
-  .idp-acl-grant .idp-acl-arrow,
-  .idp-acl-grant .idp-acl-act {
-    display: none;
-  }
-  .idp-acl-on::before {
-    content: '→';
-    color: var(--color-text-muted);
+/* Forced colours (Windows High Contrast) drop the kit's box-shadow focus ring, so keyboard focus would be invisible.
+   A system-coloured outline is drawn there instead, until the kit draws one itself (pico-uikit 0.2.1). */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
   }
 }
 
-.kit-add-row > idp-picker {
-  max-width: var(--card-narrow);
+/* The admin shell: the footer at the foot of the page or of the window (the grid is kit-shell). */
+idp-root { display: flex; flex-direction: column; min-height: 100vh; }
+idp-root > .kit-shell { flex: 1 0 auto; }
+kit-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); padding: var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-s); }
+
+/* A notice in a flush card body (a list card) keeps the card's side inset, as a notice in a padded body does; the kit
+   insets only a notice that is a direct child of the card. */
+.kit-card-body > .kit-card-pad,
+.kit-card-body > kit-notice { margin-inline: var(--space-5); }
+
+/* An add form is not a list row: it takes no hover background (the kit gives every row one). */
+.kit-row.add-row:hover { background: transparent; }
+
+/* The member row menu's Remove split fills the menu, as Renew does. The kit draws the split, so these rules are global. */
+.idp-row-menu > .kit-menu kit-confirm .kit-combo { display: grid; width: 100%; }
+.idp-row-menu > .kit-menu kit-confirm .kit-combo-main { width: 100%; justify-content: flex-start; }
+
+/* The add rows of groups and members: the comment and the buttons span both columns, the headline sits above the picker,
+   and the note and the expiry share one line under it. The note is narrower than the row. */
+.idp-add-span { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--space-2); }
+.idp-add-title { display: block; margin-bottom: var(--space-1); }
+.idp-add-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(6rem, auto); align-items: start; gap: var(--space-3); }
+.idp-add-fields > .idp-note { grid-column: 1; width: 100%; max-width: none; }
+.idp-add-fields > idp-expiry-choice { grid-column: 2; justify-self: start; }
+.idp-note { width: 100%; max-width: 24rem; resize: vertical; }
+/* The row menu opens below its trigger, at the row's end, as wide as its items. */
+.idp-row-menu { position: relative; display: inline-flex; }
+.idp-row-menu > .kit-menu { min-width: 12rem; text-align: start; }
+
+/* Removing a picked value is not destructive: its X takes a neutral hover, not the kit's danger fill. */
+kit-multi.idp-field .kit-multi-tag > .kit-multi-x:hover {
+  background: var(--color-border-strong);
+  color: var(--color-text);
 }
 
-/* ---- responsive page padding ----------------------------------------------------------------------- */
-@media (max-width: 48rem) {
-  .idp-acl-row,
-  .idp-acl-sep {
-    padding-left: var(--space-4);
-    padding-right: var(--space-4);
-  }
+/* A picked value's chip (in a kit tag) is the tag's own pill: the chip inside it draws no pill of its own. */
+.kit-multi-tag .kit-chip {
+  background: transparent;
+  border: 0;
+  padding: 0;
 }

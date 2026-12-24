@@ -1,21 +1,15 @@
-import type { Routes } from '@angular/router';
-import { t } from './i18n';
+import { Routes } from '@angular/router';
+import { Apps } from './apps';
+import { Groups } from './groups/groups';
+import { ProfilePage } from './profile-page/profile-page';
+import { Security } from './security/security';
 
-// The four sections; no administration of any kind lives in this app.
+/** The four sections of the profile. No administration lives in this app. */
 export const routes: Routes = [
-  { path: 'apps', title: () => t('profile.nav.apps'), loadComponent: () => import('./apps').then((m) => m.Apps) },
-  {
-    path: 'groups',
-    title: () => t('profile.nav.groups'),
-    loadComponent: () => import('./groups').then((m) => m.Groups),
-    children: [
-      { path: 'mine', data: { which: 'mine' }, loadComponent: () => import('./groups').then((m) => m.GroupList) },
-      { path: 'available', data: { which: 'available' }, loadComponent: () => import('./groups').then((m) => m.GroupList) },
-      { path: '', pathMatch: 'full', redirectTo: 'mine' },
-      { path: '**', redirectTo: 'mine' },
-    ],
-  },
-  { path: 'profile', title: () => t('profile.nav.profile'), loadComponent: () => import('./profile').then((m) => m.ProfileSection) },
-  { path: 'security', title: () => t('profile.nav.security'), loadComponent: () => import('./security').then((m) => m.Security) },
+  { path: 'apps', title: 'My apps · PicoIDP', component: Apps },
+  { path: 'groups', title: 'My groups · PicoIDP', component: Groups, data: { which: 'mine' } },
+  { path: 'groups/available', title: 'Available groups · PicoIDP', component: Groups, data: { which: 'available' } },
+  { path: 'profile', title: 'Profile · PicoIDP', component: ProfilePage },
+  { path: 'security', title: 'Security · PicoIDP', component: Security },
   { path: '**', redirectTo: 'apps' },
 ];

@@ -1,65 +1,69 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Footer, Icon, LANGUAGES, LangMenu, PRODUCT, Theme, TopBar, UserMenu, kt } from '@idp/shared';
-import { T } from './i18n';
-import { MeApi } from './me-api';
+import { Footer, KitLangMenu, Theme, TopBar, UserMenu } from '@pico/pico-uikit';
+import { ProfileApi } from './profile-page/profile-api';
+import { t, useLanguage } from './i18n/messages';
+import { kt } from '@idp/i18n/kit';
+import { LANGUAGES } from '@idp/i18n/languages.generated';
+import { language } from '@idp/i18n/messages';
 
-/** The shell: top bar (the user menu, with Administration when the profile carries admin_url), the four section tabs and the routed section. */
+/**
+ * The profile shell: the top bar, the four sections as tabs, and the page. No side navigation and no
+ * page header: the profile is a bare page beside the other apps.
+ */
 @Component({
   selector: 'idp-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Footer, Icon, LangMenu, T, TopBar, UserMenu],
+  imports: [Footer, KitLangMenu, RouterLink, RouterLinkActive, RouterOutlet, TopBar, UserMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './app.css',
   template: `
-    @if (ready()) {
-    <kit-top-bar href="/profile/" [name]="product.name" [brand]="me.profile()?.brand ?? null">
-      @if (languageCount > 1) { <idp-lang-menu end save="/api/me" /> }
-      @if (me.profile(); as u) {
-        <kit-user-menu end [user]="u" [adminHref]="theme.link(u.admin_url ?? '')" [adminLabel]="kitT('menu.admin')"
-          [profileLabel]="kitT('menu.profile')" [accountLabel]="kitT('menu.account', { name: u.display_name })"
-          [dark]="theme.mode() === 'dark'" [lightLabel]="kitT('menu.light')" [darkLabel]="kitT('menu.dark')"
-          signOutHref="/logout" [signOutLabel]="kitT('menu.sign_out')" (themeSwitch)="theme.toggle()" />
-      }
+    <kit-top-bar name="PicoIDP" href="/profile/" [sub]="kt('menu.profile')" [skipLabel]="kt('menu.skip')" skipTarget="main">
+      <kit-lang-menu end [languages]="languages" [current]="language()" [buttonLabel]="kt('lang.label')" [menuLabel]="kt('lang.list')" (choose)="chooseLanguage($event)" />
+      <kit-user-menu end [user]="user()" [accountLabel]="t('profile.nav.account')" profileHref="" [profileLabel]="kt('menu.profile')"
+        [adminHref]="adminHref()" [adminLabel]="kt('menu.admin')" [dark]="theme.mode() === 'dark'" [darkLabel]="kt('menu.dark')" [lightLabel]="kt('menu.light')"
+        signOutHref="/logout" [signOutLabel]="kt('menu.sign_out')" (themeSwitch)="theme.toggle()" />
     </kit-top-bar>
-    <main>
-      <div class="view">
-        <nav class="kit-tabs" [attr.aria-label]="'profile.nav.sections' | t">
-          <a routerLink="apps" routerLinkActive="active" ariaCurrentWhenActive="page"><kit-icon name="app" /> {{ 'profile.nav.apps' | t }}</a>
-          <a routerLink="groups" routerLinkActive="active" ariaCurrentWhenActive="page"><kit-icon name="users" /> {{ 'profile.nav.groups' | t }}</a>
-          <a routerLink="profile" routerLinkActive="active" ariaCurrentWhenActive="page"><kit-icon name="user" /> {{ 'profile.nav.profile' | t }}</a>
-          <a routerLink="security" routerLinkActive="active" ariaCurrentWhenActive="page"><kit-icon name="shield" /> {{ 'profile.nav.security' | t }}</a>
-        </nav>
-        <router-outlet />
-      </div>
-      <kit-footer [name]="product.name" [version]="me.profile()?.version ?? ''" docsHref="/docs/" [docsLabel]="kitT('footer.docs')"
-        [githubHref]="product.repo" githubLabel="GitHub" attributionsHref="/attributions" [attributionsLabel]="kitT('footer.attributions')" />
+
+    <main id="main" class="profile">
+      <nav class="kit-tabs" [attr.aria-label]="t('profile.nav.profile_sections')">
+        <a routerLink="/apps" routerLinkActive="is-active">{{ t('profile.nav.apps') }}</a>
+        <a routerLink="/groups" routerLinkActive="is-active">{{ t('profile.nav.groups') }}</a>
+        <a routerLink="/profile" routerLinkActive="is-active">{{ t('profile.nav.profile') }}</a>
+        <a routerLink="/security" routerLinkActive="is-active">{{ t('profile.nav.security') }}</a>
+      </nav>
+      <router-outlet />
     </main>
-    }
-  `,
-  styles: `
-    /* Sticky footer: the shell fills the viewport, the section takes the free height, the footer
-       comes last, at the window's bottom on a short page and after the content on a long one. */
-    :host { display: flex; flex-direction: column; min-height: 100dvh; }
-    kit-top-bar { flex: none; }
-    main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: var(--content-max-width); margin: 0 auto; padding: var(--space-5) var(--space-4); }
-    .view { flex: 1 0 auto; min-width: 0; }
+
+    <kit-footer name="PicoIDP" [version]="footerBuild()" githubHref="https://git.rand0m.me/share/picoidp" githubLabel="GitHub" />
   `,
 })
 export class App {
-  protected readonly me = inject(MeApi);
-  protected readonly theme = inject(Theme); // applies the stored (or carried) theme
-  protected readonly product = PRODUCT;
-  protected readonly kitT = kt;
-  protected readonly languageCount = LANGUAGES.length;
+  protected readonly theme = inject(Theme);
+  private readonly api = inject(ProfileApi);
+  protected readonly t = t;
+  protected readonly kt = kt;
+  protected readonly language = language;
+  protected readonly languages = [...LANGUAGES];
 
-  /** Whether the shell may show: the profile is known, or loading it failed for a reason other than
-   * a 401. On a 401 the interceptor sends the browser to /login and nothing is shown before it. */
-  protected readonly ready = signal(false);
+  /** The top bar's user: the display name (the username while none is set) and the picture, from GET /api/me. */
+  protected readonly user = signal<{ display_name: string; avatar_url: string | null }>({ display_name: '', avatar_url: null });
+  /** The footer's build: the server's version, from GET /api/me ("" until it loads). */
+  protected readonly footerBuild = signal('');
+  /** The admin app's address, empty when the caller holds no ACL entry: then no "Administration" item. */
+  protected readonly adminHref = signal('');
 
   constructor() {
-    this.me.load().then(
-      () => this.ready.set(true),
-      (e: unknown) => this.ready.set(!(e instanceof HttpErrorResponse && e.status === 401)),
-    );
+    this.api.get().then((p) => {
+      this.user.set({ display_name: p.display_name || p.username, avatar_url: p.avatar_url });
+      this.adminHref.set(p.admin_url ?? '');
+      this.footerBuild.set(p.version);
+      void useLanguage(p.language);
+    }, () => undefined);
+  }
+
+  /** A language the reader picks: shown at once, and kept for this browser. */
+  protected chooseLanguage(tag: string): void {
+    void useLanguage(tag);
+    this.api.setLanguage(tag).catch(() => undefined);
   }
 }

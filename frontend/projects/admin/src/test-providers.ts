@@ -1,4 +1,2 @@
-// The providers every spec of this app gets (angular.json "providersFile"): the pager texts, as in the app's configuration.
-import { kitPagerTexts } from '@idp/shared';
-
-export default [kitPagerTexts];
+// The providers every spec of this app gets (angular.json "providersFile"). The kit needs no providers of its own for the shell.
+export default [];

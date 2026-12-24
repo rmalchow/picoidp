@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "types": []
-  },
-  "include": ["src/**/*.ts", "../idp-shared/src/**/*.ts"],
-  "exclude": ["src/**/*.spec.ts", "../idp-shared/src/**/*.spec.ts"]
-}

@@ -1,133 +1,123 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { Footer, Icon, LANGUAGES, LangMenu, PRODUCT, Theme, TopBar, UserMenu, aroundLink, kt } from '@idp/shared';
-import { filter } from 'rxjs';
-import { AdminApi } from './admin-api';
-import { LiveSearch } from './live-search';
-import { Notices } from './notices';
-import { Reentry } from './reentry';
-import { T, t } from './i18n';
-import { holdsWholeDirectory, writesRootFolder } from './rules';
-import { Sidebar } from './sidebar';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Footer, Icon, KitGlobalSearch, KitLangMenu, Theme, TopBar, UserMenu } from '@pico/pico-uikit';
+import { ApprovalsBadge } from './tools/approvals-badge';
+import { ToolsApi } from './tools/tools-api';
+import { holdsWholeDirectory, writesRootFolder } from './tools/rules';
+import { t, useLanguage } from './i18n/messages';
+import { kt } from '@idp/i18n/kit';
+import { LANGUAGES } from '@idp/i18n/languages.generated';
+import { language } from '@idp/i18n/messages';
 
-/** The shell (design Decision 1): top bar (menu button, search, user menu), sidebar, the routed view. */
+/**
+ * The admin shell: top bar, side navigation and the page. Each section is listed only for whoever may use it
+ * (the same rules as the route guards): approvals for approvers, audit log for admins of the root folder,
+ * settings for writers of the root folder.
+ */
 @Component({
   selector: 'idp-root',
-  host: { '(document:click)': 'acted($event)' },
-  imports: [Footer, Icon, LangMenu, LiveSearch, RouterOutlet, Sidebar, T, TopBar, UserMenu],
+  imports: [Footer, Icon, KitGlobalSearch, KitLangMenu, RouterLink, RouterLinkActive, RouterOutlet, TopBar, UserMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './app.css',
   template: `
-    @if (ready() || reentry.failed()) {
-    <kit-top-bar href="/admin/" [name]="product.name" [sub]="'admin.shell.administration' | t" [brand]="api.session()?.brand ?? null">
-      <button leading type="button" class="kit-btn icon kit-top-menu" [attr.aria-label]="'admin.shell.sections' | t" aria-controls="sidebar" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())">
-        <kit-icon name="menu" />
-      </button>
-      <idp-live-search role="search" />
-      @if (languageCount > 1) { <idp-lang-menu end save="/api/session" /> }
-      @if (api.session()?.user; as u) {
-        <kit-user-menu end [user]="u" [profileHref]="theme.link(api.session()?.profile_url ?? '')" [profileLabel]="kitT('menu.profile')"
-          [adminLabel]="kitT('menu.admin')" [accountLabel]="kitT('menu.account', { name: u.display_name })"
-          [dark]="theme.mode() === 'dark'" [lightLabel]="kitT('menu.light')" [darkLabel]="kitT('menu.dark')"
-          signOutAction="/admin/logout" [signOutLabel]="kitT('menu.sign_out')" (themeSwitch)="theme.toggle()" />
-      }
+    <kit-top-bar name="PicoIDP" href="/admin/" [sub]="t('admin.shell.administration')" [skipLabel]="kt('menu.skip')" skipTarget="main">
+      <kit-global-search [label]="t('admin.common.search')" [placeholder]="t('admin.shell.search_placeholder')" (chosen)="open($event.result.id)" (showAll)="allResults($event)" />
+      <kit-lang-menu end [languages]="languages" [current]="language()" [buttonLabel]="kt('lang.label')" [menuLabel]="kt('lang.list')" (choose)="chooseLanguage($event)" />
+      <kit-user-menu end [user]="user()" [accountLabel]="t('admin.field.account')" [profileHref]="profileHref()" [profileLabel]="kt('menu.profile')"
+        [adminHref]="''" [adminLabel]="kt('menu.admin')" [dark]="theme.mode() === 'dark'" [darkLabel]="kt('menu.dark')" [lightLabel]="kt('menu.light')"
+        signOutHref="/logout" [signOutLabel]="kt('menu.sign_out')" (themeSwitch)="theme.toggle()" />
     </kit-top-bar>
-    @if (reentry.failed()) {
-      <p class="reentry" role="alert">
-        <kit-icon name="lock" />
-        <span>{{ failed().before }}<a [href]="reentry.href">{{ 'admin.common.try_again' | t }}</a>{{ failed().after }}</span>
-      </p>
-    } @else if (reentry.needed()) {
-      <p class="reentry" role="alert">
-        <kit-icon name="lock" />
-        <span>{{ needed().before }}<a [href]="reentry.href" target="_blank" rel="noopener">{{ 'admin.shell.reentry_link' | t }}</a>{{ needed().after }}</span>
-      </p>
-    }
-    <div class="shell" [class.drawer-open]="drawer()">
-      <idp-sidebar id="sidebar" class="side kit-sidenav" [audit]="fullAudit()" [settings]="settings()" (close)="drawer.set(false)" />
-      <div class="scrim" (click)="drawer.set(false)"></div>
-      <main>
-        <div class="view"><router-outlet /></div>
-        <kit-footer [name]="product.name" [version]="api.session()?.version ?? ''" [docsHref]="docsHref()" [docsLabel]="kitT('footer.docs')"
-          [githubHref]="product.repo" githubLabel="GitHub" attributionsHref="/attributions" [attributionsLabel]="kitT('footer.attributions')" />
+
+    <div class="kit-shell">
+      <aside class="kit-sidenav side" [attr.aria-label]="t('admin.shell.administration')">
+        <nav class="kit-nav" [attr.aria-label]="t('admin.shell.sections')">
+          <a routerLink="/" routerLinkActive="is-current" [routerLinkActiveOptions]="{ exact: true }">
+            <kit-icon name="layout" /> {{ t('admin.nav.overview') }}
+          </a>
+          <a routerLink="/folders" routerLinkActive="is-current">
+            <kit-icon name="folders" /> {{ t('admin.title.folder') }}
+          </a>
+          <a routerLink="/users" routerLinkActive="is-current">
+            <kit-icon name="user" /> {{ t('admin.title.user') }}
+          </a>
+          <a routerLink="/groups" routerLinkActive="is-current">
+            <kit-icon name="users" /> {{ t('admin.title.group') }}
+          </a>
+          <a routerLink="/clients" routerLinkActive="is-current">
+            <kit-icon name="app" /> {{ t('admin.title.client') }}
+          </a>
+          @if (approver()) {
+            <a routerLink="/approvals" routerLinkActive="is-current">
+              <kit-icon name="check" /> {{ t('admin.nav.approvals') }}
+              @if (badge.count() > 0) { <span class="kit-pill warn">{{ badge.count() }}</span> }
+            </a>
+          }
+          @if (wholeLog()) {
+            <a routerLink="/audit" routerLinkActive="is-current">
+              <kit-icon name="history" /> {{ t('admin.nav.audit') }}
+            </a>
+          }
+          @if (writesRoot()) {
+            <a routerLink="/settings" routerLinkActive="is-current">
+              <kit-icon name="cog" /> {{ t('admin.nav.settings') }}
+            </a>
+          }
+        </nav>
+      </aside>
+
+      <main id="main" class="kit-shell-main">
+        <router-outlet />
       </main>
+
+      <kit-footer name="PicoIDP" [version]="footerBuild()" githubHref="https://git.rand0m.me/share/picoidp" githubLabel="GitHub" />
     </div>
-    }
-  `,
-  styles: `
-    /* Sticky footer: the shell fills the viewport, the routed view takes the free height, the footer
-       comes last, at the window's bottom on a short page and after the content on a long one. */
-    :host { display: flex; flex-direction: column; min-height: 100dvh; }
-    kit-top-bar { flex: none; }
-    .reentry {
-      display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-4);
-      color: var(--tone-warn); background: var(--tone-warn-bg); border-bottom: 1px solid var(--color-border);
-    }
-    .reentry > kit-icon { flex: none; }
-    .shell { flex: 1; display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
-    .scrim { display: none; }
-    main { display: flex; flex-direction: column; min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--space-6) var(--space-6) var(--space-7); }
-    .view { flex: 1 0 auto; min-width: 0; }
-    @media (max-width: 48rem) {
-      .shell { grid-template-columns: minmax(0, 1fr); }
-      .side {
-        position: fixed; z-index: 50; top: 0; bottom: 0; left: 0; width: min(18rem, 85vw);
-        overflow: auto; transform: translateX(-100%); transition: transform 160ms ease-out; visibility: hidden;
-      }
-      .drawer-open .side { transform: none; visibility: visible; box-shadow: var(--shadow-pop); }
-      .drawer-open .scrim { display: block; position: fixed; inset: 0; z-index: 45; background: rgb(0 0 0 / 0.3); }
-      main { padding: var(--space-4) var(--space-4) var(--space-6); }
-    }
   `,
 })
 export class App {
-  protected readonly api = inject(AdminApi);
-  protected readonly notices = inject(Notices);
-  protected readonly reentry = inject(Reentry);
-  /** The two re-entry messages, cut around their {link} (the link text is its own key). */
-  protected readonly failed = computed(() => aroundLink(t('admin.shell.reentry_failed')));
-  protected readonly needed = computed(() => aroundLink(t('admin.shell.reentry_needed')));
-  /** Whether the shell may show: the session is known, or loading it failed for a reason other than a
-   * 401 (on a 401 the browser goes to the entry; if the entry failed, the shell shows its message). */
-  protected readonly ready = signal(false);
-  protected readonly drawer = signal(false);
-  protected readonly product = PRODUCT;
-  protected readonly kitT = kt;
-  protected readonly theme = inject(Theme); // applies the stored theme
-  protected readonly languageCount = LANGUAGES.length;
-  /** The whole directory's audit log: a root is the root folder with admin (admin-ui "Audit log in the app"). */
-  protected readonly fullAudit = computed(() => holdsWholeDirectory(this.api.session()?.roots ?? []));
-  /** The Settings page: a root is the root folder with write (admin-ui "Settings page"). */
-  protected readonly settings = computed(() => writesRootFolder(this.api.session()?.roots ?? []));
-  /** The admin app has a host of its own (the profile is elsewhere). */
-  protected readonly ownHost = computed(() => {
-    const p = this.api.session()?.profile_url;
-    return !!p && new URL(p, location.href).origin !== location.origin;
-  });
+  private readonly router = inject(Router);
+  protected readonly theme = inject(Theme);
 
-  /** The documentation lives on the base host only: from an admin host of its own, link it there. */
-  protected readonly docsHref = computed(() => {
-    const p = this.api.session()?.profile_url;
-    return p && this.ownHost() ? new URL('/docs/', p).href : '/docs/';
-  });
-
-  constructor() {
-    // A 401 goes to the admin entry through the interceptor, with nothing shown before it.
-    this.api.loadSession().then(
-      () => {
-        this.ready.set(true);
-        void this.api.loadPending();
-      },
-      (e: unknown) => this.ready.set(!(e instanceof HttpErrorResponse && e.status === 401)),
-    );
-    inject(Router)
-      .events.pipe(filter((e) => e instanceof NavigationEnd))
-      .subscribe(() => this.drawer.set(false));
+  /** A search result opens its object's page. */
+  protected open(id: string): void {
+    void this.router.navigate(['/objects', id]);
   }
 
-  /** The next action clears the notice: any button pressed outside the in-flow notice (the page head's .kit-ph-notice). */
-  protected acted(e: Event): void {
-    const t = e.target as HTMLElement | null;
-    if (this.notices.message() && t?.closest('button') && !t.closest('.kit-ph-notice')) this.notices.clear();
+  /** A language the reader picks: shown at once, and kept for this browser. */
+  protected chooseLanguage(tag: string): void {
+    void useLanguage(tag);
+    this.tools.setLanguage(tag).catch(() => undefined);
+  }
+
+  /** "All results" opens the search page with the same text. */
+  protected allResults(text: string): void {
+    void this.router.navigate(['/search'], { queryParams: { q: text } });
+  }
+  private readonly tools = inject(ToolsApi);
+  protected readonly badge = inject(ApprovalsBadge);
+  protected readonly t = t;
+  protected readonly kt = kt;
+  protected readonly language = language;
+  protected readonly languages = [...LANGUAGES];
+  /** The top bar's user and the profile's address, both from GET /api/session (the profile address is absolute). */
+  protected readonly user = signal<{ display_name: string; avatar_url: string | null }>({ display_name: '', avatar_url: null });
+  protected readonly profileHref = signal('');
+
+  protected readonly approver = signal(false);
+  protected readonly wholeLog = signal(false);
+  protected readonly writesRoot = signal(false);
+  /** The footer's build line: the short sha and the build day, from GET /api/session ("" until it loads). */
+  protected readonly footerBuild = signal('');
+
+  constructor() {
+    this.tools.session().then((s) => {
+      this.user.set({ display_name: s.user.display_name || s.user.username, avatar_url: s.user.avatar_url });
+      this.profileHref.set(s.profile_url);
+      this.footerBuild.set([s.version, s.build_date].filter(Boolean).join(' · '));
+      this.wholeLog.set(holdsWholeDirectory(s.roots));
+      this.writesRoot.set(writesRootFolder(s.roots));
+      void useLanguage(s.language);
+    }, () => undefined);
+    this.tools.approvals().then((a) => this.approver.set(a.approver), () => undefined);
+    void this.badge.refresh();
   }
 }

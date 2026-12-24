@@ -1,0 +1,21 @@
+/* Profile shell. Look and layout come from pico-uikit (node_modules/pico-uikit/styles); only profile-only rules go here.
+   The app is a bare page: one column under the top bar, the footer at the foot of the page or of the window. */
+idp-root { display: flex; flex-direction: column; min-height: 100vh; }
+.profile { flex: 1 0 auto; width: 100%; max-width: 48rem; margin: 0 auto; padding: var(--space-5); }
+/* The "…" action menu of a row (My sign-ins, Multi-factor sign-in): the menu hangs under its button. */
+.row-menu { position: relative; display: inline-flex; }
+.row-menu > .kit-menu { min-width: 12rem; text-align: start; }
+.row-menu > .kit-menu > a { display: flex; align-items: center; gap: var(--space-2); }
+/* A card's head is 52px whatever it holds: its title (or toggle) sits centred in it, not at its top. */
+.kit-card-head { align-items: center; }
+/* Each tab's one headline is the kit's kit-page-title, first in its kit-stack (the same spacing on every tab). */
+kit-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); padding: var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-s); }
+
+/* Forced colours (Windows High Contrast) drop the kit's box-shadow focus ring, so keyboard focus would be invisible.
+   A system-coloured outline is drawn there instead, until the kit draws one itself (pico-uikit 0.2.1). */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}

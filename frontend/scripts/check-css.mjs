@@ -19,9 +19,9 @@ import { fileURLToPath } from 'node:url';
 
 const frontend = join(dirname(fileURLToPath(import.meta.url)), '..');
 const projects = join(frontend, 'projects');
-// The shared stylesheets live in frontend/shared-ui/ (openspec shared-ui-foundation): the check reads them too.
-const sharedUi = join(frontend, 'shared-ui');
-const tokenFile = join(sharedUi, 'styles', 'tokens.css');
+// The kit's stylesheets come from the installed pico-uikit package: the check reads them too.
+const kitStyles = join(frontend, 'node_modules', 'pico-uikit', 'styles');
+const tokenFile = join(kitStyles, 'tokens.css');
 
 const walk = (dir, out = []) => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -38,7 +38,7 @@ if (!existsSync(projects) || !existsSync(tokenFile)) {
   process.exit(1);
 }
 
-const files = [...walk(projects), ...walk(sharedUi)].sort();
+const files = [...walk(projects), ...walk(kitStyles)].sort();
 if (files.length === 0) {
   console.error('check-css: no stylesheets found under frontend/projects; the check cannot run');
   process.exit(1);
@@ -58,7 +58,9 @@ const rules = [
 
 // Custom properties that the server writes at run time, in each theme's stylesheet (backend/internal/web/theme.go,
 // /theme/{key}.css), so no file here declares them. The kit reads them with a fallback-free var(). Keep in step with theme.go.
-const served = ['accent', 'accent-hover', 'accent-on', 'accent-text', 'accent-text-dark'];
+// The kit's components set these per element, with style bindings in node_modules/pico-uikit/fesm2022 (not in a stylesheet):
+// --kit-ratio (a field's share of a group row), --kit-cols (a table's columns), --swatch (a colour preset's colour).
+const served = ['accent', 'accent-hover', 'accent-on', 'accent-text', 'accent-text-dark', 'kit-ratio', 'kit-cols', 'swatch'];
 const defined = new Set(served);
 const uses = [];
 const violations = [];

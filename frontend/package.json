@@ -7,15 +7,15 @@
     "ng": "ng",
     "build": "ng build profile && ng build admin",
     "test": "ng test profile --watch=false && ng test admin --watch=false",
-    "fonts": "node scripts/fonts.mjs ../backend/internal/web/static/fonts",
-    "i18n": "node shared-ui/i18n/i18n.mjs"
+    "fonts": "node scripts/fonts.mjs ../backend/internal/web/static/fonts"
   },
   "dependencies": {
-    "@angular/common": "~22.3.0",
+    "@angular/common": "^22.3.2",
     "@angular/compiler": "~22.3.0",
-    "@angular/core": "~22.3.0",
+    "@angular/core": "^22.3.2",
     "@angular/platform-browser": "~22.3.0",
     "@angular/router": "~22.3.0",
+    "@pico/pico-uikit": "^0.11.2",
     "lucide": "1.70.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

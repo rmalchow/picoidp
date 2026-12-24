@@ -1,0 +1,28 @@
+/* Admin shell. Look and layout come from pico-uikit (node_modules/pico-uikit/styles); only app-specific rules go here. */
+
+/* The footer sits in the shell's grid, under the page column, so the side nav runs down to the footer's edge
+   instead of stopping above it. The page then ends at the footer, not below it. */
+.kit-shell {
+  grid-template-rows: 1fr auto;
+}
+.kit-shell > .kit-sidenav {
+  grid-row: 1 / span 2;
+  height: auto;
+  align-self: stretch;
+}
+.kit-shell > kit-footer {
+  grid-column: 2;
+  grid-row: 2;
+}
+@media (max-width: 40rem) {
+  .kit-shell {
+    grid-template-rows: auto auto;
+  }
+  .kit-shell > .kit-sidenav {
+    grid-row: auto;
+  }
+  .kit-shell > kit-footer {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
