@@ -4,6 +4,14 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.2] - 2026-12-29
+
+### Changed
+
+- **A finished device sign-in ends on its result, not on a button.** The page after Allow shows a check mark and
+  "Your device is signed in. You can close this page."; the page after Deny has no button either. Their Continue
+  button led to `/`, which asked for a sign-in again when the browser held no session of My profile.
+
 ## [0.9.1] - 2026-12-24
 
 ### Fixed
