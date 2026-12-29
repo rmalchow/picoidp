@@ -21,6 +21,9 @@ import (
 )
 
 // Config is the validated configuration.
+// deviceTokenLimit is the largest value of IDP_DEVICE_TOKEN_IDLE and IDP_DEVICE_TOKEN_MAX: five years.
+const deviceTokenLimit = 43800 * time.Hour
+
 type Config struct {
 	BaseURL     string    // IDP_BASE_URL: the issuer, scheme and host only; every absolute URL is built from it
 	AdminURL    string    // IDP_ADMIN_URL: the separate admin host, scheme and host only; "" when unset
@@ -44,6 +47,8 @@ type Config struct {
 	KeyEncryptionKey       []byte          // IDP_KEY_ENCRYPTION_KEY, decoded, exactly 32 bytes; never logged
 	SessionIdleTimeout     time.Duration   // IDP_SESSION_IDLE_TIMEOUT
 	SessionMaxAge          time.Duration   // IDP_SESSION_MAX_AGE
+	DeviceTokenIdle        time.Duration   // IDP_DEVICE_TOKEN_IDLE: a device sign-in with offline_access, unused
+	DeviceTokenMax         time.Duration   // IDP_DEVICE_TOKEN_MAX: the same, from its first exchange at the latest
 	TrustedProxies         []netip.Prefix  // IDP_TRUSTED_PROXIES
 	AuditClientAddress     clientaddr.Mode // IDP_AUDIT_CLIENT_ADDRESS: how the client address is recorded in the log and audit trail
 	SMTP                   mail.Server     // IDP_SMTP_URL
@@ -94,6 +99,8 @@ var known = map[string]string{
 	"IDP_KEY_ENCRYPTION_KEY":       "",
 	"IDP_SESSION_IDLE_TIMEOUT":     "8h",
 	"IDP_SESSION_MAX_AGE":          "168h",
+	"IDP_DEVICE_TOKEN_IDLE":        "2160h",
+	"IDP_DEVICE_TOKEN_MAX":         "8760h",
 	"IDP_TRUSTED_PROXIES":          "",
 	"IDP_AUDIT_CLIENT_ADDRESS":     "full",
 	"IDP_SMTP_URL":                 "",
@@ -251,6 +258,22 @@ func Load(environ []string) (*Config, []string, error) {
 		bad("IDP_SESSION_IDLE_TIMEOUT", "must be a positive duration such as 8h (got %q)", get("IDP_SESSION_IDLE_TIMEOUT"))
 	} else if c.SessionIdleTimeout = d; c.SessionMaxAge > 0 && d > c.SessionMaxAge {
 		bad("IDP_SESSION_IDLE_TIMEOUT", "must not be longer than IDP_SESSION_MAX_AGE")
+	}
+
+	// The device sign-in limits (device-grants-outlive-sessions design.md Decision 4): each from one hour to five years,
+	// and the idle limit not longer than the maximum.
+	if d, err := time.ParseDuration(get("IDP_DEVICE_TOKEN_IDLE")); err != nil || d < time.Hour || d > deviceTokenLimit {
+		bad("IDP_DEVICE_TOKEN_IDLE", "must be a duration from 1h to 43800h such as 2160h (got %q)", get("IDP_DEVICE_TOKEN_IDLE"))
+	} else {
+		c.DeviceTokenIdle = d
+	}
+	if d, err := time.ParseDuration(get("IDP_DEVICE_TOKEN_MAX")); err != nil || d < time.Hour || d > deviceTokenLimit {
+		bad("IDP_DEVICE_TOKEN_MAX", "must be a duration from 1h to 43800h such as 8760h (got %q)", get("IDP_DEVICE_TOKEN_MAX"))
+	} else {
+		c.DeviceTokenMax = d
+	}
+	if c.DeviceTokenIdle > 0 && c.DeviceTokenMax > 0 && c.DeviceTokenIdle > c.DeviceTokenMax {
+		bad("IDP_DEVICE_TOKEN_IDLE", "must not be longer than IDP_DEVICE_TOKEN_MAX")
 	}
 
 	for _, p := range strings.Split(get("IDP_TRUSTED_PROXIES"), ",") {

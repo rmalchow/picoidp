@@ -100,11 +100,38 @@ func (s *Service) grantAlive(ctx context.Context, c directory.Client, g grant) (
 	return true, requirementFor(pol, c).Meets(g.Factors), u, groups, nil
 }
 
+// grantEnd is when grant g ends, judged now with the limits in force. A device sign-in with
+// offline_access ends the earlier of IDP_DEVICE_TOKEN_IDLE after its last use and the maximum after its
+// first exchange, both counted from the stored times, so that a changed limit applies at the next use
+// (device-grants-outlive-sessions design.md Decision 4). Every other grant ends at its stored expiry.
+func (s *Service) grantEnd(g grant) time.Time {
+	if !g.Device || !g.offline() || g.CodeUsedAt == nil {
+		return g.ExpiresAt
+	}
+	idle, max := g.UpdatedAt.Add(s.deviceIdle), g.CodeUsedAt.Add(s.deviceMax)
+	if idle.Before(max) {
+		return idle
+	}
+	return max
+}
+
 // refreshExpiry is the end of a refresh token issued now for g.
-func refreshExpiry(c directory.Client, g grant, now time.Time) (exp, maxExp time.Time) {
+func (s *Service) refreshExpiry(c directory.Client, g grant, now time.Time) (exp, maxExp time.Time) {
 	if !g.offline() {
 		end := g.CreatedAt.Add(onlineTTL)
 		return end, end
+	}
+	if g.Device {
+		start := now
+		if g.CodeUsedAt != nil {
+			start = *g.CodeUsedAt
+		}
+		maxExp = start.Add(s.deviceMax)
+		exp = now.Add(s.deviceIdle)
+		if exp.After(maxExp) {
+			exp = maxExp
+		}
+		return exp, maxExp
 	}
 	maxExp = g.MaxExpiresAt
 	if g.CodeUsedAt == nil {
@@ -119,14 +146,29 @@ func refreshExpiry(c directory.Client, g grant, now time.Time) (exp, maxExp time
 
 // EndSession is every explicit end of a session (per-app-sign-ins design.md Decision 9): the
 // user's session sessionID and every sign-in made in it, offline ones and admin sessions included,
-// end in one transaction. Another user's session id ends nothing and revokes nothing.
+// end in one transaction, except a device sign-in with offline_access, which is ended only from the
+// device sign-ins list or by the other ways a sign-in ends (device-grants-outlive-sessions Decision 1).
+// Another user's session id ends nothing and revokes nothing.
 func (s *Service) EndSession(ctx context.Context, userID, sessionID uuid.UUID) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		ended, err := auth.DeleteSession(tx, userID, sessionID)
 		if err != nil || !ended {
 			return err
 		}
-		return tx.Where("session_id = ? AND user_id = ?", sessionID, userID).Delete(&grant{}).Error
+		var gs []grant
+		if err := tx.Select("id", "scope", "device").Where("session_id = ? AND user_id = ?", sessionID, userID).Find(&gs).Error; err != nil {
+			return err
+		}
+		var ids []uuid.UUID
+		for _, g := range gs {
+			if !g.Device || !g.offline() {
+				ids = append(ids, g.ID)
+			}
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		return tx.Where("id IN ?", ids).Delete(&grant{}).Error
 	})
 }
 

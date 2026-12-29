@@ -114,6 +114,7 @@ func run(ctx context.Context, environ []string, out io.Writer) int {
 	// requester (membership-requests design.md Decision 4).
 	authn.RequestDeciders = acl.RequestDeciders
 	provider := oidc.New(gdb, dir, authn, keys, cfg.BaseURL, cfg.AdminURL, log)
+	provider.SetDeviceLifetimes(cfg.DeviceTokenIdle, cfg.DeviceTokenMax)
 	// An idp that cannot sign is useless: a signing key that cannot be made or decrypted refuses
 	// the start, as a failed migration does.
 	if err := provider.Maintain(ctx); err != nil {

@@ -4,6 +4,27 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.4] - 2026-12-29
+
+### Added
+
+- **Device sign-ins are listed and can be ended.** A command-line tool that signed in with a device code keeps its
+  sign-in with `offline_access`; My profile lists it under Security as "Device sign-ins", with when it was allowed,
+  last used and when it ends, and ends it with one action. The administrator's person page lists every sign-in of a
+  person under Credentials, ends one, or ends all of a person's device sign-ins at once (mailed to the person,
+  recorded in the audit log).
+- **Two settings for device sign-ins:** `IDP_DEVICE_TOKEN_IDLE` (default `2160h`, 90 days without use) and
+  `IDP_DEVICE_TOKEN_MAX` (default `8760h`, 365 days after the first exchange). They apply to device sign-ins only.
+
+### Changed
+
+- **A device sign-in with `offline_access` outlives the session it was allowed in.** Signing out of My profile, or
+  signing out of an application in that browser, no longer ends it; the device keeps refreshing until it ends by its
+  limits or is ended. Browser sign-ins with `offline_access` end with their session, as before. A device sign-in
+  without `offline_access` still ends with its session. Changing a password, or disabling the user, still ends it.
+- **Device sign-ins are judged by the current limits at each use.** A lower `IDP_DEVICE_TOKEN_IDLE` applies to sign-ins
+  made before it was lowered, at their next refresh.
+
 ## [0.9.2] - 2026-12-29
 
 ### Changed

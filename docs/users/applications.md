@@ -382,7 +382,9 @@ browser without a session lands there at once. Such a request cannot name a post
 without an application, the idp cannot check that it is registered, and shows "This sign-out link is
 invalid." instead.
 Refresh tokens with `offline_access` that the application holds from other sessions keep working,
-because offline sign-ins outlive their session by design.
+because offline sign-ins outlive their session by design. A device sign-in (a command-line tool that signed
+in with a code) is one of them: it is listed under Device sign-ins in My profile, and ends there, not with a
+sign-out.
 
 ### Remembered browsers
 

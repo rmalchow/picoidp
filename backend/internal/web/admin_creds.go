@@ -225,3 +225,72 @@ func (h *handler) removeClientPrincipal(w http.ResponseWriter, r *http.Request, 
 	}
 	h.writeObject(w, r, a, obj.ID, http.StatusOK, nil)
 }
+
+// signInOut is one sign-in of a user as an administrator sees it.
+type signInOut struct {
+	Ref        string    `json:"ref"`
+	Client     string    `json:"client"`
+	ClientName string    `json:"client_name"`
+	Kind       string    `json:"kind"` // "device" or "browser"
+	Allowed    time.Time `json:"allowed"`
+	LastUsed   time.Time `json:"last_used"`
+	ValidUntil time.Time `json:"valid_until"`
+}
+
+// userSignIns is GET /api/users/{id}/sign-ins: the user's sign-ins, browser and device alike, for an
+// administrator with credentials on the user (device-sign-ins design.md Decision 1).
+func (h *handler) userSignIns(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
+	if !ok || !need(w, set, access.Credentials) {
+		return
+	}
+	list, err := h.oidc.AdminSignIns(r.Context(), obj.ID)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	out := make([]signInOut, 0, len(list))
+	for _, e := range list {
+		kind := "browser"
+		if e.Device {
+			kind = "device"
+		}
+		out = append(out, signInOut{Ref: e.Ref, Client: e.Client, ClientName: e.ClientName, Kind: kind,
+			Allowed: e.Allowed, LastUsed: e.LastUsed, ValidUntil: e.ValidUntil})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// endUserSignIn is DELETE /api/users/{id}/sign-ins/{ref}: one of the user's sign-ins ends; a reference
+// that is not one of the user's is 404 and changes nothing.
+func (h *handler) endUserSignIn(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
+	if !ok || !need(w, set, access.Credentials) {
+		return
+	}
+	found, err := h.oidc.AdminEndSignIn(r.Context(), a.actor(), obj.ID, r.PathValue("ref"))
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	if !found {
+		apiError(w, http.StatusNotFound, "not_found", "", "")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// revokeDeviceSignIns is POST /api/users/{id}/sign-ins/revoke-devices: every device sign-in of the
+// user ends in one action; the answer counts them by client (device-sign-ins design.md Decision 3).
+func (h *handler) revokeDeviceSignIns(w http.ResponseWriter, r *http.Request, a adm) {
+	obj, set, ok := h.target(w, r, a, "id", directory.KindUser)
+	if !ok || !need(w, set, access.Credentials) {
+		return
+	}
+	res, err := h.oidc.AdminRevokeDevices(r.Context(), a.actor(), obj.ID)
+	if err != nil {
+		h.adminFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

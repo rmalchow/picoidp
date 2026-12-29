@@ -292,7 +292,7 @@ to `/login` SHALL carry `return` only when the page has a target.
 the return target rules, or My profile's without one. `GET /logout` SHALL show a confirmation form
 headed by a question naming that application ("Sign out of My profile?", "Sign out of Wiki?"), with no
 further sentence, a "Sign out" button and "Cancel". `POST /logout` SHALL end that session and revoke
-every grant made in it, an admin session included; SHALL clear the admin session cookie of the base
+every grant made in it, except device sign-ins with `offline_access`, which SHALL stay, an admin session included; SHALL clear the admin session cookie of the base
 host when the admin app's session ended; and SHALL redirect to `/login` carrying the return target and
 `noresume=1`. The browser's sessions for other applications and its remembered sign-in SHALL stay; the
 session cookie SHALL be cleared only when the browser then holds no valid session. Without a session for
@@ -2102,7 +2102,7 @@ with `other=1` SHALL show the sign-in form without the card and SHALL NOT resume
 the sign-in form SHALL render the form again without the card.
 
 `POST /login/forget` SHALL end the remembered sign-in its cookie names and every session of that
-remembered sign-in's user the browser holds, revoking every grant made in them. It SHALL clear the
+remembered sign-in's user the browser holds, revoking every grant made in them, except device sign-ins with `offline_access`, which SHALL stay. It SHALL clear the
 remembered cookie and, when the browser then holds no valid session, the session cookie, and SHALL
 redirect to `/login` with the return target and `noresume=1`. Without a valid remembered sign-in it
 SHALL end nothing and redirect the same way.
@@ -2134,6 +2134,10 @@ SHALL end nothing and redirect the same way.
 #### Scenario: Nothing remembered
 - **WHEN** `/login` is served to a browser without a valid remembered cookie
 - **THEN** the page shows no card and no ×
+
+#### Scenario: Forgetting the browser keeps a device sign-in
+- **WHEN** alice allowed `kubectl`'s device authorization for `openid offline_access` in a session of her remembered browser, and forgets that browser
+- **THEN** `kubectl`'s next refresh succeeds
 
 ### Requirement: Upgrades reach the remembered sign-in
 Each of these SHALL, in a browser whose remembered sign-in is of the same user, add to that remembered

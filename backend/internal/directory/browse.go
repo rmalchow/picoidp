@@ -81,11 +81,11 @@ var AuditActions = []string{
 	"signin.code.send", "signin.failure", "signin.success", "signin.throttled",
 	"theme.update",
 	"user.approve", "user.avatar.remove", "user.avatar.set", "user.create", "user.delete",
-	"user.email.verified",
+	"user.device_sign_ins.revoke", "user.email.verified",
 	"user.mfa.passkey.add", "user.mfa.passkey.remove", "user.mfa.passkey.rename", "user.mfa.recovery.issue",
 	"user.mfa.totp.add", "user.mfa.totp.remove",
 	"user.move", "user.password.remove", "user.password.reset.request", "user.password.set",
-	"user.signin.mail", "user.update",
+	"user.sign_in.revoke", "user.signin.mail", "user.update",
 }
 
 // ValidAuditAction reports whether action is one of AuditActions.

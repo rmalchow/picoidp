@@ -30,6 +30,11 @@ const (
 	offlineIdleTTL = 30 * 24 * time.Hour // an offline grant's refresh token, unused
 	offlineMaxTTL  = 90 * 24 * time.Hour // an offline grant, from its start
 	codeTTL        = 60 * time.Second
+
+	// The defaults of a device sign-in with offline_access (device-grants-outlive-sessions design.md
+	// Decision 4); IDP_DEVICE_TOKEN_IDLE and IDP_DEVICE_TOKEN_MAX set them for the deployment.
+	deviceIdleTTL = 90 * 24 * time.Hour
+	deviceMaxTTL  = 365 * 24 * time.Hour
 )
 
 // Service is the provider.
@@ -42,6 +47,9 @@ type Service struct {
 	admin  *directory.Client // the built-in admin client, in both layouts
 	log    *slog.Logger
 	now    func() time.Time
+
+	// The limits of a device sign-in with offline_access (SetDeviceLifetimes).
+	deviceIdle, deviceMax time.Duration
 
 	mu    sync.Mutex
 	cache *keyCache
@@ -66,7 +74,8 @@ const AdminClientName = "Administration"
 // revokes the user's offline sign-ins and admin sessions, but the admin sessions made in the
 // session that makes the change and stays, which is then the admin app's own).
 func New(gdb *gorm.DB, dir *directory.Service, authn *auth.Service, keys *kek.Keyring, issuer, adminURL string, log *slog.Logger) *Service {
-	s := &Service{db: gdb, dir: dir, auth: authn, keys: keys, issuer: issuer, log: log, now: time.Now}
+	s := &Service{db: gdb, dir: dir, auth: authn, keys: keys, issuer: issuer, log: log, now: time.Now,
+		deviceIdle: deviceIdleTTL, deviceMax: deviceMaxTTL}
 	origin := adminURL
 	if origin == "" {
 		origin = issuer
@@ -149,9 +158,16 @@ type grant struct {
 	MaxExpiresAt  time.Time         `gorm:"column:max_expires_at"`
 	CreatedAt     time.Time         `gorm:"column:created_at"`
 	UpdatedAt     time.Time         `gorm:"column:updated_at"`
+	Device        bool              `gorm:"column:device"` // made by the device flow (device-grants-outlive-sessions Decision 5)
 }
 
 func (grant) TableName() string { return "grants" }
+
+// SetDeviceLifetimes sets the limits of a device sign-in with offline_access: unused for idle, and
+// at most max after its first exchange (IDP_DEVICE_TOKEN_IDLE, IDP_DEVICE_TOKEN_MAX).
+func (s *Service) SetDeviceLifetimes(idle, max time.Duration) {
+	s.deviceIdle, s.deviceMax = idle, max
+}
 
 func (g grant) offline() bool { return hasScope(g.Scope, "offline_access") }
 

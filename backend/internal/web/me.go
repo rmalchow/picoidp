@@ -43,12 +43,14 @@ func (h *handler) mountAPI(mux *http.ServeMux) {
 		apiError(w, http.StatusForbidden, "forbidden", "cross_origin", "")
 	}))
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, me){
-		"GET /api/me":                  h.getMe,
-		"PATCH /api/me":                h.patchMe,
-		"PUT /api/me/avatar":           h.putAvatar,
-		"DELETE /api/me/avatar":        h.deleteAvatar,
-		"GET /api/me/sessions":         h.sessions,
-		"DELETE /api/me/sessions/{id}": h.endSession,
+		"GET /api/me":                          h.getMe,
+		"PATCH /api/me":                        h.patchMe,
+		"PUT /api/me/avatar":                   h.putAvatar,
+		"DELETE /api/me/avatar":                h.deleteAvatar,
+		"GET /api/me/sessions":                 h.sessions,
+		"DELETE /api/me/sessions/{id}":         h.endSession,
+		"GET /api/me/device-sign-ins":          h.deviceSignIns,
+		"DELETE /api/me/device-sign-ins/{ref}": h.endDeviceSignIn,
 
 		"GET /api/me/groups":                 h.myGroups,
 		"GET /api/me/groups/available":       h.availableGroups,
@@ -473,6 +475,42 @@ func (h *handler) sessions(w http.ResponseWriter, r *http.Request, m me) {
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// deviceSignInOut is one device sign-in of the caller as My profile lists it.
+type deviceSignInOut struct {
+	Ref        string    `json:"ref"`
+	Client     string    `json:"client"`
+	ClientName string    `json:"client_name"`
+	Allowed    time.Time `json:"allowed"`
+	LastUsed   time.Time `json:"last_used"`
+	ValidUntil time.Time `json:"valid_until"`
+}
+
+// deviceSignIns lists the caller's device sign-ins with offline_access, newest first
+// (device-sign-ins design.md Decision 3). They survive the sign-out of their session.
+func (h *handler) deviceSignIns(w http.ResponseWriter, r *http.Request, m me) {
+	list, err := h.oidc.DeviceSignIns(r.Context(), m.cur.User.ID)
+	if err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	out := make([]deviceSignInOut, 0, len(list))
+	for _, d := range list {
+		out = append(out, deviceSignInOut{Ref: d.Ref, Client: d.Client, ClientName: d.ClientName, Allowed: d.Allowed,
+			LastUsed: d.LastUsed, ValidUntil: d.ValidUntil})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// endDeviceSignIn ends one of the caller's device sign-ins by its reference. Another reference ends
+// nothing and answers the same, as endSession does for sessions.
+func (h *handler) endDeviceSignIn(w http.ResponseWriter, r *http.Request, m me) {
+	if _, err := h.oidc.EndDeviceSignIn(r.Context(), m.cur.User.ID, r.PathValue("ref")); err != nil {
+		h.apiFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // endSession ends one of the caller's sessions and every sign-in made in it, an admin session

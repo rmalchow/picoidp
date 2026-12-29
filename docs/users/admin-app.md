@@ -184,6 +184,11 @@ Users:
     "Check your email", then they choose a new password. Never your own password.
   - **Remove…** (second factors): the authenticator app, all passkeys and the recovery codes at once,
     for a user who lost their phone. Their sessions and application sign-ins end and they are mailed.
+  - **Sign-ins** (a group under the credentials): every sign-in of the user at an application, browser or
+    device, with when it was allowed, last used and when it ends. **End** on one row ends that sign-in;
+    ending a browser application's sign-in stops its refreshing, and the browser stays signed in. **End all
+    device sign-ins…** ends every device sign-in of the user at once and names the number per application before
+    it asks; their browser sessions and other sign-ins stay. Both mail the user that their sign-in settings changed.
   - **Send sign-in**: mails the user where to sign in (no code, no link with a secret) and lets an
     unverified address receive sign-in codes for another 7 days. It helps a user who has no password
     yet; a user who forgot theirs uses "Forgot your password?", which needs a verified address.

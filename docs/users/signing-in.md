@@ -519,10 +519,13 @@ Never allow a device sign-in somebody else asked you to finish ("IT here, please
 whoever started it gets your account on their device. The confirmation opens only in the browser
 that entered the code; a link to it sent by someone else leads to the empty code page.
 
-The device's sign-in belongs to the browser session you confirmed it in. It ends when you end that
-entry under Sign-ins in My profile, or sign out of the application in that browser; every device you
-confirmed from that browser session ends together. A device that asked to stay signed in keeps working
-after you close the browser; one that did not ends with the browser session.
+A device that asked to stay signed in (`offline_access`) keeps its sign-in after you sign out in the browser
+you confirmed it in, and after you close that browser. It keeps working until it is not used for 90 days, or a
+year has passed since it was allowed, whichever comes first. You see it under **Device sign-ins** in
+Security in My profile, with the day it was allowed and last used, and you end it there with **End device
+sign-in**; the device must then sign in again with a new code. Changing your password, or having an
+administrator disable your account, ends every device sign-in too. A device that did not ask to stay signed in
+ends with the browser session in which you allowed it.
 
 ## My profile
 
