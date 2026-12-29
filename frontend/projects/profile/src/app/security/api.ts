@@ -19,6 +19,21 @@ export interface SessionInfo {
   this_browser: boolean;
 }
 
+/** GET /api/me/device-sign-ins, one entry: a device's sign-in with offline_access, which outlives its browser session. */
+export interface DeviceSignInInfo {
+  /** The reference that DELETE /api/me/device-sign-ins/{ref} takes: not the sign-in's id. */
+  ref: string;
+  /** The client's client id, and its display name. */
+  client: string;
+  client_name: string;
+  /** When the person allowed it. */
+  allowed: string;
+  /** The first exchange or the last refresh. */
+  last_used: string;
+  /** When it ends, judged now. */
+  valid_until: string;
+}
+
 /** GET /api/me/remembered, one entry: a browser that remembers the user's sign-in ("Remember me"). */
 export interface RememberedInfo {
   id: string;
@@ -106,6 +121,14 @@ export class SecurityApi {
 
   async endSession(id: string): Promise<void> {
     await firstValueFrom(this.http.delete('/api/me/sessions/' + encodeURIComponent(id)));
+  }
+
+  deviceSignIns(): Promise<DeviceSignInInfo[]> {
+    return firstValueFrom(this.http.get<DeviceSignInInfo[]>('/api/me/device-sign-ins'));
+  }
+
+  async endDeviceSignIn(ref: string): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/me/device-sign-ins/' + encodeURIComponent(ref)));
   }
 
   remembered(): Promise<RememberedInfo[]> {

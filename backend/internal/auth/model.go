@@ -186,6 +186,10 @@ func (s *Service) EnrolmentCounts(ctx context.Context) (Enrolment, error) {
 
 // lockUser locks the user's row until the transaction ends, so that factor changes of one user
 // run one after the other (design.md Decision 14). SQLite takes no row locks and needs none.
+// LockUser takes the row lock of the user for the rest of the transaction tx (SQLite serialises
+// writes and takes none), so that a change to the user's sign-ins is ordered against the others.
+func LockUser(tx *gorm.DB, userID uuid.UUID) error { return lockUser(tx, userID) }
+
 func lockUser(tx *gorm.DB, userID uuid.UUID) error {
 	if tx.Dialector.Name() == "sqlite" {
 		return tx.Where("id = ?", userID).Take(&credential{}).Error

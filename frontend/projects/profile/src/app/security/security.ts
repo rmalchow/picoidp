@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, HostListener, inject, signal } from
 import { apiError } from '../api-error';
 import { GO_TO } from '../http';
 import { Confirm, Icon, type IconName, Notice } from '@pico/pico-uikit';
-import { type ConsentInfo, type RememberedInfo, SecurityApi, type SessionInfo } from './api';
+import { type ConsentInfo, type DeviceSignInInfo, type RememberedInfo, SecurityApi, type SessionInfo } from './api';
 import { Mfa } from './mfa';
 import { describeUserAgent } from './user-agent';
 import { t, type ProfileKey } from '../i18n/messages';
@@ -90,6 +90,40 @@ const SCOPE_ICONS: readonly { scope: string; icon: IconName; label: ProfileKey }
       </div>
     </section>
 
+    @if (devices().length) {
+      <section class="kit-card" aria-labelledby="devices-title">
+        <div class="kit-card-head"><h2 id="devices-title">{{ t('profile.security.device_title') }}</h2></div>
+        <div class="kit-card-body">
+          @if (devicesError(); as e) {
+            <div class="kit-card-pad"><kit-notice tone="bad"><span class="kit-visually-hidden">{{ t('profile.mfa.error_prefix') }}</span>{{ e }}</kit-notice></div>
+          }
+          <ul class="kit-rows">
+            @for (d of devices(); track d.ref) {
+              <li class="kit-row">
+                <div class="kit-row-chip">
+                  <span class="kit-label">{{ d.client_name }}</span>
+                  <div class="kit-row-meta">{{ t('profile.security.device_allowed', { date: ((d.allowed | date: 'mediumDate') ?? '') }) }} · {{ t('profile.security.device_last_used', { date: ((d.last_used | date: 'medium') ?? '') }) }} · {{ t('profile.security.device_valid_until', { date: ((d.valid_until | date: 'mediumDate') ?? '') }) }}</div>
+                </div>
+                <div class="kit-row-actions">
+                  <span class="row-menu">
+                    <button type="button" class="kit-btn icon" aria-haspopup="menu" [attr.aria-expanded]="menuOf() === 'd-' + d.ref"
+                      [attr.aria-label]="d.client_name" (click)="toggleMenu('d-' + d.ref)"><kit-icon name="more" /></button>
+                    @if (menuOf() === 'd-' + d.ref) {
+                      <div class="kit-menu" role="menu">
+                        <kit-confirm [label]="t('profile.security.end_device')" [question]="t('profile.security.end_device_q', { app: d.client_name })" [cancelLabel]="t('profile.common.cancel')"
+                          [confirmLabel]="t('profile.security.end_device')" icon="x" [busy]="busy()" [name]="t('profile.security.end_device') + ' ' + d.client_name"
+                          (confirmed)="endDevice(d)" />
+                      </div>
+                    }
+                  </span>
+                </div>
+              </li>
+            }
+          </ul>
+        </div>
+      </section>
+    }
+
     <section class="kit-card" aria-labelledby="apps-title">
       <div class="kit-card-head"><h2 id="apps-title">{{ t('profile.security.connected_apps') }}</h2></div>
       <div class="kit-card-body">
@@ -155,12 +189,16 @@ export class Security {
   protected readonly sessionsError = signal<string | null>(null);
   /** Set once the sign-ins have been read, so that "none" is not shown while they load. */
   protected readonly loaded = signal(false);
+  /** The device sign-ins (with offline_access); the section shows only when there are some. */
+  protected readonly devices = signal<DeviceSignInInfo[]>([]);
+  protected readonly devicesError = signal<string | null>(null);
   protected readonly consents = signal<ConsentInfo[] | null>(null);
   protected readonly consentsError = signal<string | null>(null);
   protected readonly busy = signal(false);
 
   constructor() {
     void this.loadSessions();
+    void this.loadDevices();
     void this.loadConsents();
   }
 
@@ -216,6 +254,20 @@ export class Security {
     }
   }
 
+  /** Ends one device sign-in. Its device must sign in again with a new code; the sessions here stay. */
+  protected async endDevice(d: DeviceSignInInfo): Promise<void> {
+    this.menuOf.set(null);
+    this.busy.set(true);
+    try {
+      await this.api.endDeviceSignIn(d.ref);
+      await this.loadDevices();
+    } catch (err) {
+      this.devicesError.set(apiError(err).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   /** Withdraws the consent to an application; its sessions stay. */
   protected async revoke(c: ConsentInfo): Promise<void> {
     this.menuOf.set(null);
@@ -239,6 +291,15 @@ export class Security {
       this.loaded.set(true);
     } catch (err) {
       this.sessionsError.set(apiError(err).message);
+    }
+  }
+
+  protected async loadDevices(): Promise<void> {
+    try {
+      this.devices.set(await this.api.deviceSignIns());
+      this.devicesError.set(null);
+    } catch (err) {
+      this.devicesError.set(apiError(err).message);
     }
   }
 

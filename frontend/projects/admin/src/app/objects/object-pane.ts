@@ -8,6 +8,7 @@ import { ObjectAccess } from './object-access';
 import { ObjectAttributes } from './object-attributes';
 import { ObjectAudit } from './object-audit';
 import { ObjectClient } from './object-client';
+import { ObjectSignIns } from './object-sign-ins';
 import { ObjectClientAppearance } from './object-client-appearance';
 import { ObjectChildren } from './object-children';
 import { ObjectGroups } from './object-groups';
@@ -43,7 +44,7 @@ const ICONS: Record<Kind, IconName> = { folder: 'folder', user: 'user', group: '
  */
 @Component({
   selector: 'idp-object-pane',
-  imports: [Avatar, Confirm, ObjectAccess, ObjectAttributes, ObjectAudit, ObjectChildren, ObjectClient, ObjectClientAppearance, ObjectGroups, ObjectLifecycle, ObjectMembers, ObjectOutgoing, Icon, Notice, PageHead, RouterLink],
+  imports: [Avatar, Confirm, ObjectAccess, ObjectAttributes, ObjectAudit, ObjectChildren, ObjectClient, ObjectClientAppearance, ObjectGroups, ObjectLifecycle, ObjectMembers, ObjectOutgoing, Icon, Notice, PageHead, RouterLink, ObjectSignIns],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <kit-page-head>
@@ -133,6 +134,11 @@ const ICONS: Record<Kind, IconName> = { folder: 'folder', user: 'user', group: '
             <section class="kit-card"><div class="kit-card-body-padded">
               <idp-object-lifecycle [obj]="o" [section]="'credentials'" (changed)="replaced($event)" (notice)="notice.set($event)" />
             </div></section>
+            @if (can(o, 'credentials')) {
+              <section class="kit-card"><div class="kit-card-body-padded">
+                <idp-object-sign-ins [obj]="o" (notice)="notice.set($event)" />
+              </div></section>
+            }
           }
         }
         @case ('access') {

@@ -43,6 +43,24 @@ export interface Ref {
   logo_url?: string | null;
 }
 
+/** GET /api/users/{id}/sign-ins, one entry: a sign-in of the user at an application that holds a refresh token. */
+export interface SignInInfo {
+  /** The reference that DELETE /api/users/{id}/sign-ins/{ref} takes: not the sign-in's id. */
+  ref: string;
+  client: string;
+  client_name: string;
+  kind: 'device' | 'browser';
+  allowed: string;
+  last_used: string;
+  valid_until: string;
+}
+
+/** POST /api/users/{id}/sign-ins/revoke-devices: how many device sign-ins ended, by client. */
+export interface RevokeDevicesResult {
+  total: number;
+  clients: { client: string; name: string; count: number }[];
+}
+
 /** A user's second-factor kinds: whether it has TOTP, and how many passkeys. For an administrator holding `credentials`
  * on the user, also when the TOTP secret was enrolled and each passkey (its id, the name the user gave it, its enrolment). */
 export interface Factors {
@@ -331,6 +349,21 @@ export class AdminApi {
   /** Deletes another user's password; their sessions end. */
   async deletePassword(id: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/users/${enc(id)}/password`));
+  }
+
+  /** The user's sign-ins: browser applications' and devices', without the admin app's own (device-sign-ins). */
+  userSignIns(id: string): Promise<SignInInfo[]> {
+    return firstValueFrom(this.http.get<SignInInfo[]>(`/api/users/${enc(id)}/sign-ins`));
+  }
+
+  /** Ends one of the user's sign-ins by its reference; the user is mailed. */
+  async endUserSignIn(id: string, ref: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/users/${enc(id)}/sign-ins/${enc(ref)}`));
+  }
+
+  /** Ends every device sign-in of the user; the answer counts them by client. The user is mailed when any ended. */
+  revokeDeviceSignIns(id: string): Promise<RevokeDevicesResult> {
+    return firstValueFrom(this.http.post<RevokeDevicesResult>(`/api/users/${enc(id)}/sign-ins/revoke-devices`, null));
   }
 
   /** Removes the user's authenticator app; the user's sessions end and the user is mailed. */

@@ -183,7 +183,7 @@ func (s *Service) redeem(ctx context.Context, c directory.Client, g grant, now t
 		refresh = newRefreshToken(g.ID)
 		h := kek.Hash(refresh)
 		refreshHash = &h
-		exp, maxExp = refreshExpiry(c, g, now)
+		exp, maxExp = s.refreshExpiry(c, g, now)
 	}
 	done, err := consume(gdb.Model(&grant{}).
 		Where("code_hash = ? AND code_used_at IS NULL AND expires_at > ?", g.CodeHash, now).
@@ -229,7 +229,7 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		return tokenResponse{}, err
 	}
 	now := s.ts()
-	if len(gs) == 0 || gs[0].ClientID != c.ID || gs[0].RefreshHash == nil || !now.Before(gs[0].ExpiresAt) {
+	if len(gs) == 0 || gs[0].ClientID != c.ID || gs[0].RefreshHash == nil || !now.Before(s.grantEnd(gs[0])) {
 		return tokenResponse{}, invalidGrant("unknown or expired refresh token")
 	}
 	g := gs[0]
@@ -272,8 +272,10 @@ func (s *Service) refresh(ctx context.Context, c directory.Client, form url.Valu
 		return tokenResponse{}, invalidGrant(noConsent)
 	}
 	next := newRefreshToken(g.ID)
-	exp, _ := refreshExpiry(c, g, now)
-	done, err := consume(gdb.Model(&grant{}).Where("id = ? AND refresh_hash = ? AND expires_at > ?", g.ID, th, now).
+	exp, _ := s.refreshExpiry(c, g, now)
+	// The end was judged above with the limits in force: no stored expiry is compared here, so that a
+	// device sign-in whose stored expiry is older than a lengthened limit is not refused by the update.
+	done, err := consume(gdb.Model(&grant{}).Where("id = ? AND refresh_hash = ?", g.ID, th).
 		Updates(map[string]any{"refresh_hash": kek.Hash(next), "expires_at": exp, "updated_at": now}))
 	if err != nil {
 		return tokenResponse{}, err

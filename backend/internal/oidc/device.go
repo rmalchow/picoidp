@@ -430,6 +430,11 @@ func (s *Service) approveDevice(ctx context.Context, res DeviceResult, shownScop
 	c, row, sess, u := res.client, res.row, res.sess, res.user
 	actor := directory.Actor{ID: u.ID, Name: u.Username}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The person's row lock first: a bulk end of their device sign-ins waits for this approval, and
+		// either counts it or leaves it (device-sign-ins design.md, "A sign-in approved at the same moment").
+		if err := auth.LockUser(tx, u.ID); err != nil {
+			return err
+		}
 		done, err := consume(tx.Model(&deviceAuthorization{}).Where("id = ? AND status = ? AND expires_at > ?", row.ID, devicePending, now).
 			Update("status", deviceApproved))
 		if err != nil {
@@ -457,7 +462,7 @@ func (s *Service) approveDevice(ctx context.Context, res DeviceResult, shownScop
 		g := grant{
 			ID: uuid.Must(uuid.NewV7()), ClientID: c.ID, UserID: sess.UserID, SessionID: sess.ID, Scope: row.Scope,
 			CodeHash: row.DeviceCodeHash, AuthTime: db.UTC(sess.AuthTime), AMR: sess.AMR, Factors: sess.Factors,
-			ExpiresAt: row.ExpiresAt, MaxExpiresAt: row.ExpiresAt, CreatedAt: now, UpdatedAt: now,
+			ExpiresAt: row.ExpiresAt, MaxExpiresAt: row.ExpiresAt, CreatedAt: now, UpdatedAt: now, Device: true,
 		}
 		if err := tx.Create(&g).Error; err != nil {
 			return err
