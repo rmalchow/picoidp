@@ -64,7 +64,7 @@ See [Installation](/docs/admin/installation/#first-start-and-the-first-administr
 | `IDP_KEY_ENCRYPTION_KEY` | none | **yes** | **Secret.** Base64 of **exactly** 32 random bytes: `openssl rand -base64 32`. Encrypts TOTP secrets, signing keys, keys the recovery-code hashes, and seals short-lived tokens (pending second-factor step, passkey and admin sign-in state). |
 | `IDP_SESSION_IDLE_TIMEOUT` | `8h` | no | A browser session unused this long ends. Must not exceed `IDP_SESSION_MAX_AGE`. |
 | `IDP_SESSION_MAX_AGE` | `168h` | no | A browser session ends this long after sign-in, used or not. |
-| `IDP_DEVICE_TOKEN_IDLE` | `2160h` | no | A device sign-in with `offline_access` (a command-line tool or a script that signed in with a code) ends this long after its last use; 90 days. From 1h to 43800h. Must not exceed `IDP_DEVICE_TOKEN_MAX`. Browser applications keep their own, fixed limits. |
+| `IDP_DEVICE_TOKEN_IDLE` | `2160h` | no | A device sign-in with `offline_access` (a command-line tool or a script that signed in with a code) ends this long after its last use; 90 days. From 1h to 43800h. Must not exceed `IDP_DEVICE_TOKEN_MAX`. A refresh counts as a use, so set it above the longest gap a client leaves between two refreshes: a client that refreshes only when its user works, say once an hour at most, needs more than an hour. Browser applications keep their own, fixed limits. |
 | `IDP_DEVICE_TOKEN_MAX` | `8760h` | no | Such a device sign-in ends this long after its first exchange at the latest, used or not; 365 days. From 1h to 43800h. |
 
 What each secret protects and how to rotate it: [Keys and secrets](/docs/admin/keys-and-secrets/).

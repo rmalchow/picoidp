@@ -4,6 +4,14 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.5] - 2026-12-30
+
+### Changed
+
+- **The device idle limit is documented against refresh gaps.** `IDP_DEVICE_TOKEN_IDLE` names the longest gap a client
+  may leave between refreshes: a client that refreshes at most once an hour needs more than one hour. The setting's
+  range is unchanged (1h to 43800h).
+
 ## [0.9.4] - 2026-12-29
 
 ### Added
