@@ -5,8 +5,9 @@
 <div class="notice">
 {{if .Denied}}<span class="mark deny" aria-hidden="true">{{template "icon-ban"}}</span>
 {{with .SignedIn}}<p class="who"><span class="avatar">{{with $.Avatar}}<img src="{{.}}" alt="">{{else}}<span aria-hidden="true">{{$.Initials}}</span>{{end}}</span><span><strong>{{.User.DisplayName}}</strong> <span class="who-sub">{{.User.Username}}</span></span></p>
-{{end}}{{else}}<span class="notice-mark" aria-hidden="true"></span>
+{{end}}{{else if .Done}}<span class="mark" aria-hidden="true">{{template "icon-check"}}</span>
+{{else}}<span class="notice-mark" aria-hidden="true"></span>
 {{end}}<p class="notice-text" role="status">{{msg .Notice}}</p>
-{{if .Link}}<a class="button" href="{{.Link}}">{{t .LinkText}}</a>{{else}}<a class="button" href="/">{{t "common.continue"}}</a>{{end}}
+{{if .Link}}<a class="button" href="{{.Link}}">{{t .LinkText}}</a>{{else if not .Closable}}<a class="button" href="/">{{t "common.continue"}}</a>{{end}}
 </div>
 {{end}}

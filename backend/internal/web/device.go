@@ -166,9 +166,9 @@ func (h *handler) answerDevice(w http.ResponseWriter, r *http.Request, st *state
 	case oidc.DeviceUnmeetable:
 		h.render(w, r, http.StatusForbidden, "notice", &view{st: st, Notice: i18n.M(i18n.MsgDeviceUnmeetable, "app", res.ClientName), picker: back})
 	case oidc.DeviceDone:
-		h.render(w, r, http.StatusOK, "notice", &view{st: st, Notice: i18n.MsgDeviceDone, picker: "/device"})
+		h.render(w, r, http.StatusOK, "notice", &view{st: st, Notice: i18n.MsgDeviceDone, Done: true, Closable: true, picker: "/device"})
 	case oidc.DeviceCancelled:
-		h.render(w, r, http.StatusOK, "notice", &view{st: st, Notice: i18n.MsgDeviceCancelled, picker: "/device"})
+		h.render(w, r, http.StatusOK, "notice", &view{st: st, Notice: i18n.MsgDeviceCancelled, Closable: true, picker: "/device"})
 	case oidc.DeviceConfirm:
 		dv := &deviceConfirmView{Client: res.ClientName, ID: id, Session: res.Session, Scope: strings.Join(res.Scopes, " ")}
 		for _, sc := range res.Scopes {

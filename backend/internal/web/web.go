@@ -541,6 +541,8 @@ type view struct {
 	LinkText     i18n.Key
 	Refresh      string             // notice page: a same-origin address the page loads at once
 	Denied       bool               // notice page: a refusal, with a no-entry sign and the signed-in account
+	Done         bool               // notice page: an allowed device sign-in, with a check mark
+	Closable     bool               // notice page: a finished device sign-in, with no way-on button
 	Action       string             // sign-out form: the action, "" for /logout
 	Hidden       map[string]string  // sign-out form: hidden fields (RP-initiated logout)
 	Requires     i18n.Text          // second-factor page: who requires the passkey ("This application"), or the factor of a step-up; the "can't sign in" page: the application

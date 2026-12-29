@@ -140,6 +140,9 @@ func TestDevicePages(t *testing.T) {
 		if resp.StatusCode != 200 || !strings.Contains(b, "Your device is signed in") || !strings.Contains(picker(b), `href="/device?lang=de"`) {
 			t.Errorf("allowed: %d\n%s", resp.StatusCode, b)
 		}
+		if !strings.Contains(b, `class="mark"`) || strings.Contains(b, `<a class="button" href="/">`) {
+			t.Errorf("allowed page is not a finished result: %s", b)
+		}
 
 		// A second code entered in the same browser keeps its cookie's value.
 		m = f.deviceStart(t)
@@ -155,7 +158,7 @@ func TestDevicePages(t *testing.T) {
 		}
 		// Deny: cancelled.
 		resp = f.send(t, "POST", "/device/confirm", url.Values{"id": {id2}, "session": {sess}, "csrf": {csrfToken(cookie)}, "answer": {"deny"}}, browser)
-		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, "Your device was not signed in") {
+		if b := body(resp); resp.StatusCode != 200 || !strings.Contains(b, "Your device was not signed in") || strings.Contains(b, `<a class="button" href="/">`) {
 			t.Errorf("denied: %d\n%s", resp.StatusCode, b)
 		}
 

@@ -60,6 +60,8 @@ func goldenViews() map[string]struct {
 		"notice":                {"notice", &view{Notice: i18n.MsgFormExpired}},
 		"notice-with-link":      {"notice", &view{st: signedIn, Notice: i18n.MsgInvalidLink, Link: "/signup", LinkText: i18n.LinkSignUpAgain}},
 		"notice-denied":         {"notice", &view{st: signedIn, Denied: true, Notice: i18n.M(i18n.MsgNoAccess, "app", "Team wiki"), Return: "/oauth2/authorize?client_id=wiki&state=x", Link: "/logout?return=%2Foauth2%2Fauthorize%3Fclient_id%3Dwiki%26state%3Dx", LinkText: i18n.LinkSignOut}},
+		"notice-done":           {"notice", &view{Notice: i18n.MsgDeviceDone, Done: true, Closable: true}},
+		"notice-closable":       {"notice", &view{Notice: i18n.MsgDeviceCancelled, Closable: true}},
 		"enrol":                 {"enrol", &view{Enrol: &enrolView{EnrolPage: &auth.EnrolPage{FlowPage: auth.FlowPage{Return: "/profile/"}, TOTP: true, Passkey: true, Mail: true, Required: true}}}},
 		"enrol-optional":        {"enrol", &view{Enrol: &enrolView{EnrolPage: &auth.EnrolPage{FlowPage: auth.FlowPage{Return: "/profile/"}, TOTP: true, Passkey: true, Optional: true}}}},
 		"enrol-totp":            {"enrol-totp", &view{Enrol: &enrolView{Setup: &totpView{QR: "data:image/png;base64,iVBORw0KGgo=", Secret: "JBSWY3DPEHPK3PXP", State: "fixed-state"}}}},
