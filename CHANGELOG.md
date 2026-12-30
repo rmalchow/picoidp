@@ -4,6 +4,15 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.6] - 2026-12-30
+
+### Changed
+
+- **Every language speaks to you informally.** The sign-in pages, My profile, the admin app and the emails address
+  you as "du" in German, "tú" in Spanish, "tu" in French, "你" in Chinese, and in casual speech in Japanese and
+  Korean, instead of the formal forms. The meaning is unchanged; the tone is friendlier. Where a text named a
+  person with an honorific, it now uses the plain name.
+
 ## [0.9.5] - 2026-12-30
 
 ### Changed
