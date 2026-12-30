@@ -14,8 +14,8 @@
 # A tag does not build: release.yml promotes the staged build of the tagged commit. The version is the tag; the
 # Helm chart is packaged at promotion from the tagged checkout (scripts/release/promote.sh).
 #
-# The databases start inside this job's own network namespace (--network container:<this container>) and are reached
-# on 127.0.0.1, so no runner network name is needed. Each container is named after the run and removed afterwards.
+# The databases are job services (PostgreSQL and MariaDB) on the job's network, reached by their service names.
+# No step starts a container: the job needs no access to the runner's Docker socket.
 # Secrets and variables (org level on "share"): vars.REGISTRY_USER, secrets.REGISTRY_TOKEN (packages),
 # vars.HARBOR_USER, secrets.HARBOR_PASSWORD (Harbor).
 name: ci
@@ -35,6 +35,26 @@ jobs:
     runs-on: ondaire   # the runner that runs buildah (seccomp and apparmor unconfined), as ondaire's build does
     container: { image: "git.rand0m.me/share/ci-go:latest" }   # Go, node, buildah, helm, crane, zip, jq
     timeout-minutes: 180
+    env:
+      IDP_TEST_POSTGRES_URL: postgres://idp:idp-ci@postgres:5432/idp?sslmode=disable
+      IDP_TEST_MYSQL_URL: mysql://root:idp-ci@mariadb:3306/idp
+      IDP_TEST_REQUIRE: postgres,mysql
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: idp
+          POSTGRES_PASSWORD: idp-ci
+          POSTGRES_DB: idp
+        options: >-
+          --health-cmd "pg_isready -U idp -d idp" --health-interval 2s --health-timeout 5s --health-retries 30
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: idp-ci
+          MARIADB_DATABASE: idp
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"   # the build reads git status
@@ -67,25 +87,15 @@ jobs:
             helm template picoidp deploy/helm/picoidp -f "$f" --api-versions postgresql.cnpg.io/v1 >/dev/null
           done
 
-      # Pull first, with retries: a failed `docker run` would otherwise end the step within seconds.
-      - name: Start the databases
+      - name: Wait for the databases (job services)
+        shell: bash
         run: |
           set -eu
-          docker inspect "$(hostname)" >/dev/null || { echo "this job's container ($(hostname)) is not visible to docker"; exit 1; }
-          n=ci-${{ github.run_id }}
-          pull() { for i in 1 2 3 4 5; do docker pull -q "$1" >/dev/null && return 0; echo "pull $1 failed (attempt $i)"; sleep 15; done; return 1; }
-          pull postgres:17-alpine; pull mariadb:11
-          docker run -d --name "$n-postgres" --network "container:$(hostname)" -e POSTGRES_USER=idp -e POSTGRES_PASSWORD=idp-ci -e POSTGRES_DB=idp \
-            postgres:17-alpine postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500 >/dev/null
-          docker run -d --name "$n-mysql" --network "container:$(hostname)" -e MARIADB_ROOT_PASSWORD=idp-ci -e MARIADB_DATABASE=idp \
-            mariadb:11 --innodb-flush-log-at-trx-commit=0 --skip-log-bin --max-connections=500 >/dev/null
-          until docker exec "$n-postgres" pg_isready -U idp -d idp >/dev/null 2>&1; do sleep 1; done
-          until docker exec "$n-mysql" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do sleep 1; done
-          {
-            echo "IDP_TEST_POSTGRES_URL=postgres://idp:idp-ci@127.0.0.1:5432/idp?sslmode=disable"
-            echo "IDP_TEST_MYSQL_URL=mysql://root:idp-ci@127.0.0.1:3306/idp"
-            echo "IDP_TEST_REQUIRE=postgres,mysql"
-          } >> "$GITHUB_ENV"
+          for hp in postgres:5432 mariadb:3306; do
+            h=${hp%%:*}; p=${hp##*:}
+            for i in $(seq 1 120); do (exec 3<>"/dev/tcp/$h/$p") 2>/dev/null && break; sleep 1; done
+            (exec 3<>"/dev/tcp/$h/$p") 2>/dev/null || { echo "$h:$p is not reachable"; exit 1; }
+          done
 
       - name: Test (all three databases)
         if: github.ref != 'refs/heads/main'
@@ -94,10 +104,6 @@ jobs:
       - name: Test with the race detector (all three databases)
         if: github.ref == 'refs/heads/main'
         run: backend/scripts/test.sh --race -timeout 60m
-
-      - name: Remove the databases
-        if: always()
-        run: docker rm -f "ci-${{ github.run_id }}-postgres" "ci-${{ github.run_id }}-mysql" >/dev/null 2>&1 || true
 
       # Everything above has passed. Only now is the build made and staged, on main.
       - name: Images, release files, staging (scripts/release/main-build.sh)
