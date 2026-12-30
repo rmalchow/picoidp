@@ -1,4 +1,4 @@
-{{define "subject"}}Eine Gruppenanfrage auf {{.Issuer}} wartet auf Ihre Freigabe{{end}}
+{{define "subject"}}Eine Gruppenanfrage auf {{.Issuer}} wartet auf deine Freigabe{{end}}
 {{define "body"}}Hallo {{.Name}},
 
 {{if eq .Kind "extend"}}{{.Requester}} (Benutzername {{.Username}}) möchte etwas länger
@@ -6,14 +6,14 @@ bleiben und bittet darum, die Mitgliedschaft in der Gruppe „{{.Group}}“
 zu verlängern, die am {{date .Expires}} endet.{{else}}{{.Requester}} (Benutzername {{.Username}}) möchte der Gruppe
 „{{.Group}}“ beitreten.{{end}}
 
-Hier können Sie die Anfrage freigeben oder ablehnen, zusammen mit allem
-anderen, was auf Sie wartet:
+Hier kannst du die Anfrage freigeben oder ablehnen, zusammen mit allem
+anderen, was auf dich wartet:
 
 {{.Link}}
 
-Sie erhalten diese E-Mail, weil Sie die Mitglieder dieser Gruppe ändern
-dürfen.
+Du erhältst diese E-Mail, weil du die Mitglieder dieser Gruppe ändern
+darfst.
 
-Vielen Dank, dass Sie sich darum kümmern,
+Vielen Dank, dass du dich darum kümmerst,
 {{.Issuer}}
 {{end}}

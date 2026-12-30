@@ -1,16 +1,16 @@
-{{define "subject"}}Bitte bestätigen Sie Ihre E-Mail-Adresse für {{.Issuer}}{{end}}
-{{define "body"}}Guten Tag,
+{{define "subject"}}Bitte bestätige deine E-Mail-Adresse für {{.Issuer}}{{end}}
+{{define "body"}}Hallo,
 
-vielen Dank für Ihre Registrierung auf {{.Issuer}}! Um Ihr Konto
-fertig einzurichten, bestätigen Sie bitte innerhalb von 24 Stunden mit
-diesem Link, dass diese Adresse Ihnen gehört:
+vielen Dank für deine Registrierung auf {{.Issuer}}! Um dein Konto
+fertig einzurichten, bestätige bitte innerhalb von 24 Stunden mit
+diesem Link, dass diese Adresse dir gehört:
 
 {{.Link}}
 
-Danach wählen Sie Ihr Passwort, und schon kann es losgehen.
+Danach wählst du dein Passwort, und schon kann es losgehen.
 
-Sie haben sich nicht registriert? Dann hat sich wahrscheinlich jemand
-bei der Adresse vertippt. Ignorieren Sie diese E-Mail einfach: Es wird
+Du hast dich nicht registriert? Dann hat sich wahrscheinlich jemand
+bei der Adresse vertippt. Ignoriere diese E-Mail einfach: Es wird
 kein Konto angelegt.
 
 Viele Grüße

@@ -1,17 +1,17 @@
-{{define "subject"}}Ihr Anmeldecode für {{.Issuer}}{{end}}
+{{define "subject"}}Dein Anmeldecode für {{.Issuer}}{{end}}
 {{define "body"}}Hallo{{if .Name}} {{.Name}}{{end}},
 
-hier ist der Code, den Sie auf {{.Issuer}} angefordert haben:
+hier ist der Code, den du auf {{.Issuer}} angefordert hast:
 
     {{.Code}}
 
-Geben Sie ihn einfach auf der Seite ein, die danach gefragt hat. Er
+Gib ihn einfach auf der Seite ein, die danach gefragt hat. Er
 gilt einmal, für die nächsten 10 Minuten und nur in dem Browser, in dem
-Sie ihn angefordert haben. Ist er abgelaufen, schickt Ihnen die Seite
+du ihn angefordert hast. Ist er abgelaufen, schickt dir die Seite
 gern einen neuen.
 
-Sie haben keinen Code angefordert? Dann können Sie diese E-Mail
-einfach ignorieren: An Ihrem Konto ändert sich nichts.
+Du hast keinen Code angefordert? Dann kannst du diese E-Mail
+einfach ignorieren: An deinem Konto ändert sich nichts.
 
 Viele Grüße
 {{.Issuer}}
