@@ -71,10 +71,10 @@
     --color-text: #e6e9ee;
     --color-text-muted: #9aa3b0;
     --color-text-inverse: #0e1116;
-    --color-primary: #7ab4ff;
-    --color-primary-hover: #9cc7ff;
+    --color-primary: #5e93c9;
+    --color-primary-hover: #8eb3d9; /* the kit: the primary mixed 30% with white */
     --color-primary-subtle: #16243a;
-    --color-link: #7ab4ff;
+    --color-link: #5e93c9;
     --color-topbar-bg: #161a20;
     --color-code-bg: #232932;
   }
@@ -86,7 +86,7 @@ body {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: var(--font-sans, system-ui, sans-serif); /* the idp's /static/fonts/fonts.css (theme-fonts) */
+  font-family: 'Roboto Condensed', system-ui, sans-serif; /* bundled: styles/fonts.css */
   font-size: var(--font-size-m);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -122,12 +122,38 @@ a:hover { color: var(--color-primary-hover); }
 .sub { font-weight: 500; font-size: var(--font-size-m); color: var(--color-text-muted); letter-spacing: 0; }
 /* The keyhole mark, as on the sign-in pages. */
 .brand-mark { display: block; height: 1.5rem; width: auto; aspect-ratio: 3 / 2; flex: none; }
+/* The picoapps default blue (#0b5cad; #5e93c9 in the dark theme), as the admin app's mark. */
+.brand-mark { color: var(--color-primary); }
 .brand .name { font-weight: 700; letter-spacing: -0.02em; }
 .top .open {
   margin-left: auto; padding: var(--space-1) var(--space-3); border-radius: var(--radius-m);
   color: var(--color-primary); font-weight: 600; font-size: var(--font-size-s); text-decoration: none;
 }
 .top .open:hover { background: var(--color-surface-hover); color: var(--color-primary-hover); }
+
+/* The search (docs-search): the box in the top bar, and the list under it. Classes only; no inline style. */
+[hidden] { display: none !important; }
+.sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.search { position: relative; margin-left: auto; }
+.search input {
+  width: 14rem; padding: var(--space-1) var(--space-2); font: inherit; font-size: var(--font-size-s);
+  color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+}
+.search + .open { margin-left: var(--space-3); }
+.results {
+  position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 2; display: none;
+  width: min(28rem, 90vw); max-height: 60vh; overflow: auto; margin: 0; padding: var(--space-2);
+  list-style: none; background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+}
+.results.is-open { display: block; }
+.results li { padding: var(--space-2); }
+.results a { font-weight: 600; }
+.results .excerpt { margin: var(--space-1) 0 0; font-size: var(--font-size-s); color: var(--color-text-muted); }
+.results mark { background: var(--color-primary-subtle); color: inherit; }
 
 /* ---- shell: the menu beside the text, or above it on a narrow screen ----------------------- */
 .shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: calc(100vh - var(--topbar-height)); }
@@ -164,6 +190,7 @@ main { min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--spa
 
 @media (max-width: 48rem) {
   .top { gap: var(--space-2); padding: 0 var(--space-3); }
+  .search input { width: 9rem; }
   .shell { display: block; }
   .side { display: none; }
   .menu { display: block; }

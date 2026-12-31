@@ -4,6 +4,25 @@ All notable changes to PicoIDP are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.9] - 2026-12-31
+
+### Added
+
+- **The documentation is searchable in the browser.** The build indexes every page; a search box in the top bar lists
+  the pages that match, with an excerpt. It needs no server search, and the policy allows the search script for the
+  documentation only.
+- **`idp docs export <dir>` writes the documentation to a folder** as plain files, under the paths the server uses.
+  It needs no settings. A folder that already holds files is refused, and nothing is written. (Added in 0.9.8.)
+- **A compact page for agents** (`/docs/for-agents/`): the endpoints, clients, settings and commands in one place.
+
+### Changed
+
+- **The documentation lives in `docs/public/`** (user and administrator pages alike). The web addresses are unchanged.
+  (Since 0.9.8.)
+- **Documentation pages are cached for 15 minutes**; the hashed assets for a year. (Since 0.9.8.)
+- **The documentation uses Roboto Condensed**, bundled with the site, in light and dark mode. Its logo is the primary
+  colour, and the dark-mode colours follow the apps' derivation of the default blue.
+
 ## [0.9.6] - 2026-12-30
 
 ### Changed

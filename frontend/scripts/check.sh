@@ -31,12 +31,13 @@ node_modules/.bin/ng test admin --watch=false
 
 # The documentation site: astro build writes ../backend/internal/docs/dist/site and fails on a
 # content error or a broken /docs link. The /docs CSP allows no inline script or style
-# (openspec docs-site design.md Decision 6): the built pages must carry none.
+# (openspec docs-site design.md Decision 6): the built pages must carry none. A script is allowed only as a file
+# of the site, `<script src=…>` (the search, openspec docs-search).
 cd ../docs/site
 export ASTRO_TELEMETRY_DISABLED=1
 [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
 node_modules/.bin/astro build
-if grep -rlE '<script|<style|<[a-zA-Z][^>]*[[:space:]]style=' ../../backend/internal/docs/dist/site; then
+if grep -rlP '<script(?![^>]*\ssrc=)|<style|<[a-zA-Z][^>]*\sstyle=' ../../backend/internal/docs/dist/site; then
 	echo "docs: the pages above carry an inline script or style, which the /docs CSP blocks" >&2
 	exit 1
 fi

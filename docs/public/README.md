@@ -29,3 +29,7 @@ PicoIDP is an identity provider: the one place where people sign in, and from wh
 - [Security considerations](security.md): the security model from the operator's side, and a hardening checklist
 - [Example deployments](example-deployments.md): five deployment sketches, from a single SQLite host to Kubernetes
 - [Troubleshooting](troubleshooting.md): start errors, sign-in and client problems, mail that does not arrive, and getting back into a locked admin app
+
+## For agents
+
+- [For agents](for-agents.md): the endpoints, clients, settings and commands in one compact page, for an agent or a person in a hurry

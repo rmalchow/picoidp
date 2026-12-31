@@ -60,8 +60,8 @@ func TestMount(t *testing.T) {
 			t.Errorf("%s: CSP %q", c.target, w.Header().Get("Content-Security-Policy"))
 		}
 	}
-	if strings.Contains(CSP, "script-src") || strings.Contains(CSP, "unsafe-inline") {
-		t.Errorf("CSP allows scripts or inline styles: %s", CSP)
+	if strings.Contains(CSP, "unsafe-inline") || strings.Contains(CSP, "'unsafe-eval'") {
+		t.Errorf("CSP allows inline script or style, or eval: %s", CSP)
 	}
 	if w := get(site, "GET", "/docs/"); w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Errorf("/docs/: Content-Type %q", w.Header().Get("Content-Type"))
@@ -80,5 +80,28 @@ func TestNotBuilt(t *testing.T) {
 	w := get(nil, "GET", "/docs/")
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "not built") || w.Header().Get("Content-Security-Policy") != CSP {
 		t.Errorf("%d %q", w.Code, w.Body.String())
+	}
+}
+
+// The search (docs-search): the documentation's policy allows the site's own scripts and workers, WebAssembly under
+// 'wasm-unsafe-eval', and nothing inline; and the index files are served like any other file.
+func TestSearchPolicyAndIndex(t *testing.T) {
+	withIndex := fstest.MapFS{
+		"index.html":                {Data: []byte("<h1>Documentation</h1>")},
+		"pagefind/pagefind.js":      {Data: []byte("export {}")},
+		"_astro/search.D3f4a5b6.js": {Data: []byte("1")},
+	}
+	w := get(withIndex, "GET", "/docs/pagefind/pagefind.js")
+	if w.Code != 200 || w.Body.String() != "export {}" || w.Header().Get("Cache-Control") != "public, max-age=900" {
+		t.Errorf("pagefind.js: %d %q %q", w.Code, w.Body.String(), w.Header().Get("Cache-Control"))
+	}
+	csp := get(withIndex, "GET", "/docs/").Header().Get("Content-Security-Policy")
+	for _, want := range []string{"default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self'", "connect-src 'self'", "frame-ancestors 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("policy %q lacks %q", csp, want)
+		}
+	}
+	if strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "'unsafe-eval'") {
+		t.Errorf("policy allows inline or eval: %q", csp)
 	}
 }
