@@ -24,7 +24,7 @@ order: 2
 harbor.rand0m.me/public/picoidp:<tag>
 ```
 
-- Tags: the short commit SHA of each build of main (CI stages every push; a SHA tag is one build), the version
+- Tags: the short commit SHA of each build of main (CI stages each build of main; a SHA tag is one build), the version
   of each release (`vX.Y.Z`), which names the same image as that release's commit, and `latest`, which names the
   highest released version. Release notes and downloads: `https://git.rand0m.me/share/picoidp/releases/latest`.
   Pin a version tag in production so an upgrade is a deliberate change of one line.

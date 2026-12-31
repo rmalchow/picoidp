@@ -2,7 +2,7 @@
 # step runs in order and any failure fails the whole job. Nothing is split into several jobs, so nothing is handed
 # between jobs as an artifact.
 #
-#   every push and pull request   the frontend check (frontend/scripts/check.sh), the backend check
+#   every pull request            the frontend check (frontend/scripts/check.sh), the backend check
 #                                 (backend/scripts/check.sh), openspec validate, helm lint, and the test suite
 #                                 (backend/scripts/test.sh) with PostgreSQL and MariaDB started for it
 #   main only                     the race suite instead of the plain one, then the build: the images (linux/amd64
@@ -21,7 +21,7 @@
 name: ci
 on:
   push:
-    branches: ["**"]
+    branches: [main]   # main only: a merge builds and stages the release; other branches run only through their MR
   pull_request:
   workflow_dispatch:
 
