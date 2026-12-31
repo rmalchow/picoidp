@@ -307,6 +307,7 @@ func Mount(d Deps) Mounts {
 			h.mountAdminHost(mux)
 			h.mountAdminEntry(mux)
 			h.mountAdminApp(mux, admin, h.adminGate)
+			h.mountDocsRedirect(mux)
 			h.mountShared(mux, true)
 		}
 	}

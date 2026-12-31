@@ -106,6 +106,22 @@ func (h *handler) toAdminHost(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusPermanentRedirect)
 }
 
+// mountDocsRedirect answers /docs and /docs/… on the admin host with 302 to the same path and query on the base
+// host, where the documentation is served (platform spec: Embedded documentation). A temporary answer: the
+// documentation may move.
+func (h *handler) mountDocsRedirect(mux *http.ServeMux) {
+	to := func(w http.ResponseWriter, r *http.Request) {
+		target := h.baseURL + r.URL.EscapedPath()
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Location", target)
+		w.WriteHeader(http.StatusFound)
+	}
+	mux.HandleFunc("GET /docs", to)
+	mux.HandleFunc("GET /docs/{path...}", to)
+}
+
 // adminLogin is GET /admin/login: the authorization-code flow with PKCE against the base host, for
 // the built-in admin client.
 func (h *handler) adminLogin(w http.ResponseWriter, r *http.Request) {

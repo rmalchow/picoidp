@@ -93,8 +93,9 @@ func notFound(w http.ResponseWriter, r *http.Request, site fs.FS) {
 	serve(w, r, site, "404.html", http.StatusNotFound)
 }
 
-// serve writes the file p. Files under _astro/ carry a content hash in their name and never change;
-// everything else is revalidated.
+// serve writes the file p. Files under _astro/ carry a content hash in their name and never change; every
+// other page is cached for 15 minutes. The contents are read from the embedded filesystem per request; only the
+// structure of the site is ever held in memory.
 func serve(w http.ResponseWriter, r *http.Request, site fs.FS, p string, status int) {
 	f, err := site.Open(p)
 	if err != nil {
@@ -111,7 +112,7 @@ func serve(w http.ResponseWriter, r *http.Request, site fs.FS, p string, status 
 	if strings.HasPrefix(p, "_astro/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", "public, max-age=900")
 	}
 	if status != http.StatusOK {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

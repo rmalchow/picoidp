@@ -36,18 +36,18 @@ func TestMount(t *testing.T) {
 		status                        int
 	}{
 		{"/docs", "/docs/", "", "", 308},
-		{"/docs/", "", "no-cache", "<h1>Documentation</h1>", 200},
+		{"/docs/", "", "public, max-age=900", "<h1>Documentation</h1>", 200},
 		{"/docs/users", "/docs/users/", "", "", 308},
-		{"/docs/users/", "", "no-cache", "<h1>For users</h1>", 200},
-		{"/docs/users/passkeys/", "", "no-cache", "<h1>Passkeys</h1>", 200},
+		{"/docs/users/", "", "public, max-age=900", "<h1>For users</h1>", 200},
+		{"/docs/users/passkeys/", "", "public, max-age=900", "<h1>Passkeys</h1>", 200},
 		{"/docs/users/passkeys", "/docs/users/passkeys/", "", "", 308},
 		{"/docs/_astro/Page.D2kq9x1a.css", "", "public, max-age=31536000, immutable", "body{}", 200},
-		{"/docs/users/nope/", "", "no-cache", "<h1>Page not found</h1>", 404},
-		{"/docs/_astro/Page.AAAAAAAA.css", "", "no-cache", "<h1>Page not found</h1>", 404},
-		{"/docs/admin/", "", "no-cache", "<h1>Page not found</h1>", 404},
+		{"/docs/users/nope/", "", "public, max-age=900", "<h1>Page not found</h1>", 404},
+		{"/docs/_astro/Page.AAAAAAAA.css", "", "public, max-age=900", "<h1>Page not found</h1>", 404},
+		{"/docs/admin/", "", "public, max-age=900", "<h1>Page not found</h1>", 404},
 		{"/docs/users?x=1", "/docs/users/?x=1", "", "", 308},
-		{"/docs/_astro/", "", "no-cache", "<h1>Page not found</h1>", 404},
-		{"/docs/_astro/Page.D2kq9x1a.css/", "", "no-cache", "<h1>Page not found</h1>", 404},
+		{"/docs/_astro/", "", "public, max-age=900", "<h1>Page not found</h1>", 404},
+		{"/docs/_astro/Page.D2kq9x1a.css/", "", "public, max-age=900", "<h1>Page not found</h1>", 404},
 	} {
 		w := get(site, "GET", c.target)
 		if w.Code != c.status || w.Header().Get("Location") != c.location || w.Header().Get("Cache-Control") != c.cache {

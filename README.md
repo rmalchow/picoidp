@@ -37,7 +37,7 @@ SAML, no federation, no sidecars.
 - **Configuration as code**: environment variables, plus an optional settings file that pins
   sign-in policy and theming.
 - Image: `harbor.rand0m.me/public/picoidp:<version>` (distroless, about 12 MB to download).
-- Documentation: served by every instance at `/docs/`; sources in `docs/admin` and `docs/users`.
+- Documentation: served by every instance at `/docs/`; sources in `docs/public`.
 
 ## Screenshots
 
@@ -57,7 +57,7 @@ four steps. Ready-made deployments in [`deploy/`](deploy/README.md): Docker Comp
 PostgreSQL or MariaDB (`deploy/compose/`), and a Helm chart for Kubernetes
 (`oci://harbor.rand0m.me/public/charts/picoidp`, SQLite or PostgreSQL). More (a separate admin
 host, preconfigured themes and sign-in policy, backups, upgrades): `deploy/README.md` and
-`/docs/admin/` on your instance.
+`/docs/run-overview/` on your instance.
 
 ## Development
 

@@ -34,7 +34,7 @@ import { language } from '@idp/i18n/messages';
       <router-outlet />
     </main>
 
-    <kit-footer name="PicoIDP" [version]="footerBuild()" githubHref="https://git.rand0m.me/share/picoidp" githubLabel="GitHub" />
+    <kit-footer name="PicoIDP" [version]="footerBuild()" docsHref="/docs/" [docsLabel]="kt('footer.docs')" githubHref="https://git.rand0m.me/share/picoidp" githubLabel="GitHub" />
   `,
 })
 export class App {

@@ -396,25 +396,29 @@ include path; it is source, not a library.
 ## The documentation site
 
 `docs/site/` is a plain Astro project (one dependency, `astro`, pinned; its own `package-lock.json`)
-that builds the documentation from the Markdown in `docs/users/` (the user guide) and `docs/admin/`
-(the administrator guide). The binary embeds the build and serves it at `/docs/` on the base host,
-public, under a CSP without scripts or inline styles (openspec change `docs-site`).
+that builds the documentation from the Markdown in `docs/public/`, the one folder of pages for everybody
+who uses, administers or runs PicoIDP. The binary embeds the build and serves it at `/docs/` on the base
+host, public, under a CSP without scripts or inline styles (openspec change `docs-users-folder`, which
+replaced the two folders `docs/public` and `docs/admin`).
 
-- **Content contract.** A page is `docs/<section>/<slug>.md`, flat, its name lower-case letters,
-  digits and hyphens; its URL `/docs/<section>/<slug>/`. Frontmatter `title` (string), `description`
-  (string), `order` (number, unquoted; ascending in the sidebar and lists). Plain Markdown with GFM
-  tables and fenced code; the layout renders `title` as the page's `<h1>`, so body headings start at
-  `##`. Links absolute, `/docs/users/<slug>/` or `/docs/admin/<slug>/`, optionally with a
-  `#heading-id` (GitHub-style: `## Who may sign in` → `#who-may-sign-in`). Images, if any, as relative
-  files beside the page. No raw HTML with `style` or `<script>`. Diagrams are SVG files beside the page
-  (`<page>-<what>.svg`), never ASCII art: drawn in the light palette with `fill`/`stroke` attributes
-  only (no `<style>`, which `ui-check` refuses anywhere in the build output), `role="img"` with
-  `<title>` and `<desc>`, no external references; the docs CSS inverts them in dark mode. Alt text says
-  what the diagram shows.
-- **What fails the build**: a missing or mistyped frontmatter key, a file name outside
-  `[a-z0-9-]`, a missing image, and any `/docs/…` link to a page or heading id that does not exist
-  (listed as `page → link`). An empty or missing section only warns ("The collection … does not exist
-  or is empty", once per listing; harmless) and shows "No pages yet."
+- **Content contract.** A page is `docs/public/<name>.md`, flat, its name lower-case letters, digits and
+  hyphens; its URL `/docs/<name>/`. The first line is the title, `# Title`; there is no front matter. The
+  menu is `docs/public/README.md`: its `##` headings are the groups, its list entries the pages, each as
+  `- [Title](name.md): description`. Every page is named there once. Plain Markdown with GFM tables, task
+  lists and fenced code. Links between pages are file links, `[Remember me](signing-in.md#remember-me)`:
+  they open the file in a git server, and the build turns them into `/docs/signing-in/#remember-me`.
+  Heading links name the GitHub-style slug (`## Remember me` → `#remember-me`). Pictures are WebP files in
+  `docs/public/images/`, shown as `![What it shows](images/name.webp)`; the description is required.
+  Every picture is listed in `docs/site/shots.json` with `shows`, and either `"drawn": true` (a diagram:
+  dark mode turns it over) or `taken` (the date of a screenshot). A diagram's SVG source is in
+  `docs/site/drawings/`, with the steps to convert it (its README). No raw HTML outside code, no
+  `style` or script.
+- **What fails the build**, all named at once: a block at the top of a file or a name outside `[a-z0-9-]`;
+  a page missing from the menu, or a menu entry without a page; a picture that is missing, unused, without a
+  description or not in `shots.json`; a link to a page or heading that does not exist (listed as
+  `page → link`); a drawing the built pages do not show; a symbolic link in `docs/public`; more than 3 MB.
+  The checks are in `docs/site/check.mjs`, tested by `npm test` in `docs/site/`. An empty menu only says
+  "there are no pages yet".
 - **Dev loop.** `dev up` starts `docs` (`node:24-bookworm-slim`, `astro dev` on 4430, its
   `node_modules` in `development/data/docs/`). Traefik routes `https://www.$BASE_DOMAIN/docs…` to it,
   and also Vite's own paths (`/@vite/`, `/@id/`, `/@fs/`, `/src/`, `/node_modules/`), because Astro
