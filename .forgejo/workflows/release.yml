@@ -18,7 +18,6 @@ on:
 
 jobs:
   promote:
-    name: Promote a tagged build to a release
     runs-on: ondaire
     container: { image: "git.rand0m.me/share/ci-go:latest" }   # crane, helm, jq; the images are tagged with crane
     steps:
