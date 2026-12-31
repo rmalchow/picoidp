@@ -42,6 +42,10 @@ func main() {
 		fmt.Fprintln(os.Stdout, "picoidp", version)
 		return
 	}
+	// `idp docs export <dir>` writes the embedded documentation to a folder and exits, before any setting is read.
+	if len(os.Args) >= 2 && os.Args[1] == "docs" {
+		os.Exit(runDocs(os.Args[2:], os.Stderr))
+	}
 	// The process runs in UTC (platform "Times in UTC"): every time.Now() is UTC, log timestamps
 	// and bound query parameters included, whatever TZ says. Here, not in run(), which tests call.
 	time.Local = time.UTC
