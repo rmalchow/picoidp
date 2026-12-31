@@ -170,7 +170,13 @@ export async function finish(dir, sources) {
   const all = new Set([...files.map((file) => file.address), ...pages.keys()]);
   for (const [page, html] of pages) {
     mistakes.push(...checkPage(html, own).map((mistake) => `${page}: ${mistake}`));
-    if (/<script|<style|\sstyle="|\son\w+="/i.test(html)) mistakes.push(`${page}: a script or a style in the page`);
+    // A script is allowed only as a file of the site: `<script src="…"></script>`, with nothing inline (docs-search
+    // design). A style is never allowed in the page; neither is an event attribute.
+    const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi);
+    for (const [, attributes, body] of scripts) {
+      if (!/\ssrc="\/docs\/_astro\/[^"]+"/.test(attributes) || body.trim() !== '') mistakes.push(`${page}: a script that is not a file of the site`);
+    }
+    if (/<script\b(?![^>]*\ssrc=)/i.test(html) || /<style|\sstyle="|\son\w+="/i.test(html)) mistakes.push(`${page}: a script or a style in the page`);
     for (const [, href] of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
       // Only the site's own addresses: /static/ (the font, the icon) is the idp's, and another server is not opened.
       if (!href.startsWith('/docs') && !href.startsWith('#')) continue;

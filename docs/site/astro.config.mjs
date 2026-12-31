@@ -7,6 +7,7 @@ import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, passthroughImageService } from 'astro/config';
 import { finish, readSources } from './check.mjs';
+import { indexSite } from './search.mjs';
 
 const users = fileURLToPath(new URL('../public/', import.meta.url));
 const shots = fileURLToPath(new URL('./shots.json', import.meta.url));
@@ -22,6 +23,9 @@ const checked = {
         throw new Error(`the documentation has mistakes:\n  ${mistakes.join('\n  ')}`);
       }
       logger.info(`${pages} pages, ${Math.round(bytes / 1024)} KB`);
+      // After the checks: an index of a site that failed them would be an index of mistakes.
+      const indexed = await indexSite(fileURLToPath(dir));
+      logger.info(`search index: ${indexed} pages`);
     },
   },
 };

@@ -27,10 +27,11 @@ func Site() (fs.FS, bool) {
 	return sub, true
 }
 
-// CSP is the Content-Security-Policy of every documentation response: no script, no inline style,
-// no form (docs-site design.md Decision 6).
-const CSP = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; " +
-	"form-action 'none'; frame-ancestors 'none'"
+// CSP is the Content-Security-Policy of every documentation response: scripts, workers and connections only from the
+// site itself (the search, docs-search design), WebAssembly only under 'wasm-unsafe-eval', no inline style, no form,
+// no framing (docs-site design.md Decision 6).
+const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; " +
+	"style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // Mount adds GET /docs and GET /docs/{path...}, serving site (nil: not built, 503).
 func Mount(mux *http.ServeMux, site fs.FS) {
