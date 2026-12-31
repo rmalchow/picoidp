@@ -1,48 +1,27 @@
 // @ts-check
-// The documentation site (openspec docs-site, design.md). Static output under /docs, written into
-// backend/internal/docs/dist/site, which the idp binary embeds. Nothing inline: the idp serves /docs
-// with a CSP that allows no script and no inline style (design.md Decision 6).
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { join, sep } from 'node:path';
+// The documentation site (openspec docs-site, docs-users-folder design). Static output under /docs, written into
+// backend/internal/docs/dist/site, which the idp binary embeds. Nothing inline: the idp serves /docs with a CSP that
+// allows no script and no inline style (docs-site design.md Decision 6). The pages are read from docs/public, where
+// every page is a file of its own; check.mjs holds what must hold for them.
+import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'astro/config';
+import { defineConfig, passthroughImageService } from 'astro/config';
+import { finish, readSources } from './check.mjs';
 
-/**
- * After the build, over every built page: GFM table alignment (`|:--|--:|`), which renders as
- * style="text-align: …" and is blocked by the CSP, becomes class="align-…" (docs.css); and every
- * link to /docs/… must name a built page and, with a #fragment, a heading id on it, or the build
- * fails listing the broken links (docs-site design.md Decisions 2 and 6). Build only.
- * @type {import('astro').AstroIntegration}
- */
-const postBuild = {
-  name: 'idp-docs-post-build',
+const users = fileURLToPath(new URL('../public/', import.meta.url));
+const shots = fileURLToPath(new URL('./shots.json', import.meta.url));
+
+/** @type {import('astro').AstroIntegration} */
+const checked = {
+  name: 'idp-docs',
   hooks: {
     'astro:build:done': async ({ dir, logger }) => {
-      const root = fileURLToPath(dir);
-      /** @type {Map<string, string>} page URL (/docs/users/x/) → its HTML */
-      const pages = new Map();
-      for (const name of await readdir(root, { recursive: true })) {
-        if (!name.endsWith('.html')) continue;
-        const file = join(root, name);
-        const html = await readFile(file, 'utf8');
-        const out = html.replace(/ style="text-align: ?(left|center|right);?"/g, ' class="align-$1"');
-        if (out !== html) await writeFile(file, out);
-        const rel = name.split(sep).join('/');
-        pages.set('/docs/' + rel.replace(/(^|\/)index\.html$/, '$1'), out);
+      const { pages, bytes, mistakes } = await finish(fileURLToPath(dir), await readSources(users, shots));
+      if (mistakes.length) {
+        await rm(dir, { recursive: true }); // or the next server would have it inside
+        throw new Error(`the documentation has mistakes:\n  ${mistakes.join('\n  ')}`);
       }
-      const broken = [];
-      for (const [page, html] of pages) {
-        for (const [, href] of html.matchAll(/<a\s[^>]*?\bhref="(\/docs\/[^"]*)"/g)) {
-          const [path, fragment] = href.split('#');
-          const target = pages.get(path) ?? pages.get(path + '/');
-          const ids = target && new Set([...target.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]));
-          if (!target || (fragment && !ids.has(decodeURIComponent(fragment)))) broken.push(`${page} → ${href}`);
-        }
-      }
-      if (broken.length) {
-        throw new Error(`broken documentation links:\n  ${[...new Set(broken)].join('\n  ')}`);
-      }
-      logger.info(`${pages.size} pages, every /docs/ link resolves`);
+      logger.info(`${pages} pages, ${Math.round(bytes / 1024)} KB`);
     },
   },
 };
@@ -51,12 +30,17 @@ export default defineConfig({
   base: '/docs',
   outDir: '../../backend/internal/docs/dist/site',
   build: { format: 'directory', inlineStylesheets: 'never' },
-  // Shiki writes style="" on every token; fenced code is styled by docs.css instead.
+  // Colours in code would be styles of their own.
   markdown: { syntaxHighlight: false },
-  integrations: [postBuild],
+  // Pictures are stored in their final size; no image service is needed, and the pages' own are not converted.
+  image: { service: passthroughImageService() },
+  integrations: [checked],
   devToolbar: { enabled: false },
-  // astro dev runs behind Traefik, which routes /docs (and Vite's own paths) to it: the HMR socket
-  // must live under /docs too (design.md Decision 9). The pages and their images live outside the
-  // project (../users, ../admin): dev serves an image only from an allowed directory.
-  vite: { server: { ws: { path: '/docs/__hmr' }, fs: { allow: ['.', '../users', '../admin'] } } },
+  vite: {
+    // A small picture inlined as a data: address would be blocked by the policy (img-src 'self').
+    build: { assetsInlineLimit: 0 },
+    // astro dev runs behind Traefik, which routes /docs (and Vite's own paths) to it: the HMR socket must live under
+    // /docs too. The pages and their pictures live outside the project (../public): dev serves them from there only.
+    server: { ws: { path: '/docs/__hmr' }, fs: { allow: ['.', '../public'] } },
+  },
 });

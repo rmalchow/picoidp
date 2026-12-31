@@ -202,7 +202,7 @@ services:
       - "traefik.http.services.admin-ui.loadbalancer.server.port=4410"
 
   # The documentation site (docs/site) under astro dev with live reload, at
-  # https://www.${BASE_DOMAIN}/docs/; the content is docs/users/*.md and docs/admin/*.md. Astro runs
+  # https://www.${BASE_DOMAIN}/docs/; the content is docs/public/*.md. Astro runs
   # Vite with base /, so its dev page also loads /@vite/…, /@id/…, /@fs/…, /src/… and
   # /node_modules/…: those go here too (the idp uses none of them on www), and the HMR socket is set
   # to /docs/__hmr in astro.config.mjs. Everything else, /static (font, favicon) included, stays with

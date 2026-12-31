@@ -591,12 +591,19 @@ func TestAdminHost(t *testing.T) {
 				t.Errorf("/favicon.ico on %s: %d %s", h, resp.StatusCode, resp.Header.Get("Content-Type"))
 			}
 		}
-		// The documentation is served on the base host only (docs-site design.md Decision 7).
+		// The documentation is served on the base host; the admin host redirects to it with 302 (platform spec:
+		// Embedded documentation).
 		if resp := f.req("GET", baseHost, "/docs/", nil); resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != docs.CSP {
 			t.Errorf("/docs/ on the base host: %d", resp.StatusCode)
 		}
-		if resp := f.req("GET", adminHost, "/docs/", nil); resp.StatusCode != 404 {
-			t.Errorf("/docs/ on the admin host: %d", resp.StatusCode)
+		for _, c := range []struct{ path, to string }{
+			{"/docs/", testIssuer + "/docs/"},
+			{"/docs", testIssuer + "/docs"},
+			{"/docs/signing-in/?x=1", testIssuer + "/docs/signing-in/?x=1"},
+		} {
+			if resp := f.req("GET", adminHost, c.path, nil); resp.StatusCode != 302 || resp.Header.Get("Location") != c.to {
+				t.Errorf("%s on the admin host: %d %s, want 302 to %s", c.path, resp.StatusCode, resp.Header.Get("Location"), c.to)
+			}
 		}
 		if resp := f.req("GET", baseHost, "/admin/folders?x=1", nil); resp.StatusCode != 308 || resp.Header.Get("Location") != testAdminURL+"/admin/folders" {
 			t.Errorf("/admin on the base host: %d %s", resp.StatusCode, resp.Header.Get("Location"))

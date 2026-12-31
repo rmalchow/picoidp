@@ -36,8 +36,6 @@
   --color-link: var(--blue-600);
   --color-topbar-bg: var(--white);
   --color-code-bg: var(--gray-100);
-  --shadow-card: 0 1px 2px rgb(22 26 32 / 0.04), 0 4px 12px rgb(22 26 32 / 0.04);
-  --card-border: transparent;
 
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --font-size-xs: 0.8125rem;
@@ -79,8 +77,6 @@
     --color-link: #7ab4ff;
     --color-topbar-bg: #161a20;
     --color-code-bg: #232932;
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
-    --card-border: var(--color-border);
   }
 }
 
@@ -105,8 +101,11 @@ img { max-width: 100%; height: auto; }
 a { color: var(--color-link); text-underline-offset: 0.15em; }
 a:hover { color: var(--color-primary-hover); }
 :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.muted { color: var(--color-text-muted); }
-.lead { font-size: var(--font-size-l); color: var(--color-text-muted); margin-bottom: var(--space-5); }
+.skip {
+  position: absolute; left: var(--space-3); top: -4rem; padding: var(--space-2) var(--space-3);
+  background: var(--color-surface); color: var(--color-text); border-radius: var(--radius-m); z-index: 1;
+}
+.skip:focus { top: var(--space-3); }
 
 /* ---- top bar (idp-shared/src/top-bar.ts) ------------------------------------------------------- */
 .top {
@@ -124,57 +123,52 @@ a:hover { color: var(--color-primary-hover); }
 /* The keyhole mark, as on the sign-in pages. */
 .brand-mark { display: block; height: 1.5rem; width: auto; aspect-ratio: 3 / 2; flex: none; }
 .brand .name { font-weight: 700; letter-spacing: -0.02em; }
+.top .open {
+  margin-left: auto; padding: var(--space-1) var(--space-3); border-radius: var(--radius-m);
+  color: var(--color-primary); font-weight: 600; font-size: var(--font-size-s); text-decoration: none;
+}
+.top .open:hover { background: var(--color-surface-hover); color: var(--color-primary-hover); }
 
-/* ---- shell: sidebar and main (admin app.ts, sidebar.ts) --------------------------------- */
-.shell { min-height: calc(100vh - var(--topbar-height)); }
-.shell.with-side { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+/* ---- shell: the menu beside the text, or above it on a narrow screen ----------------------- */
+.shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: calc(100vh - var(--topbar-height)); }
 .side {
-  display: flex; flex-direction: column; gap: 2px;
   padding: var(--space-4) var(--space-3);
   background: var(--color-surface-sunken); border-right: 1px solid var(--color-border);
 }
-.side a {
+.menu { display: none; border-bottom: 1px solid var(--color-border); background: var(--color-surface-sunken); }
+.menu summary {
+  padding: var(--space-3) var(--space-4); cursor: pointer; font-weight: 600; color: var(--color-text);
+  list-style: none;
+}
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: '+'; float: right; color: var(--color-text-muted); }
+.menu[open] summary::after { content: '\2212'; }
+.menu nav { padding: 0 var(--space-4) var(--space-4); }
+.prose ul.contains-task-list { list-style: none; padding-left: 0; }
+.prose input[type='checkbox'] { margin: 0 var(--space-2) 0 0; accent-color: var(--color-primary); }
+
+nav a {
   display: flex; align-items: center; min-height: 2.25rem; padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-m); color: var(--color-text); font-weight: 500; text-decoration: none; line-height: 1.3;
 }
-.side a:hover { background: var(--color-surface-hover); color: var(--color-text); }
-.side a[aria-current='page'] { background: var(--color-primary-subtle); color: var(--color-primary); }
-.side a.top-link { font-weight: 600; }
-.side a.top-link[aria-expanded='true']:not([aria-current]) { color: var(--color-primary); }
-.side .sub-list { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 var(--space-2) var(--space-3); padding-left: var(--space-2); border-left: 1px solid var(--color-border); }
-.side .sub-list a { min-height: 2rem; font-weight: 400; font-size: var(--font-size-s); }
-.side p { margin: 0; padding: 0 var(--space-3); }
-.side p.sub-item { padding-left: var(--space-5); font-size: var(--font-size-s); }
+nav a:hover { background: var(--color-surface-hover); color: var(--color-text); }
+nav a[aria-current='page'] { background: var(--color-primary-subtle); color: var(--color-primary); }
+nav a.top-link { font-weight: 600; margin-bottom: var(--space-2); }
+nav .group {
+  margin: var(--space-4) 0 var(--space-1); padding: 0 var(--space-3);
+  color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+}
+nav ul { list-style: none; margin: 0; padding: 0; }
+nav li a { min-height: 2rem; font-weight: 400; font-size: var(--font-size-s); }
 main { min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--space-6) var(--space-6) var(--space-7); }
-.shell:not(.with-side) main { margin: 0 auto; }
 
 @media (max-width: 48rem) {
-  .sub { display: none; }
   .top { gap: var(--space-2); padding: 0 var(--space-3); }
-  .shell.with-side { display: block; }
-  .side { border-right: 0; border-bottom: 1px solid var(--color-border); }
+  .shell { display: block; }
+  .side { display: none; }
+  .menu { display: block; }
   main { padding: var(--space-5) var(--space-4) var(--space-6); }
 }
-
-/* ---- cards and page lists ----------------------------------------------------------------- */
-.card {
-  padding: var(--space-5);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-l);
-  box-shadow: var(--shadow-card);
-}
-.card > :last-child { margin-bottom: 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: var(--space-5); }
-.cards h2 { font-size: var(--font-size-xl); }
-.cards h2 a { color: var(--color-text); text-decoration: none; }
-.cards h2 a:hover { color: var(--color-primary); }
-.toc { list-style: none; padding: 0; }
-.toc li { display: flex; flex-direction: column; padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
-.toc li:first-child { border-top: 0; }
-.toc.card { padding: var(--space-2) var(--space-5); }
-.toc li a { font-weight: 600; }
-.toc li span { color: var(--color-text-muted); font-size: var(--font-size-s); }
 
 /* ---- the Markdown body ------------------------------------------------------------------- */
 .prose h2 { margin-top: var(--space-6); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
@@ -188,6 +182,8 @@ main { min-width: 0; width: 100%; max-width: var(--page-max); padding: var(--spa
   background: var(--color-primary-subtle); border-radius: 0 var(--radius-m) var(--radius-m) 0;
 }
 .prose blockquote > :last-child { margin-bottom: 0; }
+.prose .picture { display: block; margin: var(--space-5) 0; }
+.prose .picture img { display: block; border: 1px solid var(--color-border); border-radius: var(--radius-m); }
 code { font-family: var(--font-mono); font-size: 0.85em; }
 :not(pre) > code { padding: 0.1em 0.35em; border-radius: var(--radius-s); background: var(--color-code-bg); }
 pre {
@@ -202,24 +198,9 @@ td { background: var(--color-surface-raised); }
 .align-center { text-align: center; }
 .align-right { text-align: right; }
 
-/* ---- overview: topic cards ---------------------------------------------------------------- */
-.topic-group { margin-top: var(--space-6); }
-.topic-group > h2 { margin-bottom: var(--space-1); border: 0; }
-.topic-group > h2 a { color: var(--color-text); text-decoration: none; }
-.topic-group > h2 a:hover { color: var(--color-primary); }
-.topic-group > p { margin: 0 0 var(--space-4); }
-.card.topic { display: flex; flex-direction: column; gap: var(--space-2); color: var(--color-text); text-decoration: none; }
-.card.topic h3 { margin: 0; font-size: var(--font-size-l); color: var(--color-text); }
-.card.topic p { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-s); line-height: 1.5; }
-.card.topic .more { margin-top: auto; padding-top: var(--space-2); color: var(--color-primary); font-weight: 600; font-size: var(--font-size-s); }
-.card.topic:hover { border-color: var(--color-primary); }
-.card.topic:hover h3 { color: var(--color-primary); }
-
-/* Diagrams (docs/<section>/*.svg) are drawn in the light palette with presentation attributes only:
- * no <style> in them (ui-check rejects any in the build, and whether the /docs CSP on the SVG
- * response applies to it differs between browsers), and an <img> cannot see the page's tokens. In dark
- * mode the page turns them over: invert, then rotate the hues back, so white becomes near-black and
- * the kind colours keep their hue (blue, amber, purple, teal), lighter. */
+/* Drawings (docs/public/images, listed as "drawn" in shots.json) are drawn in the light palette, with presentation
+ * attributes only: no <style> in them. In dark mode the page turns them over: invert, then rotate the hues back, so
+ * white becomes near-black and the kind colours keep their hue, lighter. Screenshots are shown as they were taken. */
 @media (prefers-color-scheme: dark) {
-  .prose img[src*=".svg"] { filter: invert(1) hue-rotate(180deg); }
+  .prose .picture.drawing img { filter: invert(1) hue-rotate(180deg); }
 }

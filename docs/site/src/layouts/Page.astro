@@ -1,20 +1,11 @@
 ---
-// Every page: the top bar of the apps (idp-shared/src/top-bar.ts), then the navigation beside <main>:
-// Overview, then each section; the section the page is in is expanded to its pages. No script anywhere
-// (docs-site design.md Decision 6).
+// Every page: the top bar (the name, and a way back to the application), then the menu beside the text. Below
+// 48rem the menu is a disclosure above the text instead. No script anywhere (docs-site design.md Decision 6).
 import '../styles/docs.css';
-import { href, pagesOf, sections, type SectionKey } from '../sections';
+import Menu from './Menu.astro';
 
-interface Props {
-  title: string;
-  description?: string;
-  section?: SectionKey;
-  current?: string;
-}
-
-const { title, description, section, current } = Astro.props;
-const pages = section ? await pagesOf(section) : [];
-const home = Astro.url.pathname === '/docs/' || Astro.url.pathname === '/docs';
+const { title, current } = Astro.props;
+const home = current === 'README';
 ---
 <!doctype html>
 <html lang="en">
@@ -22,41 +13,25 @@ const home = Astro.url.pathname === '/docs/' || Astro.url.pathname === '/docs';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>{title === 'PicoIDP documentation' ? title : `${title} · PicoIDP documentation`}</title>
-    {description && <meta name="description" content={description} />}
+    <title>{home ? 'PicoIDP documentation' : `${title} · PicoIDP documentation`}</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/fonts/fonts.css" />
   </head>
   <body>
+    <a class="skip" href="#text">Skip to the text</a>
     <header class="top">
       <a class="brand" href="/docs/" aria-label="PicoIDP, Documentation">
         <svg class="brand-mark" viewBox="0 0 34.704 23.136" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M3 0H31.704A3 3 0 0 1 34.704 3V20.136A3 3 0 0 1 31.704 23.136H3A3 3 0 0 1 0 20.136V3A3 3 0 0 1 3 0ZM13.014 3.856H21.69A1.446 1.446 0 0 1 21.69 6.748H13.014A1.446 1.446 0 0 1 13.014 3.856Z"/></svg><span class="name">PicoIDP</span><span class="sub">Documentation</span>
       </a>
+      <a class="open" href="/">Open PicoIDP</a>
     </header>
-    <div class="shell with-side">
-      <nav class="side" aria-label="Documentation">
-        <a class="top-link" href="/docs/" aria-current={home ? 'page' : undefined}>Overview</a>
-        {sections.map((s) => (
-          <>
-            <a class="top-link" href={href(s.key)} aria-current={s.key === section && !current ? 'page' : undefined}
-              aria-expanded={s.key === section ? 'true' : 'false'}>{s.nav}</a>
-            {s.key === section && (
-              pages.length === 0 ? (
-                <p class="muted sub-item">No pages yet.</p>
-              ) : (
-                <div class="sub-list">
-                  {pages.map((p) => (
-                    <a href={href(section, p.id)} aria-current={p.id === current ? 'page' : undefined}>{p.data.title}</a>
-                  ))}
-                </div>
-              )
-            )}
-          </>
-        ))}
-      </nav>
-      <main>
-        <slot />
-      </main>
+    <details class="menu">
+      <summary>All pages</summary>
+      <Menu current={current} />
+    </details>
+    <div class="shell">
+      <div class="side"><Menu current={current} /></div>
+      <main id="text" class="prose" tabindex="-1"><slot /></main>
     </div>
   </body>
 </html>

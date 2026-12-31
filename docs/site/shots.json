@@ -1,0 +1,19 @@
+[
+  {"file": "signing-in-profile.webp", "shows": "My profile on the Security tab: password, two-step sign-in, sessions", "taken": "2026-12-04", "width": 1280},
+  {"file": "admin-app-user.webp", "shows": "a user's page in the admin app, Attributes tab", "taken": "2026-12-04", "width": 1280},
+  {"file": "applications-client.webp", "shows": "a client's Attributes tab in the admin app", "taken": "2026-12-04", "width": 1280},
+  {"file": "permissions-access-dark.webp", "shows": "the Access tab of a user, Incoming entries, in dark mode", "taken": "2026-12-04", "width": 1280},
+  {"file": "admin-app-layout.webp", "shows": "the admin app's sidebar beside a user page", "drawn": true, "width": 1280},
+  {"file": "concepts-relations.webp", "shows": "how users, groups, folders and clients relate", "drawn": true, "width": 1280},
+  {"file": "concepts-tree.webp", "shows": "the folder tree of the example directory", "drawn": true, "width": 1280},
+  {"file": "example-deployments-members.webp", "shows": "the directory layout of the public service", "drawn": true, "width": 1280},
+  {"file": "example-setups-contractors.webp", "shows": "folder tree of example setup 3", "drawn": true, "width": 1280},
+  {"file": "example-setups-customers.webp", "shows": "folder tree of example setup 4", "drawn": true, "width": 1280},
+  {"file": "example-setups-departments.webp", "shows": "folder tree of example setup 2", "drawn": true, "width": 1280},
+  {"file": "example-setups-finance-tool.webp", "shows": "folder tree of example setup 5", "drawn": true, "width": 1280},
+  {"file": "example-setups-small-team.webp", "shows": "folder tree of example setup 1", "drawn": true, "width": 1280},
+  {"file": "keys-and-secrets-rotation.webp", "shows": "signing-key rotation in three 30-day windows", "drawn": true, "width": 1280},
+  {"file": "overview-idp.webp", "shows": "the pieces of the idp: browser, sign-in pages, My profile, admin app, applications", "drawn": true, "width": 1280},
+  {"file": "run-overview-deployment.webp", "shows": "how the idp is deployed behind a reverse proxy", "drawn": true, "width": 1280},
+  {"file": "self-sign-up-flow.webp", "shows": "the sign-up flow from the sign-in page to the confirmed account", "drawn": true, "width": 1280}
+]
