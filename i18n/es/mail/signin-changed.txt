@@ -1,16 +1,17 @@
-{{define "subject"}}Se ha cambiado la configuración de inicio de sesión de su cuenta en {{.Issuer}}{{end}}
+{{define "subject"}}Se ha cambiado la configuración de inicio de sesión de tu cuenta en {{.Issuer}}{{end}}
 {{define "body"}}Hola {{.Name}}:
 
 Solo un aviso breve: se ha cambiado la configuración de inicio de
-sesión de su cuenta «{{.Username}}» en {{.Issuer}}, por ejemplo una
+sesión de tu cuenta «{{.Username}}» en {{.Issuer}}, por ejemplo una
 contraseña nueva o un segundo factor. Por seguridad, se han cerrado
-todas las demás sesiones de su cuenta.
+todas las demás sesiones de tu cuenta.
 
-¿Fue usted? Entonces no tiene que hacer nada más.
+¿Fuiste tú? Entonces no tienes que hacer nada más.
 
-Si no fue usted, póngase en contacto con la administración lo antes
-posible para que le ayude a proteger su cuenta.
+Si no fuiste tú, ponte en contacto con la administración lo antes
+posible para que te ayude a proteger tu cuenta.
 
 Saludos cordiales,
 {{.Issuer}}
 {{end}}
+

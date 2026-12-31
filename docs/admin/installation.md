@@ -25,7 +25,7 @@ harbor.rand0m.me/public/picoidp:<tag>
 ```
 
 - Tags: the short commit SHA of each build of main (CI stages every push; a SHA tag is one build), the version
-  of each release (`v0.9.5`), which names the same image as that release's commit, and `latest`, which names the
+  of each release (`v0.9.6`), which names the same image as that release's commit, and `latest`, which names the
   highest released version. Release notes and downloads: `https://git.rand0m.me/share/picoidp/releases/latest`.
   Pin a version tag in production so an upgrade is a deliberate change of one line.
 - Contents: the static `idp` binary (built with `CGO_ENABLED=0`) on distroless
@@ -287,7 +287,7 @@ The Helm chart (Helm 3 or 4) is published with every release:
 helm show values oci://harbor.rand0m.me/public/charts/picoidp --version <X.Y.Z>
 ```
 
-Its version is the release without the `v` (`0.9.5` for `v0.9.5`), and it runs that release's
+Its version is the release without the `v` (`0.9.6` for `v0.9.6`), and it runs that release's
 image unless `image.tag` says otherwise. The release's files carry no version: the chart is attached as
 `picoidp-helm-chart.tgz`, the binaries as `picoidp-linux-<arch>.tar.gz`, with `SHA256SUMS` beside them. The repository's `deploy/helm/picoidp/examples/` holds
 a values file per database mode.

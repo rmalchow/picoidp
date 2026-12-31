@@ -1,19 +1,19 @@
-{{define "subject"}}Ein Browser auf {{.Issuer}} merkt sich Ihre Anmeldung nicht mehr{{end}}
+{{define "subject"}}Ein Browser auf {{.Issuer}} merkt sich deine Anmeldung nicht mehr{{end}}
 {{define "body"}}Hallo {{.Name}},
 
-ein Browser ({{if .Browser}}{{.Browser}}{{else}}ein Browser{{end}}{{with .System}} unter {{.}}{{end}}) hat sich Ihr Konto „{{.Username}}“
+ein Browser ({{if .Browser}}{{.Browser}}{{else}}ein Browser{{end}}{{with .System}} unter {{.}}{{end}}) hat sich dein Konto „{{.Username}}“
 auf {{.Issuer}} seit {{date .Made}} gemerkt. Am {{date .At}}
 wollte er ohne Passwort weitermachen, aber der Computer oder das
-Netzwerk, von dem er kam, sah anders aus als bisher. Zu Ihrer
-Sicherheit merkt sich dieser Browser Ihre Anmeldung nicht mehr und
-fragt Sie erneut danach.
+Netzwerk, von dem er kam, sah anders aus als bisher. Zu deiner
+Sicherheit merkt sich dieser Browser deine Anmeldung nicht mehr und
+fragt dich erneut danach.
 
-Haben Sie den Computer gewechselt oder sind Sie unterwegs? Dann melden
-Sie sich einfach wieder an.
+Hast du den Computer gewechselt oder bist du unterwegs? Dann melde
+dich einfach wieder an.
 
-Falls nicht, hat womöglich jemand eine Kopie Ihres Browsers: Ändern Sie
-Ihr Passwort, oder bitten Sie eine Person mit administrativen
-Berechtigungen, Ihre Anmeldungen zu beenden.
+Falls nicht, hat womöglich jemand eine Kopie deines Browsers: Ändere
+dein Passwort, oder bitte eine Person mit administrativen
+Berechtigungen, deine Anmeldungen zu beenden.
 
 Viele Grüße
 {{.Issuer}}
